@@ -16,6 +16,8 @@ namespace Elsaidy.Sro.Core
 
         public SroApiClient Api { get; private set; }
         public SroWsClient Ws { get; private set; }
+        public AssetCacheManager Cache { get; private set; }
+        public JanganWorldLoader JanganLoader { get; private set; }
         public WorldManager World { get; private set; }
         public TouchControls Controls { get; private set; }
         public RuntimeUI UI { get; private set; }
@@ -52,12 +54,15 @@ namespace Elsaidy.Sro.Core
 
             Api = gameObject.AddComponent<SroApiClient>();
             Ws = gameObject.AddComponent<SroWsClient>();
+            Cache = gameObject.AddComponent<AssetCacheManager>();
+            JanganLoader = gameObject.AddComponent<JanganWorldLoader>();
             Controls = gameObject.AddComponent<TouchControls>();
             World = gameObject.AddComponent<WorldManager>();
             UI = gameObject.AddComponent<RuntimeUI>();
 
-            World.Initialize(Ws, Controls);
-            UI.Initialize(Api, Ws, World, Controls);
+            JanganLoader.Initialize(Cache);
+            World.Initialize(Ws, Controls, Cache, JanganLoader);
+            UI.Initialize(Api, Ws, World, Controls, JanganLoader);
         }
 
         private static void EnsureEventSystem()

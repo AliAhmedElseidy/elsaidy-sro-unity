@@ -37,16 +37,79 @@ namespace Elsaidy.Sro.World
 
         public GameObject Root;
         public Renderer PrimaryRenderer;
+        public GameObject FacingNose;
+        public GameObject LoadedModel;
+        public bool ModelLoadStarted;
     }
 
     /// <summary>
-    /// Manages entities, safe colored placeholder meshes, fallback ground/camera/light,
-    /// joystick steering, tap targeting, and async glTFast hooks for Jangan .glb assets.
+    /// Manages entities, real glTFast player/monster/NPC models (with cached disk storage),
+    /// temporary colored capsule placeholders, Jangan 3D terrain/statics streaming,
+    /// fallback ground/camera/light, joystick steering, and tap targeting.
     /// </summary>
     public class WorldManager : MonoBehaviour
     {
         private SroWsClient _ws;
         private TouchControls _controls;
+        private AssetCacheManager _cache;
+        private JanganWorldLoader _janganLoader;
+
+        // Verified exact mappings from /opt/sro-mobile/app/server/data/modelmap.json
+        private static readonly Dictionary<string, (string file, float scale)> ModelMap =
+            new Dictionary<string, (string file, float scale)>(StringComparer.OrdinalIgnoreCase)
+            {
+                // Jangan monsters (32 unique)
+                { "mob_bandit", ("bandit", 0.15f) },
+                { "mob_bandit_clon", ("bandit_clon", 0.15f) },
+                { "mob_banditarcher", ("banditarcher", 0.15f) },
+                { "mob_banditarcher_clon", ("banditarcher_clon", 0.15f) },
+                { "mob_bigeyeghost", ("bigeyeghost", 0.15f) },
+                { "mob_bigeyeghost_clon", ("bigeyeghost_clon", 0.15f) },
+                { "mob_chakji", ("chakji", 0.15f) },
+                { "mob_chakji_clon", ("chakji_clon", 0.15f) },
+                { "mob_devilbug", ("devilbug", 0.15f) },
+                { "mob_earthghost", ("earthghost", 0.15f) },
+                { "mob_earthking", ("earthking", 0.15f) },
+                { "mob_ghostbug", ("ghostbug", 0.12f) },
+                { "mob_gunpowderghost_clon", ("gunpowderghost_clon", 0.15f) },
+                { "mob_gyo", ("gyo", 0.15f) },
+                { "mob_gyo_clon", ("gyo_clon", 0.15f) },
+                { "mob_hyeongcheon", ("hyeongcheon", 0.15f) },
+                { "mob_hyungno", ("hyungno", 0.15f) },
+                { "mob_hyungno_clon", ("hyungno_clon", 0.15f) },
+                { "mob_mangyang", ("mangnyang", 0.15f) },
+                { "mob_stoneghost", ("stoneghost", 0.15f) },
+                { "mob_stoneghost_clon", ("stoneghost_clon", 0.15f) },
+                { "mob_tiger", ("tiger", 0.15f) },
+                { "mob_tiger_clon", ("tiger", 0.12f) },
+                { "mob_tigerwoman", ("tigerwoman", 0.15f) },
+                { "mob_tombstone", ("tombstone", 0.15f) },
+                { "mob_tombstone_clon", ("tombstone_clon", 0.15f) },
+                { "mob_waterghost", ("waterghost", 0.15f) },
+                { "mob_waterghost_clon", ("waterghost_clon", 0.15f) },
+                { "mob_whitetiger", ("whitetiger", 0.15f) },
+                { "mob_whitetiger_clon", ("whitetiger_clon", 0.15f) },
+                { "mob_yeoha", ("yeoha", 0.15f) },
+                { "mob_yeoha_clon", ("yeoha_clon", 0.15f) },
+                // NPCs
+                { "npc_ch_accessory", ("chinashop_accessoryshopgirl", 0.15f) },
+                { "npc_ch_armor", ("chinashop_dignifiedgirl", 0.15f) },
+                { "npc_ch_ferry", ("chinasystem_boatman1", 0.15f) },
+                { "npc_ch_potion", ("chinashop_herbalistman", 0.15f) },
+                { "npc_ch_smith", ("chinashop_smith", 0.15f) },
+                { "npc_ch_warehouse", ("chinasystem_warehousekeeper", 0.15f) },
+                { "npc_kt_ferry", ("khotansystem_turtleshipticketagent", 0.15f) },
+                { "npc_wc_accessory", ("westchinashop_accessoryshopgirl", 0.15f) },
+                { "npc_wc_armor", ("westchinashop_armorshopgirl", 0.15f) },
+                { "npc_wc_ferry", ("westchinasystem_boatman1", 0.15f) },
+                { "npc_wc_potion", ("westchinashop_herbalistman", 0.15f) },
+                { "npc_wc_smith", ("westchinashop_smith", 0.15f) },
+                { "npc_wc_warehouse", ("westchinasystem_warehousekeeper", 0.15f) }
+            };
+
+        private readonly Dictionary<string, GameObject> _entityProtoCache = new Dictionary<string, GameObject>();
+        private readonly Dictionary<string, Task<GameObject>> _entityProtoLoads = new Dictionary<string, Task<GameObject>>();
+        private Transform _entityProtoRoot;
 
         private readonly Dictionary<int, WorldEntity> _entities = new Dictionary<int, WorldEntity>();
         private Transform _entityContainer;
@@ -85,15 +148,22 @@ namespace Elsaidy.Sro.World
 
         private Shader _cachedShader;
 
-        public void Initialize(SroWsClient ws, TouchControls controls)
+        public void Initialize(SroWsClient ws, TouchControls controls, AssetCacheManager cache = null, JanganWorldLoader janganLoader = null)
         {
             _ws = ws;
             _controls = controls;
+            _cache = cache;
+            _janganLoader = janganLoader;
 
             EnsureContainers();
             EnsureLightingAndCamera();
             EnsureFallbackGround();
             EnsureTargetRing();
+
+            if (_janganLoader != null)
+            {
+                _janganLoader.OnFirstTerrainReady += HandleFirstTerrainReady;
+            }
 
             _ws.OnZoneInit += HandleZoneInit;
             _ws.OnZoneTransfer += HandleZoneTransfer;
@@ -108,6 +178,13 @@ namespace Elsaidy.Sro.World
             _ws.OnDisconnected += HandleDisconnected;
 
             _controls.OnWorldTap += HandleWorldTap;
+        }
+
+        private void HandleFirstTerrainReady()
+        {
+            // Keep fallback ground plane active until real terrain chunks exist
+            if (_groundPlane != null)
+                _groundPlane.SetActive(false);
         }
 
         private void OnDestroy()
@@ -130,6 +207,10 @@ namespace Elsaidy.Sro.World
             {
                 _controls.OnWorldTap -= HandleWorldTap;
             }
+            if (_janganLoader != null)
+            {
+                _janganLoader.OnFirstTerrainReady -= HandleFirstTerrainReady;
+            }
         }
 
         private void Update()
@@ -140,6 +221,7 @@ namespace Elsaidy.Sro.World
             StepEntityMovement(dt);
             StepJoystickMovement(dt);
             UpdateTargetRing();
+            _janganLoader?.UpdateStreaming(SelfPosition);
         }
 
         private void LateUpdate()
@@ -166,6 +248,11 @@ namespace Elsaidy.Sro.World
 
             if (_targetRing != null)
                 _targetRing.SetActive(false);
+
+            if (_groundPlane != null)
+                _groundPlane.SetActive(true);
+
+            _janganLoader?.Unload();
 
             OnWorldStateChanged?.Invoke();
         }
@@ -244,6 +331,8 @@ namespace Elsaidy.Sro.World
                     return false;
                 }
 
+                JanganWorldLoader.SanitizeGltfMaterials(host);
+
                 Debug.Log($"[WorldManager] Loaded glTFast asset: {glbUrl}");
                 return true;
             }
@@ -291,6 +380,7 @@ namespace Elsaidy.Sro.World
                 {
                     id = SelfEntityId,
                     kind = "player",
+                    modelKey = dto.self?.style ?? "chinaman_warrior",
                     name = SelfName,
                     level = SelfLevel,
                     hp = SelfHp,
@@ -311,13 +401,16 @@ namespace Elsaidy.Sro.World
             InWorld = true;
             _controls.InputEnabled = true;
 
-            // Tell server client finished loading zone geometry/entities
+            // Tell server client finished loading zone state
             _ws.SendZoneReady();
             OnStatusMessage?.Invoke($"Entered {ZoneName}");
             OnWorldStateChanged?.Invoke();
 
-            // Phase 2 hook example (intentionally disabled until zone asset manifest wiring):
-            // _ = LoadZoneGlbAsync($"{ProtocolConfig.AssetsBaseUrl}/models/<model>.glb", SelfPosition, Quaternion.identity, Vector3.one);
+            // Stream authentic Jangan 3D terrain & buildings from local cache in background
+            if (_janganLoader != null && _janganLoader.SupportsZone(ZoneId))
+            {
+                _ = _janganLoader.LoadZoneAsync(ZoneId, SelfPosition);
+            }
         }
 
         private void HandleZoneTransfer(ZoneTransferDto dto)
@@ -495,8 +588,15 @@ namespace Elsaidy.Sro.World
 
             if (e.Root == null)
             {
-                e.Root = CreatePlaceholderVisual(e, out var rend);
+                e.Root = CreatePlaceholderVisual(e, out var rend, out var nose);
                 e.PrimaryRenderer = rend;
+                e.FacingNose = nose;
+            }
+
+            if (!e.ModelLoadStarted && _cache != null && e.Kind != "ground_item")
+            {
+                e.ModelLoadStarted = true;
+                _ = LoadEntityModelAsync(e);
             }
 
             e.Root.transform.position = e.Position;
@@ -608,8 +708,8 @@ namespace Elsaidy.Sro.World
                     return;
                 }
 
-                // Ground tap -> click-to-move
-                if (!SelfDead && hit.collider.gameObject == _groundPlane)
+                // Ground or Jangan terrain tap -> click-to-move
+                if (!SelfDead && (hit.collider.gameObject == _groundPlane || hit.collider.gameObject.name.StartsWith("Terrain_")))
                 {
                     _ws.SendMoveClick(hit.point.x, hit.point.z);
                 }
@@ -638,7 +738,125 @@ namespace Elsaidy.Sro.World
 
         #region Visuals & Environment
 
-        private GameObject CreatePlaceholderVisual(WorldEntity e, out Renderer rend)
+        private async Task LoadEntityModelAsync(WorldEntity e)
+        {
+            if (e == null || _cache == null) return;
+            if (!TryResolveEntityGlb(e, out string relPath, out float scale)) return;
+
+            var proto = await GetOrLoadEntityPrototypeAsync(relPath);
+            if (proto == null || e.Root == null) return;
+
+            // Entity may have been removed while downloading
+            if (!_entities.TryGetValue(e.Id, out var current) || current != e) return;
+
+            var model = Instantiate(proto, e.Root.transform, false);
+            model.name = "GlbModel";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one * scale;
+            model.SetActive(true);
+            e.LoadedModel = model;
+
+            // Keep collider active for tap-to-target raycasts, hide temporary capsule meshes
+            if (e.PrimaryRenderer != null) e.PrimaryRenderer.enabled = false;
+            if (e.FacingNose != null) e.FacingNose.SetActive(false);
+        }
+
+        private static bool TryResolveEntityGlb(WorldEntity e, out string relPath, out float scale)
+        {
+            relPath = null;
+            scale = 0.15f;
+            if (e == null) return false;
+
+            if (e.Kind == "player")
+            {
+                string style = string.IsNullOrEmpty(e.ModelKey) ? "chinaman_warrior" : e.ModelKey.Trim();
+                relPath = $"characters/{style}/base.glb";
+                scale = 0.15f;
+                return true;
+            }
+
+            string mk = e.ModelKey ?? string.Empty;
+            if (string.IsNullOrEmpty(mk)) return false;
+
+            if (ModelMap.TryGetValue(mk, out var mapped))
+            {
+                relPath = $"models/{mapped.file}.glb";
+                scale = mapped.scale;
+                return true;
+            }
+
+            if (e.Kind == "monster")
+            {
+                string stripped = mk.StartsWith("mob_", StringComparison.OrdinalIgnoreCase)
+                    ? mk.Substring(4)
+                    : mk;
+                relPath = $"models/{stripped.ToLowerInvariant()}.glb";
+                scale = 0.15f;
+                return true;
+            }
+
+            if (e.Kind == "npc")
+            {
+                relPath = $"models/{mk}.glb";
+                scale = 0.15f;
+                return true;
+            }
+
+            return false;
+        }
+
+        private Task<GameObject> GetOrLoadEntityPrototypeAsync(string relPath)
+        {
+            if (_entityProtoCache.TryGetValue(relPath, out var cached) && cached != null)
+                return Task.FromResult(cached);
+
+            if (_entityProtoLoads.TryGetValue(relPath, out var existing))
+                return existing;
+
+            var task = LoadEntityPrototypeInternalAsync(relPath);
+            _entityProtoLoads[relPath] = task;
+            return task;
+        }
+
+        private async Task<GameObject> LoadEntityPrototypeInternalAsync(string relPath)
+        {
+            try
+            {
+                string localPath = await _cache.EnsureFileAsync(relPath);
+                if (string.IsNullOrEmpty(localPath)) return null;
+
+                var gltf = new GltfImport();
+                string fileUri = new Uri(localPath).AbsoluteUri;
+                bool ok = await gltf.Load(fileUri);
+                if (!ok) return null;
+
+                var proto = new GameObject($"EntProto_{System.IO.Path.GetFileNameWithoutExtension(relPath)}");
+                proto.transform.SetParent(_entityProtoRoot, false);
+                bool instOk = await gltf.InstantiateMainSceneAsync(proto.transform);
+                if (!instOk)
+                {
+                    Destroy(proto);
+                    return null;
+                }
+
+                JanganWorldLoader.SanitizeGltfMaterials(proto);
+                proto.SetActive(false);
+                _entityProtoCache[relPath] = proto;
+                return proto;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[WorldManager] Entity GLB error ({relPath}): {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                _entityProtoLoads.Remove(relPath);
+            }
+        }
+
+        private GameObject CreatePlaceholderVisual(WorldEntity e, out Renderer rend, out GameObject nose)
         {
             PrimitiveType shape = PrimitiveType.Capsule;
             Vector3 scale = Vector3.one;
@@ -718,9 +936,10 @@ namespace Elsaidy.Sro.World
             tag.EntityName = e.Name;
 
             // Facing nose cube for player / NPC orientation clarity
+            nose = null;
             if (e.Kind == "player" || e.Kind == "npc")
             {
-                var nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 nose.name = "Facing";
                 nose.transform.SetParent(root.transform, false);
                 nose.transform.localPosition = new Vector3(0f, yOffset + 0.3f, 0.48f);
@@ -759,6 +978,13 @@ namespace Elsaidy.Sro.World
                 var go = new GameObject("[ZoneGeometry]");
                 go.transform.SetParent(transform, false);
                 _zoneGeoContainer = go.transform;
+            }
+            if (_entityProtoRoot == null)
+            {
+                var go = new GameObject("[EntityPrototypes]");
+                go.transform.SetParent(transform, false);
+                go.SetActive(false);
+                _entityProtoRoot = go.transform;
             }
         }
 

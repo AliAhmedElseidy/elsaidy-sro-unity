@@ -1,0 +1,893 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using GLTFast;
+using UnityEngine;
+
+namespace Elsaidy.Sro.World
+{
+    [Serializable]
+    internal class StaticPlacementDto
+    {
+        public string modelKey;
+        public float x;
+        public float z;
+        public float rotY;
+        public float[] scale;
+        public float yOffset;
+    }
+
+    [Serializable]
+    internal class StaticPlacementListWrapper
+    {
+        public StaticPlacementDto[] items;
+    }
+
+    /// <summary>
+    /// Streams real Jangan (jangan_province) 3D terrain and static buildings/props:
+    /// - Parses exact MMHF v1 heights.bin (originX=5760, originZ=-864, cell=3, 1920x1344, int32/100f).
+    /// - Parses exact splat/jangan_province.bin (1921x1345x2 bytes) with real ground/tiles/*.png palette.
+    /// - Builds chunked terrain meshes with lightweight Mobile/Diffuse shader (never magenta).
+    /// - Spatial-bucket streams nearby statics.json buildings/trees via glTFast from persistent cache.
+    /// </summary>
+    public class JanganWorldLoader : MonoBehaviour
+    {
+        // Exact MMHF magic: "MMHF" little-endian (0x46484D4D = 1179143501)
+        private const uint HeightsMagic = 0x46484D4Du;
+        private const int HeightsHeaderSize = 32;
+        private const float HeightIntToWorld = 0.01f; // verified against spawns.json (~100 int32 per world Y unit)
+
+        // Terrain chunk streaming
+        private const int ChunkCells = 32; // 32 * 3 = 96m per chunk
+        private const int TerrainLoadRadiusChunks = 2;
+        private const int TerrainUnloadRadiusChunks = 3;
+        private const int ChunkTexSize = 64; // 2x2 texels per cell for smooth blending + fast mobile upload
+
+        // Static prop streaming
+        private const float BucketSize = 64f;
+        private const float StaticLoadRadius = 110f;
+        private const float StaticUnloadRadius = 150f;
+        private const int MaxConcurrentStaticLoads = 4;
+        private const int MaxPrototypeCache = 64;
+
+        // Exact 102-tile palette verified from client JS for jangan_province
+        private static readonly string[] JanganPalette =
+        {
+            "c_grass_hmfld_01.png","c_dust_fld_01.png","wc_stone_don_04.png","c_stone_hmfld_01.png",
+            "c_dust_fld_06.png","wc_stone_don_05.png","c_stone_hmfld_02.png","c_grass_hmfld_02.png",
+            "c_grass_hmfld_03.png","c_grass_fld_03.png","c_stone_jinfild_01.png","c_dust_hmfld_02.png",
+            "c_dust_swmp_08.png","c_grass_fld_08.png","c_grass_hmfld_05.png","c_dust_hmfld_01.png",
+            "c_grass_hmfld_04.png","c_grass_fld_04.png","c_dust_swmp_06.png","c_dust_hmfld_03.png",
+            "stormdesert_stone05.png","c_dust_fld_07.png","stormdesert_stone06.png","c_stone_jinfild_06.png",
+            "c_dust_fld_02.png","c_dust_swmp_03.png","c_grass_fld_05.png","c_grass_fld_10.png",
+            "c_stone_jinfild_05.png","c_stone_jinfild_04.png","c_grass_fld_11.png","c_dust_fld_03.png",
+            "c_dust_swmp_01.png","alex_stone02.png","c_dust_swmp_07.png","c_dust_swmp_05.png",
+            "wc_dust_don_03.png","oaho_dust_earth06.png","c_dust_fld_08.png","c_grass_fld_09.png",
+            "wc_stone_don_00.png","wc_stone_don_08.png","c_marble_jang_04.png","c_marble_jang_02.png",
+            "c_marble_jang_01.png","c_marble_jang_07.png","c_marble_jang_08.png","c_marble_jang_09.png",
+            "stormdesert_stone07.png","c_marble_jang_07_1.png","c_marble_jang_08_1.png","c_marble_jang_03.png",
+            "wc_dust_don12.png","wc_dust_don_07.png","wc_dust_don_06.png","wc_grass_don_01.png",
+            "rok_stone_02.png","c_marble_jang_10.png","oaho_grass_05.png","c_marble_jang_05.png",
+            "oaho_water_04.png","oaho_dust_earth03.png","wc_grass02.png","c_marble_jang_06.png",
+            "wc_dust_don_10.png","oaho_water_01.png","wc_dust_don_09.png","wc_dust_don_08.png",
+            "oaho_water_03.png","oaho_water_02.png","wc_dust_don_01.png","w_earthgst_dust_08.png",
+            "wc_grass02_01.png","wc_stone_don_06.png","wc_dust_don_05.png","wc_dust_don_00.png",
+            "wc_dust_don_16.png","c_dust_swmp_02.png","c_dust_swmp_04.png","w_earthgst_dust_01.png",
+            "ruin_takl_dest_05.png","ruin_takl_dest_05-1.png","w_earthgst_dust_05.png","stormdesert_stone04.png",
+            "wc_dust_don00_1.png","pha_grass_01.png","stormdesert_salt_01.png","wc_grass_don_00.png",
+            "w_earthgst_dust_04.png","wc_dust_don_18.png","wc_dust_don_17.png","w_earthgst_dust_09.png",
+            "wc_dust_don08.png","wc_dust_don07.png","wc_dust_stone03.png","w_earthgst_dust_06.png",
+            "stormdesert_salt_03.png","wc_stone_don_07.png","wc_dust_don_14.png","wc_dust_don_15.png",
+            "wc_stone_don_09.png","wc_dust_don_11.png"
+        };
+
+        private AssetCacheManager _cache;
+        private Transform _terrainRoot;
+        private Transform _staticsRoot;
+        private Transform _protoRoot;
+
+        // Parsed heightfield data
+        private bool _hasHeights;
+        private int _originX;
+        private int _originZ;
+        private int _cellSizeU = 3;
+        private int _cols;
+        private int _rows;
+        private int[] _heights;
+
+        // Parsed splat data (stride = (cols + 1) * 2 bytes, lo=tileIdx, hi=rotation)
+        private byte[] _splatBytes;
+        private int _splatStride;
+        private readonly Color32[] _tileColors = new Color32[JanganPalette.Length];
+        private readonly bool[] _tileColorRequested = new bool[JanganPalette.Length];
+        private readonly bool[] _tileColorLoaded = new bool[JanganPalette.Length];
+
+        // Active terrain chunks
+        private readonly Dictionary<Vector2Int, GameObject> _chunks = new Dictionary<Vector2Int, GameObject>();
+
+        // Static placements spatial buckets
+        private StaticPlacementDto[] _placements;
+        private readonly Dictionary<Vector2Int, List<int>> _buckets = new Dictionary<Vector2Int, List<int>>();
+        private readonly Dictionary<int, GameObject> _activeStatics = new Dictionary<int, GameObject>();
+        private readonly HashSet<int> _loadingStaticIndices = new HashSet<int>();
+        private readonly Dictionary<string, GameObject> _staticPrototypes = new Dictionary<string, GameObject>();
+        private readonly List<string> _prototypeOrder = new List<string>();
+        private readonly Dictionary<string, Task<GameObject>> _prototypeLoads = new Dictionary<string, Task<GameObject>>();
+        private int _activeLoadCount;
+
+        private bool _isLoaded;
+        private bool _isLoading;
+        private string _loadedZoneId;
+        private float _streamTimer;
+        private Vector3 _lastStreamPos = new Vector3(float.MinValue, 0f, float.MinValue);
+
+        public bool IsLoaded => _isLoaded;
+        public bool IsTerrainReady => _chunks.Count > 0;
+        public event Action<bool, float, string> OnLoadingProgress;
+        public event Action OnFirstTerrainReady;
+
+        private static Shader _safeTerrainShader;
+        private static Shader _safeTexturedShader;
+        private static Shader _safeUnlitColorShader;
+
+        public void Initialize(AssetCacheManager cache)
+        {
+            _cache = cache;
+            InitializePaletteFallbacks();
+
+            var tGo = new GameObject("[JanganTerrain]");
+            tGo.transform.SetParent(transform, false);
+            _terrainRoot = tGo.transform;
+
+            var sGo = new GameObject("[JanganStatics]");
+            sGo.transform.SetParent(transform, false);
+            _staticsRoot = sGo.transform;
+
+            var pGo = new GameObject("[StaticPrototypes]");
+            pGo.transform.SetParent(transform, false);
+            pGo.SetActive(false);
+            _protoRoot = pGo.transform;
+        }
+
+        private void InitializePaletteFallbacks()
+        {
+            for (int i = 0; i < JanganPalette.Length; i++)
+            {
+                string n = JanganPalette[i];
+                if (n.Contains("grass"))
+                    _tileColors[i] = new Color32(78, 98, 52, 255);
+                else if (n.Contains("marble"))
+                    _tileColors[i] = new Color32(168, 158, 138, 255);
+                else if (n.Contains("stone"))
+                    _tileColors[i] = new Color32(126, 120, 108, 255);
+                else if (n.Contains("water"))
+                    _tileColors[i] = new Color32(52, 86, 112, 255);
+                else if (n.Contains("salt"))
+                    _tileColors[i] = new Color32(182, 178, 164, 255);
+                else
+                    _tileColors[i] = new Color32(138, 116, 82, 255); // dust/earth
+            }
+        }
+
+        public bool SupportsZone(string zoneId)
+        {
+            return string.Equals(zoneId, "jangan_province", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public async Task LoadZoneAsync(string zoneId, Vector3 initialPlayerPos)
+        {
+            if (!SupportsZone(zoneId)) return;
+            if (_isLoading) return;
+            if (_isLoaded && _loadedZoneId == zoneId)
+            {
+                StreamAround(initialPlayerPos, true);
+                return;
+            }
+
+            Unload();
+            _isLoading = true;
+            _loadedZoneId = zoneId;
+            OnLoadingProgress?.Invoke(true, 0.05f, "Downloading Jangan heightmap...");
+
+            try
+            {
+                // 1. Download & parse heights.bin (from .gz cache)
+                byte[] heightsRaw = await _cache.LoadBytesAsync(
+                    "zones/jangan_province/heights.bin",
+                    "zones/jangan_province/heights.bin.gz",
+                    p => OnLoadingProgress?.Invoke(true, 0.05f + p * 0.45f, "Downloading Jangan terrain..."));
+
+                if (heightsRaw != null && ParseHeightsBin(heightsRaw))
+                {
+                    Debug.Log($"[JanganWorldLoader] heights.bin loaded: {_cols}x{_rows} cell={_cellSizeU} origin=({_originX},{_originZ})");
+                }
+                else
+                {
+                    Debug.LogWarning("[JanganWorldLoader] Failed loading/parsing heights.bin");
+                    OnLoadingProgress?.Invoke(false, 1f, string.Empty);
+                    return;
+                }
+
+                // 2. Download & parse splat/jangan_province.bin (.gz)
+                OnLoadingProgress?.Invoke(true, 0.55f, "Downloading Jangan ground map...");
+                byte[] splatRaw = await _cache.LoadBytesAsync(
+                    "ground/splat/jangan_province.bin",
+                    "ground/splat/jangan_province.bin.gz",
+                    p => OnLoadingProgress?.Invoke(true, 0.55f + p * 0.20f, "Downloading Jangan ground map..."));
+
+                if (splatRaw != null && splatRaw.Length == (_cols + 1) * (_rows + 1) * 2)
+                {
+                    _splatBytes = splatRaw;
+                    _splatStride = (_cols + 1) * 2;
+                    Debug.Log($"[JanganWorldLoader] splat loaded ({splatRaw.Length} bytes)");
+                }
+
+                // 3. Download & parse statics.json (.gz)
+                OnLoadingProgress?.Invoke(true, 0.78f, "Downloading Jangan buildings list...");
+                string staticsJson = await _cache.LoadTextAsync(
+                    "zones/jangan_province/statics.json",
+                    "zones/jangan_province/statics.json.gz",
+                    p => OnLoadingProgress?.Invoke(true, 0.78f + p * 0.14f, "Downloading Jangan buildings list..."));
+
+                if (!string.IsNullOrEmpty(staticsJson))
+                {
+                    ParseStaticsJson(staticsJson);
+                }
+
+                // 4. Build initial terrain chunks right under the player immediately
+                OnLoadingProgress?.Invoke(true, 0.94f, "Building Jangan terrain...");
+                _isLoaded = true;
+                StreamAround(initialPlayerPos, true);
+
+                // Fetch real PNG tile colors around spawn in background to upgrade chunk textures
+                _ = WarmPaletteColorsNearAsync(initialPlayerPos);
+
+                OnLoadingProgress?.Invoke(false, 1f, string.Empty);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] LoadZoneAsync error: {ex.Message}");
+                OnLoadingProgress?.Invoke(false, 1f, string.Empty);
+            }
+            finally
+            {
+                _isLoading = false;
+            }
+        }
+
+        public void Unload()
+        {
+            _isLoaded = false;
+            _hasHeights = false;
+            _heights = null;
+            _splatBytes = null;
+            _placements = null;
+            _buckets.Clear();
+            _loadingStaticIndices.Clear();
+            _lastStreamPos = new Vector3(float.MinValue, 0f, float.MinValue);
+
+            foreach (var kv in _chunks)
+            {
+                if (kv.Value != null) Destroy(kv.Value);
+            }
+            _chunks.Clear();
+
+            foreach (var kv in _activeStatics)
+            {
+                if (kv.Value != null) Destroy(kv.Value);
+            }
+            _activeStatics.Clear();
+        }
+
+        public void UpdateStreaming(Vector3 playerPos)
+        {
+            if (!_isLoaded) return;
+
+            _streamTimer -= Time.deltaTime;
+            if (_streamTimer > 0f) return;
+            _streamTimer = 0.45f;
+
+            if (Vector3.Distance(playerPos, _lastStreamPos) > 10f || _chunks.Count == 0)
+            {
+                StreamAround(playerPos, false);
+            }
+        }
+
+        public float SampleHeight(float worldX, float worldZ)
+        {
+            if (!_hasHeights || _heights == null) return 0f;
+
+            float gx = (worldX - _originX) / _cellSizeU;
+            float gz = (worldZ - _originZ) / _cellSizeU;
+            gx = Mathf.Clamp(gx, 0f, _cols - 0.001f);
+            gz = Mathf.Clamp(gz, 0f, _rows - 0.001f);
+
+            int ix = (int)gx;
+            int iz = (int)gz;
+            float fx = gx - ix;
+            float fz = gz - iz;
+
+            int stride = _cols + 1;
+            int i00 = iz * stride + ix;
+            float h00 = _heights[i00] * HeightIntToWorld;
+            float h10 = _heights[i00 + 1] * HeightIntToWorld;
+            float h01 = _heights[i00 + stride] * HeightIntToWorld;
+            float h11 = _heights[i00 + stride + 1] * HeightIntToWorld;
+
+            float hx0 = Mathf.Lerp(h00, h10, fx);
+            float hx1 = Mathf.Lerp(h01, h11, fx);
+            return Mathf.Lerp(hx0, hx1, fz);
+        }
+
+        #region Parsing
+
+        private bool ParseHeightsBin(byte[] data)
+        {
+            if (data == null || data.Length < HeightsHeaderSize) return false;
+            uint magic = BitConverter.ToUInt32(data, 0);
+            if (magic != HeightsMagic)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] Bad heights.bin magic: 0x{magic:X8}");
+                return false;
+            }
+
+            ushort version = BitConverter.ToUInt16(data, 4);
+            if (version != 1)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] Unsupported heights.bin version: {version}");
+                return false;
+            }
+
+            _originX = BitConverter.ToInt32(data, 8);
+            _originZ = BitConverter.ToInt32(data, 12);
+            _cellSizeU = (int)BitConverter.ToUInt32(data, 16);
+            _cols = (int)BitConverter.ToUInt32(data, 20);
+            _rows = (int)BitConverter.ToUInt32(data, 24);
+
+            int count = (_cols + 1) * (_rows + 1);
+            if (data.Length != HeightsHeaderSize + count * 4)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] heights.bin size mismatch: {data.Length} != {HeightsHeaderSize + count * 4}");
+                return false;
+            }
+
+            _heights = new int[count];
+            Buffer.BlockCopy(data, HeightsHeaderSize, _heights, 0, count * 4);
+            _hasHeights = true;
+            return true;
+        }
+
+        private void ParseStaticsJson(string json)
+        {
+            try
+            {
+                string wrapped = "{\"items\":" + json.Trim() + "}";
+                var dto = JsonUtility.FromJson<StaticPlacementListWrapper>(wrapped);
+                _placements = dto?.items ?? Array.Empty<StaticPlacementDto>();
+                _buckets.Clear();
+
+                for (int i = 0; i < _placements.Length; i++)
+                {
+                    var p = _placements[i];
+                    if (p == null || string.IsNullOrEmpty(p.modelKey)) continue;
+                    var key = new Vector2Int(Mathf.FloorToInt(p.x / BucketSize), Mathf.FloorToInt(p.z / BucketSize));
+                    if (!_buckets.TryGetValue(key, out var list))
+                    {
+                        list = new List<int>();
+                        _buckets[key] = list;
+                    }
+                    list.Add(i);
+                }
+
+                Debug.Log($"[JanganWorldLoader] statics.json parsed: {_placements.Length} placements in {_buckets.Count} buckets");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] Failed parsing statics.json: {ex.Message}");
+            }
+        }
+
+        #endregion
+
+        #region Terrain Chunk Streaming
+
+        private void StreamAround(Vector3 pos, bool force)
+        {
+            if (!force && Vector3.Distance(pos, _lastStreamPos) < 8f) return;
+            _lastStreamPos = pos;
+
+            StreamTerrainChunks(pos);
+            StreamStatics(pos);
+        }
+
+        private void StreamTerrainChunks(Vector3 pos)
+        {
+            if (!_hasHeights) return;
+
+            float chunkWorldSize = ChunkCells * _cellSizeU;
+            int centerCx = Mathf.FloorToInt((pos.x - _originX) / chunkWorldSize);
+            int centerCz = Mathf.FloorToInt((pos.z - _originZ) / chunkWorldSize);
+            int maxCx = Mathf.CeilToInt((float)_cols / ChunkCells) - 1;
+            int maxCz = Mathf.CeilToInt((float)_rows / ChunkCells) - 1;
+
+            bool hadChunks = _chunks.Count > 0;
+
+            for (int dz = -TerrainLoadRadiusChunks; dz <= TerrainLoadRadiusChunks; dz++)
+            {
+                for (int dx = -TerrainLoadRadiusChunks; dx <= TerrainLoadRadiusChunks; dx++)
+                {
+                    int cx = centerCx + dx;
+                    int cz = centerCz + dz;
+                    if (cx < 0 || cz < 0 || cx > maxCx || cz > maxCz) continue;
+
+                    var key = new Vector2Int(cx, cz);
+                    if (!_chunks.ContainsKey(key))
+                    {
+                        var go = BuildTerrainChunk(cx, cz);
+                        if (go != null) _chunks[key] = go;
+                    }
+                }
+            }
+
+            if (!hadChunks && _chunks.Count > 0)
+            {
+                OnFirstTerrainReady?.Invoke();
+            }
+
+            // Unload distant chunks
+            var toRemove = new List<Vector2Int>();
+            foreach (var kv in _chunks)
+            {
+                if (Mathf.Abs(kv.Key.x - centerCx) > TerrainUnloadRadiusChunks ||
+                    Mathf.Abs(kv.Key.y - centerCz) > TerrainUnloadRadiusChunks)
+                {
+                    if (kv.Value != null) Destroy(kv.Value);
+                    toRemove.Add(kv.Key);
+                }
+            }
+            for (int i = 0; i < toRemove.Count; i++)
+                _chunks.Remove(toRemove[i]);
+        }
+
+        private GameObject BuildTerrainChunk(int cx, int cz)
+        {
+            int startX = cx * ChunkCells;
+            int startZ = cz * ChunkCells;
+            int cellsX = Mathf.Min(ChunkCells, _cols - startX);
+            int cellsZ = Mathf.Min(ChunkCells, _rows - startZ);
+            if (cellsX <= 0 || cellsZ <= 0) return null;
+
+            int vCount = (cellsX + 1) * (cellsZ + 1);
+            var verts = new Vector3[vCount];
+            var uvs = new Vector2[vCount];
+            var tris = new int[cellsX * cellsZ * 6];
+            int stride = _cols + 1;
+
+            int vi = 0;
+            for (int iz = 0; iz <= cellsZ; iz++)
+            {
+                int gz = startZ + iz;
+                float wz = _originZ + gz * _cellSizeU;
+                float v = (float)iz / cellsZ;
+                for (int ix = 0; ix <= cellsX; ix++)
+                {
+                    int gx = startX + ix;
+                    float wx = _originX + gx * _cellSizeU;
+                    float wy = _heights[gz * stride + gx] * HeightIntToWorld;
+                    verts[vi] = new Vector3(wx, wy, wz);
+                    uvs[vi] = new Vector2((float)ix / cellsX, v);
+                    vi++;
+                }
+            }
+
+            int ti = 0;
+            int rowVerts = cellsX + 1;
+            for (int iz = 0; iz < cellsZ; iz++)
+            {
+                for (int ix = 0; ix < cellsX; ix++)
+                {
+                    int v00 = iz * rowVerts + ix;
+                    int v10 = v00 + 1;
+                    int v01 = v00 + rowVerts;
+                    int v11 = v01 + 1;
+
+                    // Upward (+Y) winding in Unity left-handed space
+                    tris[ti++] = v00;
+                    tris[ti++] = v01;
+                    tris[ti++] = v10;
+                    tris[ti++] = v10;
+                    tris[ti++] = v01;
+                    tris[ti++] = v11;
+                }
+            }
+
+            var mesh = new Mesh { name = $"JanganChunk_{cx}_{cz}" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject($"Terrain_{cx}_{cz}");
+            go.transform.SetParent(_terrainRoot, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = CreateTerrainMaterial(BuildChunkTexture(startX, startZ, cellsX, cellsZ));
+            mr.sharedMaterial = mat;
+
+            var mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+
+            return go;
+        }
+
+        private Texture2D BuildChunkTexture(int startX, int startZ, int cellsX, int cellsZ)
+        {
+            var tex = new Texture2D(ChunkTexSize, ChunkTexSize, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            var pixels = new Color32[ChunkTexSize * ChunkTexSize];
+            for (int py = 0; py < ChunkTexSize; py++)
+            {
+                float tz = (float)py / (ChunkTexSize - 1) * cellsZ;
+                int gz = Mathf.Clamp(startZ + Mathf.RoundToInt(tz), 0, _rows);
+                for (int px = 0; px < ChunkTexSize; px++)
+                {
+                    float tx = (float)px / (ChunkTexSize - 1) * cellsX;
+                    int gx = Mathf.Clamp(startX + Mathf.RoundToInt(tx), 0, _cols);
+
+                    int tileIdx = 0;
+                    if (_splatBytes != null)
+                    {
+                        int off = gz * _splatStride + gx * 2;
+                        if (off >= 0 && off < _splatBytes.Length)
+                            tileIdx = _splatBytes[off];
+                    }
+                    if (tileIdx >= _tileColors.Length) tileIdx = 0;
+
+                    Color32 c = _tileColors[tileIdx];
+                    // Subtle deterministic micro-grain so terrain reads with tactile relief
+                    int hash = ((gx * 73856093) ^ (gz * 19349663) ^ (px * 13) ^ (py * 29)) & 15;
+                    int delta = hash - 8;
+                    pixels[py * ChunkTexSize + px] = new Color32(
+                        (byte)Mathf.Clamp(c.r + delta, 0, 255),
+                        (byte)Mathf.Clamp(c.g + delta, 0, 255),
+                        (byte)Mathf.Clamp(c.b + delta, 0, 255),
+                        255);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        private async Task WarmPaletteColorsNearAsync(Vector3 pos)
+        {
+            if (_splatBytes == null || !_hasHeights) return;
+
+            var usedTiles = new HashSet<int>();
+            int cx = Mathf.Clamp(Mathf.FloorToInt((pos.x - _originX) / _cellSizeU), 0, _cols);
+            int cz = Mathf.Clamp(Mathf.FloorToInt((pos.z - _originZ) / _cellSizeU), 0, _rows);
+            int rad = 110;
+            for (int gz = Mathf.Max(0, cz - rad); gz <= Mathf.Min(_rows, cz + rad); gz += 4)
+            {
+                for (int gx = Mathf.Max(0, cx - rad); gx <= Mathf.Min(_cols, cx + rad); gx += 4)
+                {
+                    int off = gz * _splatStride + gx * 2;
+                    if (off < _splatBytes.Length)
+                    {
+                        int idx = _splatBytes[off];
+                        if (idx < JanganPalette.Length) usedTiles.Add(idx);
+                    }
+                }
+            }
+
+            bool updatedAny = false;
+            foreach (int idx in usedTiles)
+            {
+                if (_tileColorRequested[idx]) continue;
+                _tileColorRequested[idx] = true;
+
+                byte[] png = await _cache.LoadBytesAsync($"ground/tiles/{JanganPalette[idx]}");
+                if (png == null || png.Length == 0) continue;
+
+                var tmp = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (tmp.LoadImage(png, false))
+                {
+                    Color32[] px = tmp.GetPixels32();
+                    if (px != null && px.Length > 0)
+                    {
+                        long r = 0, g = 0, b = 0;
+                        int step = Mathf.Max(1, px.Length / 256);
+                        int samples = 0;
+                        for (int i = 0; i < px.Length; i += step)
+                        {
+                            r += px[i].r;
+                            g += px[i].g;
+                            b += px[i].b;
+                            samples++;
+                        }
+                        if (samples > 0)
+                        {
+                            _tileColors[idx] = new Color32((byte)(r / samples), (byte)(g / samples), (byte)(b / samples), 255);
+                            _tileColorLoaded[idx] = true;
+                            updatedAny = true;
+                        }
+                    }
+                }
+                Destroy(tmp);
+            }
+
+            if (updatedAny && _isLoaded)
+            {
+                // Refresh loaded chunk textures with real sampled tile colors from Jangan PNGs
+                foreach (var kv in _chunks)
+                {
+                    if (kv.Value == null) continue;
+                    var mr = kv.Value.GetComponent<MeshRenderer>();
+                    if (mr == null || mr.sharedMaterial == null) continue;
+                    int startX = kv.Key.x * ChunkCells;
+                    int startZ = kv.Key.y * ChunkCells;
+                    int cellsX = Mathf.Min(ChunkCells, _cols - startX);
+                    int cellsZ = Mathf.Min(ChunkCells, _rows - startZ);
+                    var oldTex = mr.sharedMaterial.mainTexture;
+                    mr.sharedMaterial.mainTexture = BuildChunkTexture(startX, startZ, cellsX, cellsZ);
+                    if (oldTex != null) Destroy(oldTex);
+                }
+            }
+        }
+
+        #endregion
+
+        #region Static Buildings & Props Streaming
+
+        private void StreamStatics(Vector3 pos)
+        {
+            if (_placements == null || _placements.Length == 0) return;
+
+            int minBx = Mathf.FloorToInt((pos.x - StaticLoadRadius) / BucketSize);
+            int maxBx = Mathf.FloorToInt((pos.x + StaticLoadRadius) / BucketSize);
+            int minBz = Mathf.FloorToInt((pos.z - StaticLoadRadius) / BucketSize);
+            int maxBz = Mathf.FloorToInt((pos.z + StaticLoadRadius) / BucketSize);
+
+            float loadSq = StaticLoadRadius * StaticLoadRadius;
+            float unloadSq = StaticUnloadRadius * StaticUnloadRadius;
+
+            // Unload far active statics first
+            var toUnload = new List<int>();
+            foreach (var kv in _activeStatics)
+            {
+                var p = _placements[kv.Key];
+                float dx = p.x - pos.x;
+                float dz = p.z - pos.z;
+                if (dx * dx + dz * dz > unloadSq)
+                {
+                    if (kv.Value != null) Destroy(kv.Value);
+                    toUnload.Add(kv.Key);
+                }
+            }
+            for (int i = 0; i < toUnload.Count; i++)
+                _activeStatics.Remove(toUnload[i]);
+
+            // Spawn nearby statics (capped concurrency)
+            for (int bz = minBz; bz <= maxBz; bz++)
+            {
+                for (int bx = minBx; bx <= maxBx; bx++)
+                {
+                    if (!_buckets.TryGetValue(new Vector2Int(bx, bz), out var list)) continue;
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        int idx = list[k];
+                        if (_activeStatics.ContainsKey(idx) || _loadingStaticIndices.Contains(idx)) continue;
+
+                        var p = _placements[idx];
+                        float dx = p.x - pos.x;
+                        float dz = p.z - pos.z;
+                        if (dx * dx + dz * dz > loadSq) continue;
+
+                        if (_staticPrototypes.TryGetValue(p.modelKey, out var proto) && proto != null)
+                        {
+                            SpawnStaticInstance(idx, p, proto);
+                        }
+                        else if (_activeLoadCount < MaxConcurrentStaticLoads)
+                        {
+                            _ = LoadAndSpawnStaticAsync(idx, p);
+                        }
+                    }
+                }
+            }
+        }
+
+        private async Task LoadAndSpawnStaticAsync(int index, StaticPlacementDto p)
+        {
+            _loadingStaticIndices.Add(index);
+            _activeLoadCount++;
+            try
+            {
+                var proto = await GetOrLoadStaticPrototypeAsync(p.modelKey);
+                if (proto != null && _isLoaded && !_activeStatics.ContainsKey(index))
+                {
+                    // Skip if player moved far away while downloading
+                    float dx = p.x - _lastStreamPos.x;
+                    float dz = p.z - _lastStreamPos.z;
+                    if (dx * dx + dz * dz <= StaticUnloadRadius * StaticUnloadRadius)
+                    {
+                        SpawnStaticInstance(index, p, proto);
+                    }
+                }
+            }
+            finally
+            {
+                _activeLoadCount--;
+                _loadingStaticIndices.Remove(index);
+            }
+        }
+
+        private Task<GameObject> GetOrLoadStaticPrototypeAsync(string modelKey)
+        {
+            if (_staticPrototypes.TryGetValue(modelKey, out var cached) && cached != null)
+                return Task.FromResult(cached);
+
+            if (_prototypeLoads.TryGetValue(modelKey, out var existing))
+                return existing;
+
+            var task = LoadStaticPrototypeInternalAsync(modelKey);
+            _prototypeLoads[modelKey] = task;
+            return task;
+        }
+
+        private async Task<GameObject> LoadStaticPrototypeInternalAsync(string modelKey)
+        {
+            try
+            {
+                string relPath = $"models/static/{modelKey}.glb";
+                string localPath = await _cache.EnsureFileAsync(relPath);
+                if (string.IsNullOrEmpty(localPath))
+                    return null;
+
+                var gltf = new GltfImport();
+                string fileUri = new Uri(localPath).AbsoluteUri;
+                bool ok = await gltf.Load(fileUri);
+                if (!ok) return null;
+
+                var proto = new GameObject($"Proto_{modelKey}");
+                proto.transform.SetParent(_protoRoot, false);
+                bool instOk = await gltf.InstantiateMainSceneAsync(proto.transform);
+                if (!instOk)
+                {
+                    Destroy(proto);
+                    return null;
+                }
+
+                SanitizeGltfMaterials(proto);
+                proto.SetActive(false);
+
+                _staticPrototypes[modelKey] = proto;
+                _prototypeOrder.Add(modelKey);
+
+                // Simple FIFO eviction to cap mobile RAM
+                while (_prototypeOrder.Count > MaxPrototypeCache)
+                {
+                    string oldest = _prototypeOrder[0];
+                    _prototypeOrder.RemoveAt(0);
+                    if (_staticPrototypes.TryGetValue(oldest, out var oldGo))
+                    {
+                        if (oldGo != null) Destroy(oldGo);
+                        _staticPrototypes.Remove(oldest);
+                    }
+                }
+
+                return proto;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] Static GLB load error ({modelKey}): {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                _prototypeLoads.Remove(modelKey);
+            }
+        }
+
+        private void SpawnStaticInstance(int idx, StaticPlacementDto p, GameObject proto)
+        {
+            var go = Instantiate(proto, _staticsRoot, false);
+            go.name = $"Static_{p.modelKey}_{idx}";
+            float y = SampleHeight(p.x, p.z) + p.yOffset;
+            go.transform.position = new Vector3(p.x, y, p.z);
+            go.transform.rotation = Quaternion.Euler(0f, p.rotY * Mathf.Rad2Deg, 0f);
+            float sx = (p.scale != null && p.scale.Length > 0 && p.scale[0] > 0.001f) ? p.scale[0] : 0.15f;
+            float sy = (p.scale != null && p.scale.Length > 1 && p.scale[1] > 0.001f) ? p.scale[1] : sx;
+            float sz = (p.scale != null && p.scale.Length > 2 && p.scale[2] > 0.001f) ? p.scale[2] : sx;
+            go.transform.localScale = new Vector3(sx, sy, sz);
+            go.SetActive(true);
+            _activeStatics[idx] = go;
+        }
+
+        #endregion
+
+        #region Safe Built-in RP Material Helpers
+
+        private static Material CreateTerrainMaterial(Texture2D mainTex)
+        {
+            if (_safeTerrainShader == null)
+                _safeTerrainShader = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
+
+            var mat = new Material(_safeTerrainShader);
+            if (mainTex != null)
+                mat.mainTexture = mainTex;
+            return mat;
+        }
+
+        /// <summary>
+        /// Remaps glTFast materials onto always-included lightweight Android shaders
+        /// (Mobile/Diffuse, Unlit/Color) while preserving albedo textures and tint colors,
+        /// so .glb models never turn magenta without adding "Standard" to CI builds.
+        /// </summary>
+        public static void SanitizeGltfMaterials(GameObject root)
+        {
+            if (root == null) return;
+            if (_safeTexturedShader == null)
+                _safeTexturedShader = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
+            if (_safeUnlitColorShader == null)
+                _safeUnlitColorShader = Shader.Find("Unlit/Color") ?? Shader.Find("Mobile/Diffuse");
+
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+
+                var newMats = new Material[mats.Length];
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material src = mats[m];
+                    Texture tex = null;
+                    Color tint = Color.white;
+                    Vector2 texScale = Vector2.one;
+                    Vector2 texOffset = Vector2.zero;
+
+                    if (src != null)
+                    {
+                        if (src.HasProperty("_MainTex")) tex = src.GetTexture("_MainTex");
+                        if (tex == null && src.HasProperty("baseColorTexture")) tex = src.GetTexture("baseColorTexture");
+                        if (tex == null && src.HasProperty("_BaseMap")) tex = src.GetTexture("_BaseMap");
+
+                        if (src.HasProperty("_Color")) tint = src.GetColor("_Color");
+                        else if (src.HasProperty("baseColorFactor")) tint = src.GetColor("baseColorFactor");
+                        else if (src.HasProperty("_BaseColor")) tint = src.GetColor("_BaseColor");
+
+                        if (src.HasProperty("_MainTex"))
+                        {
+                            texScale = src.GetTextureScale("_MainTex");
+                            texOffset = src.GetTextureOffset("_MainTex");
+                        }
+                    }
+
+                    Shader chosen = tex != null ? _safeTexturedShader : _safeUnlitColorShader;
+                    var dst = new Material(chosen);
+                    if (tex != null)
+                    {
+                        dst.mainTexture = tex;
+                        dst.mainTextureScale = texScale;
+                        dst.mainTextureOffset = texOffset;
+                    }
+                    if (dst.HasProperty("_Color"))
+                        dst.color = tint;
+
+                    newMats[m] = dst;
+                }
+                r.sharedMaterials = newMats;
+            }
+        }
+
+        #endregion
+    }
+}

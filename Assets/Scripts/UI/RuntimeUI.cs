@@ -72,6 +72,7 @@ namespace Elsaidy.Sro.UI
         private SroWsClient _ws;
         private WorldManager _world;
         private TouchControls _controls;
+        private JanganWorldLoader _janganLoader;
 
         private Font _font;
         private Canvas _canvas;
@@ -119,23 +120,32 @@ namespace Elsaidy.Sro.UI
         private Text _toastText;
         private float _toastTimer;
 
+        // Loading overlay widgets
+        private GameObject _loadingOverlay;
+        private Image _loadingFill;
+        private Text _loadingText;
+
         private float _coordRefreshTimer;
 
-        public void Initialize(SroApiClient api, SroWsClient ws, WorldManager world, TouchControls controls)
+        public void Initialize(SroApiClient api, SroWsClient ws, WorldManager world, TouchControls controls, JanganWorldLoader janganLoader = null)
         {
             _api = api;
             _ws = ws;
             _world = world;
             _controls = controls;
+            _janganLoader = janganLoader;
 
             _font = LoadSafeFont();
             BuildCanvas();
             BuildLoginPanel();
             BuildCharSelectPanel();
             BuildHudPanel();
+            BuildLoadingOverlay();
 
             _world.OnWorldStateChanged += RefreshHud;
             _world.OnStatusMessage += ShowToast;
+            if (_janganLoader != null)
+                _janganLoader.OnLoadingProgress += HandleLoadingProgress;
             _ws.OnAuthOk += _ => ShowToast("Authenticated — loading zone...");
             _ws.OnZoneInit += _ => ShowScreen(ScreenMode.Hud);
             _ws.OnDisconnected += reason =>
@@ -157,6 +167,10 @@ namespace Elsaidy.Sro.UI
             {
                 _world.OnWorldStateChanged -= RefreshHud;
                 _world.OnStatusMessage -= ShowToast;
+            }
+            if (_janganLoader != null)
+            {
+                _janganLoader.OnLoadingProgress -= HandleLoadingProgress;
             }
         }
 
@@ -234,53 +248,127 @@ namespace Elsaidy.Sro.UI
         {
             _loginPanel = CreateFullRect("LoginPanel", _canvas.transform, ColBg);
 
-            var card = CreatePanel("Card", _loginPanel.transform, new Vector2(440f, 510f), ColPanel);
+            // Centered ScrollRect viewport guarantees zero clipping on 19.5:9 / 20:9 landscape & with soft keyboard
+            var scrollGo = new GameObject("LoginScroll");
+            scrollGo.transform.SetParent(_loginPanel.transform, false);
+            var scrollRt = scrollGo.AddComponent<RectTransform>();
+            scrollRt.anchorMin = new Vector2(0.5f, 0f);
+            scrollRt.anchorMax = new Vector2(0.5f, 1f);
+            scrollRt.pivot = new Vector2(0.5f, 0.5f);
+            scrollRt.sizeDelta = new Vector2(440f, -24f);
+            scrollRt.anchoredPosition = Vector2.zero;
+
+            var viewportGo = new GameObject("Viewport");
+            viewportGo.transform.SetParent(scrollGo.transform, false);
+            var vpImg = viewportGo.AddComponent<Image>();
+            vpImg.color = Color.clear;
+            var vpMask = viewportGo.AddComponent<Mask>();
+            vpMask.showMaskGraphic = false;
+            StretchFill(viewportGo.GetComponent<RectTransform>());
+
+            var card = new GameObject("Card");
+            card.transform.SetParent(viewportGo.transform, false);
+            var cardImg = card.AddComponent<Image>();
+            cardImg.color = ColPanel;
             AddOutline(card, ColGold, 1.5f);
+            var cardRt = card.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(420f, 0f);
+            cardRt.anchoredPosition = Vector2.zero;
 
             var layout = card.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(28, 28, 26, 24);
-            layout.spacing = 11f;
+            layout.padding = new RectOffset(22, 22, 16, 14);
+            layout.spacing = 7f;
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.childControlWidth = true;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = true;
 
-            var title = CreateText(card.transform, "ELSAIDY", 30, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(title.gameObject, 42f);
+            var cardFitter = card.AddComponent<ContentSizeFitter>();
+            cardFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            _serverStatusText = CreateText(card.transform, "https://hag.elsaidy.org", 13, ColMuted, TextAnchor.MiddleCenter);
-            SetHeight(_serverStatusText.gameObject, 22f);
+            var scrollRect = scrollGo.AddComponent<ScrollRect>();
+            scrollRect.viewport = viewportGo.GetComponent<RectTransform>();
+            scrollRect.content = cardRt;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+
+            var title = CreateText(card.transform, "ELSAIDY", 25, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SetHeight(title.gameObject, 32f);
+
+            _serverStatusText = CreateText(card.transform, "https://hag.elsaidy.org", 12, ColMuted, TextAnchor.MiddleCenter);
+            SetHeight(_serverStatusText.gameObject, 18f);
 
             _userInput = CreateInputField(card.transform, "User ID", false);
+            SetHeight(_userInput.gameObject, 36f);
             _passInput = CreateInputField(card.transform, "Password", true);
+            SetHeight(_passInput.gameObject, 36f);
 
             _registerFields = new GameObject("RegisterFields");
             _registerFields.transform.SetParent(card.transform, false);
             var regLayout = _registerFields.AddComponent<VerticalLayoutGroup>();
-            regLayout.spacing = 10f;
+            regLayout.spacing = 7f;
             regLayout.childControlWidth = true;
             regLayout.childControlHeight = false;
             regLayout.childForceExpandWidth = true;
             var regFitter = _registerFields.AddComponent<LayoutElement>();
-            regFitter.preferredHeight = 98f;
+            regFitter.preferredHeight = 79f;
             _emailInput = CreateInputField(_registerFields.transform, "Email", false);
+            SetHeight(_emailInput.gameObject, 36f);
             _answerInput = CreateInputField(_registerFields.transform, "Security Answer", false);
+            SetHeight(_answerInput.gameObject, 36f);
             _registerFields.SetActive(false);
 
             _rememberToggle = CreateToggle(card.transform, "Remember me", true);
+            SetHeight(_rememberToggle.gameObject, 22f);
 
-            _submitBtn = CreateButton(card.transform, "LOGIN", ColGold, new Color(0.08f, 0.09f, 0.11f), 46f, out _submitText);
+            _submitBtn = CreateButton(card.transform, "LOGIN", ColGold, new Color(0.08f, 0.09f, 0.11f), 40f, out _submitText);
             _submitBtn.onClick.AddListener(OnSubmitAuthClicked);
 
-            _resumeBtn = CreateButton(card.transform, "RESUME SAVED SESSION", ColInput, ColGold, 38f, out _);
+            _resumeBtn = CreateButton(card.transform, "RESUME SAVED SESSION", ColInput, ColGold, 32f, out _);
             _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
             _resumeBtn.gameObject.SetActive(_api.HasSavedSession);
 
-            _modeToggleBtn = CreateButton(card.transform, "Need an account? Register", Color.clear, ColMuted, 32f, out _modeToggleText);
+            _modeToggleBtn = CreateButton(card.transform, "Need an account? Register", Color.clear, ColMuted, 26f, out _modeToggleText);
             _modeToggleBtn.onClick.AddListener(ToggleAuthMode);
 
-            _loginStatusText = CreateText(card.transform, string.Empty, 13, new Color(0.95f, 0.72f, 0.42f), TextAnchor.MiddleCenter);
-            SetHeight(_loginStatusText.gameObject, 34f);
+            _loginStatusText = CreateText(card.transform, string.Empty, 12, new Color(0.95f, 0.72f, 0.42f), TextAnchor.MiddleCenter);
+            SetHeight(_loginStatusText.gameObject, 20f);
+        }
+
+        private void BuildLoadingOverlay()
+        {
+            _loadingOverlay = CreateAnchoredBox("LoadingOverlay", _canvas.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 68f), new Vector2(380f, 52f), ColPanel);
+            AddOutline(_loadingOverlay, ColGold, 1.2f);
+
+            var layout = _loadingOverlay.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(14, 14, 7, 8);
+            layout.spacing = 5f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = true;
+
+            _loadingText = CreateText(_loadingOverlay.transform, "Loading Jangan...", 12, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SetHeight(_loadingText.gameObject, 18f);
+
+            (_loadingFill, _) = CreateBar(_loadingOverlay.transform, ColGold, string.Empty, 12f);
+            SetBarFill(_loadingFill, 0f);
+            _loadingOverlay.SetActive(false);
+        }
+
+        private void HandleLoadingProgress(bool visible, float progress, string label)
+        {
+            if (_loadingOverlay == null) return;
+            _loadingOverlay.SetActive(visible);
+            if (!visible) return;
+            if (_loadingText != null && !string.IsNullOrEmpty(label))
+                _loadingText.text = $"{label} ({Mathf.RoundToInt(progress * 100f)}%)";
+            SetBarFill(_loadingFill, progress);
         }
 
         private void BuildCharSelectPanel()

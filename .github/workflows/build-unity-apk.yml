@@ -16,6 +16,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Unity 2022.3.57f1 (Android)
+        id: unity-setup
+        uses: RageAgainstThePixel/unity-setup@v3
+        with:
+          version-file: 'ProjectSettings/ProjectVersion.txt'
+          build-targets: Android
+          cache-installation: true
+
+      - name: Activate Unity Personal License
+        uses: RageAgainstThePixel/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
@@ -25,16 +40,13 @@ jobs:
             Library-Android-2022.3.57f1-
 
       - name: Build Android APK
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          unityVersion: 2022.3.57f1
-          androidExportType: androidPackage
-          buildMethod: BuildScript.BuildAndroid
+        run: |
+          "${{ steps.unity-setup.outputs.unity-editor-path }}" \
+            -quit -batchmode -nographics \
+            -projectPath . \
+            -buildTarget Android \
+            -executeMethod BuildScript.BuildAndroid \
+            -logFile -
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

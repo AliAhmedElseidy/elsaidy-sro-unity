@@ -1,0 +1,73 @@
+using Elsaidy.Sro.Controls;
+using Elsaidy.Sro.Net;
+using Elsaidy.Sro.UI;
+using Elsaidy.Sro.World;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace Elsaidy.Sro.Core
+{
+    /// <summary>
+    /// Automatic entry point so the app boots cleanly even from an empty scene.
+    /// </summary>
+    public class GameBootstrap : MonoBehaviour
+    {
+        private static GameBootstrap _instance;
+
+        public SroApiClient Api { get; private set; }
+        public SroWsClient Ws { get; private set; }
+        public WorldManager World { get; private set; }
+        public TouchControls Controls { get; private set; }
+        public RuntimeUI UI { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Init()
+        {
+            if (_instance != null) return;
+
+            var existing = FindObjectOfType<GameBootstrap>();
+            if (existing != null)
+            {
+                _instance = existing;
+                return;
+            }
+
+            var root = new GameObject("[ElsaidyApp]");
+            DontDestroyOnLoad(root);
+            _instance = root.AddComponent<GameBootstrap>();
+        }
+
+        private void Awake()
+        {
+            if (_instance != null && _instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            _instance = this;
+            Application.runInBackground = true;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+
+            EnsureEventSystem();
+
+            Api = gameObject.AddComponent<SroApiClient>();
+            Ws = gameObject.AddComponent<SroWsClient>();
+            Controls = gameObject.AddComponent<TouchControls>();
+            World = gameObject.AddComponent<WorldManager>();
+            UI = gameObject.AddComponent<RuntimeUI>();
+
+            World.Initialize(Ws, Controls);
+            UI.Initialize(Api, Ws, World, Controls);
+        }
+
+        private static void EnsureEventSystem()
+        {
+            if (FindObjectOfType<EventSystem>() != null) return;
+
+            var esGo = new GameObject("EventSystem");
+            DontDestroyOnLoad(esGo);
+            esGo.AddComponent<EventSystem>();
+            esGo.AddComponent<StandaloneInputModule>();
+        }
+    }
+}

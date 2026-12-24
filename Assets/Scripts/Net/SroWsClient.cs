@@ -1,0 +1,707 @@
+using System;
+using System.Text;
+using Elsaidy.Sro.Core;
+using NativeWebSocket;
+using UnityEngine;
+
+namespace Elsaidy.Sro.Net
+{
+    #region WebSocket DTOs
+
+    [Serializable]
+    public class HelloDto
+    {
+        public string worldId;
+        public int proto;
+        public double serverTime;
+        public string requiredVersion;
+    }
+
+    [Serializable]
+    public class AuthOkDto
+    {
+        public string charId;
+        public string resumeToken;
+    }
+
+    [Serializable]
+    public class DerivedStatsDto
+    {
+        public int maxHp;
+        public int maxMp;
+    }
+
+    [Serializable]
+    public class SelfDto
+    {
+        public int entityId;
+        public string charId;
+        public string name;
+        public string race;
+        public string style;
+        public string gender;
+        public int level;
+        public long xp;
+        public int sp;
+        public int hp;
+        public int mp;
+        public bool dead;
+        public DerivedStatsDto derived;
+    }
+
+    [Serializable]
+    public class MovingDto
+    {
+        public float tx;
+        public float tz;
+        public float speed;
+    }
+
+    [Serializable]
+    public class EntityDto
+    {
+        public int id;
+        public string kind;
+        public string modelKey;
+        public string name;
+        public float x;
+        public float z;
+        public float y;
+        public float rotY;
+        public int level;
+        public int hp;
+        public int maxHp;
+        public bool dead;
+        public string rarity;
+        public string npcId;
+        public string itemId;
+        public int qty;
+        public long gold;
+        public MovingDto moving;
+    }
+
+    [Serializable]
+    public class ZoneInitDto
+    {
+        public string zoneId;
+        public string zoneName;
+        public string kind;
+        public int tick;
+        public double serverTime;
+        public SelfDto self;
+        public EntityDto[] entities;
+    }
+
+    [Serializable]
+    public class ZoneTransferDto
+    {
+        public string zoneId;
+        public string wsUrl;
+        public string ticket;
+    }
+
+    [Serializable]
+    public class StateDeltaDto
+    {
+        public EntityDto[] add;
+        public int[] rem;
+    }
+
+    [Serializable]
+    public class EntityMoveDto
+    {
+        public int id;
+        public float fx;
+        public float fz;
+        public float fy;
+        public float tx;
+        public float tz;
+        public float speed;
+    }
+
+    [Serializable]
+    public class EntityStopDto
+    {
+        public int id;
+        public float x;
+        public float z;
+        public float y;
+    }
+
+    [Serializable]
+    public class EntityHpDto
+    {
+        public int id;
+        public int hp;
+        public int maxHp;
+    }
+
+    [Serializable]
+    public class CombatEventDto
+    {
+        public int src;
+        public int dst;
+        public string kind;
+        public string skillId;
+        public int dmg;
+        public int mp;
+        public bool crit;
+        public bool miss;
+        public bool blocked;
+        public bool parried;
+        public int dstHp;
+    }
+
+    [Serializable]
+    public class CombatDeathDto
+    {
+        public int id;
+        public int killerId;
+    }
+
+    [Serializable]
+    public class ErrDto
+    {
+        public string code;
+        public int q;
+    }
+
+    [Serializable]
+    public class KickDto
+    {
+        public string reason;
+    }
+
+    [Serializable]
+    internal class AuthTicketPayload
+    {
+        public string ticket;
+        public int proto;
+    }
+
+    [Serializable]
+    internal class AuthResumePayload
+    {
+        public string resumeToken;
+        public int proto;
+    }
+
+    [Serializable]
+    internal class MoveClickPayload
+    {
+        public float x;
+        public float z;
+    }
+
+    [Serializable]
+    internal class EntityIdPayload
+    {
+        public int id;
+    }
+
+    [Serializable]
+    internal class PingPayload
+    {
+        public long t;
+    }
+
+    #endregion
+
+    /// <summary>
+    /// NativeWebSocket client implementing {t, d, q} JSON framing for Elsaidy SRO.
+    /// Flow: hello -> auth -> auth.ok -> zone.init -> zone.ready.
+    /// </summary>
+    public class SroWsClient : MonoBehaviour
+    {
+        private const float PingIntervalSeconds = 15f;
+
+        private WebSocket _ws;
+        private string _pendingTicket;
+        private string _resumeToken;
+        private int _seq;
+        private float _pingTimer;
+        private bool _intentionalClose;
+
+        public bool IsConnected => _ws != null && _ws.State == WebSocketState.Open;
+        public bool IsAuthenticated { get; private set; }
+        public string LastResumeToken => _resumeToken;
+        public string StateLabel { get; private set; } = "Disconnected";
+
+        public event Action OnConnected;
+        public event Action<string> OnDisconnected;
+        public event Action<HelloDto> OnHello;
+        public event Action<AuthOkDto> OnAuthOk;
+        public event Action<ZoneInitDto> OnZoneInit;
+        public event Action<ZoneTransferDto> OnZoneTransfer;
+        public event Action<StateDeltaDto> OnStateDelta;
+        public event Action<EntityMoveDto> OnEntityMove;
+        public event Action<EntityStopDto> OnEntityStop;
+        public event Action<EntityHpDto> OnEntityHp;
+        public event Action<CombatEventDto> OnCombatEvent;
+        public event Action<CombatDeathDto> OnCombatDeath;
+        public event Action<ErrDto> OnServerError;
+        public event Action<KickDto> OnKick;
+
+        private void Update()
+        {
+#if !UNITY_WEBGL || UNITY_EDITOR
+            _ws?.DispatchMessageQueue();
+#endif
+            if (IsConnected && IsAuthenticated)
+            {
+                _pingTimer += Time.unscaledDeltaTime;
+                if (_pingTimer >= PingIntervalSeconds)
+                {
+                    _pingTimer = 0f;
+                    long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = nowMs });
+                }
+            }
+        }
+
+        private async void OnDestroy()
+        {
+            await CloseInternalAsync(true);
+        }
+
+        public async void ConnectWithTicket(string wsUrl, string ticket)
+        {
+            _pendingTicket = ticket;
+            _resumeToken = null;
+            await OpenSocketAsync(string.IsNullOrEmpty(wsUrl) ? ProtocolConfig.DefaultWsUrl : wsUrl);
+        }
+
+        public async void ReconnectWithResumeToken(string wsUrl, string resumeToken)
+        {
+            _pendingTicket = null;
+            _resumeToken = resumeToken;
+            await OpenSocketAsync(string.IsNullOrEmpty(wsUrl) ? ProtocolConfig.DefaultWsUrl : wsUrl);
+        }
+
+        public async void Disconnect()
+        {
+            await CloseInternalAsync(true);
+        }
+
+        private async System.Threading.Tasks.Task OpenSocketAsync(string wsUrl)
+        {
+            await CloseInternalAsync(true);
+
+            _intentionalClose = false;
+            IsAuthenticated = false;
+            _pingTimer = 0f;
+            StateLabel = "Connecting";
+
+            _ws = new WebSocket(wsUrl);
+
+            _ws.OnOpen += () =>
+            {
+                StateLabel = "Connected";
+                Debug.Log($"[SroWsClient] Connected to {wsUrl}");
+                OnConnected?.Invoke();
+            };
+
+            _ws.OnMessage += bytes =>
+            {
+                if (bytes == null || bytes.Length == 0) return;
+                string json = Encoding.UTF8.GetString(bytes);
+                HandleRawMessage(json);
+            };
+
+            _ws.OnError += errMsg =>
+            {
+                Debug.LogWarning($"[SroWsClient] Error: {errMsg}");
+            };
+
+            _ws.OnClose += closeCode =>
+            {
+                int code = (int)closeCode;
+                IsAuthenticated = false;
+                StateLabel = "Disconnected";
+                string reason = code switch
+                {
+                    ProtocolConfig.CloseErrAuth => "ERR_AUTH (4001)",
+                    ProtocolConfig.CloseErrVersion => "ERR_VERSION (4007)",
+                    _ => $"Closed ({code})"
+                };
+                if (!_intentionalClose)
+                {
+                    Debug.Log($"[SroWsClient] Disconnected: {reason}");
+                    OnDisconnected?.Invoke(reason);
+                }
+            };
+
+            try
+            {
+                await _ws.Connect();
+            }
+            catch (Exception ex)
+            {
+                StateLabel = "Error";
+                Debug.LogWarning($"[SroWsClient] Connect exception: {ex.Message}");
+                OnDisconnected?.Invoke(ex.Message);
+            }
+        }
+
+        private async System.Threading.Tasks.Task CloseInternalAsync(bool intentional)
+        {
+            _intentionalClose = intentional;
+            IsAuthenticated = false;
+            StateLabel = "Disconnected";
+
+            if (_ws != null)
+            {
+                var old = _ws;
+                _ws = null;
+                try
+                {
+                    if (old.State == WebSocketState.Open || old.State == WebSocketState.Connecting)
+                        await old.Close();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[SroWsClient] Close warning: {ex.Message}");
+                }
+            }
+        }
+
+        #region Outgoing C2S Commands
+
+        public int SendZoneReady() => SendRawEmpty(ProtocolConfig.MsgZoneReady);
+
+        public int SendMoveClick(float x, float z) =>
+            SendFrame(ProtocolConfig.MsgMoveClick, new MoveClickPayload { x = x, z = z });
+
+        public int SendMoveStop() => SendRawEmpty(ProtocolConfig.MsgMoveStop);
+
+        public int SendTargetSet(int entityId) =>
+            SendFrame(ProtocolConfig.MsgTargetSet, new EntityIdPayload { id = entityId });
+
+        public int SendTargetClear() => SendRawEmpty(ProtocolConfig.MsgTargetClear);
+
+        public int SendCombatAttack(int entityId) =>
+            SendFrame(ProtocolConfig.MsgCombatAttack, new EntityIdPayload { id = entityId });
+
+        public int SendCombatStop() => SendRawEmpty(ProtocolConfig.MsgCombatStop);
+
+        public int SendRespawnRequest() => SendRawEmpty(ProtocolConfig.MsgRespawnRequest);
+
+        private int SendRawEmpty(string messageType) => SendEnvelope(messageType, "{}");
+
+        private int SendFrame<T>(string messageType, T payload)
+        {
+            string dJson = payload == null ? "{}" : JsonUtility.ToJson(payload);
+            return SendEnvelope(messageType, dJson);
+        }
+
+        private int SendEnvelope(string messageType, string dJson)
+        {
+            if (_ws == null || _ws.State != WebSocketState.Open) return 0;
+
+            int q = ++_seq;
+            string escapedType = EscapeJsonString(messageType);
+            string frame = $"{{\"t\":\"{escapedType}\",\"d\":{dJson},\"q\":{q}}}";
+            _ = _ws.SendText(frame);
+            return q;
+        }
+
+        #endregion
+
+        #region Incoming S2C Dispatch
+
+        private void HandleRawMessage(string json)
+        {
+            if (!TryExtractEnvelope(json, out string msgType, out string dJson))
+            {
+                Debug.LogWarning($"[SroWsClient] Failed to parse envelope: {json}");
+                return;
+            }
+
+            switch (msgType)
+            {
+                case ProtocolConfig.MsgHello:
+                {
+                    var dto = SafeFromJson<HelloDto>(dJson);
+                    if (dto != null)
+                    {
+                        OnHello?.Invoke(dto);
+                        if (!string.IsNullOrEmpty(_pendingTicket))
+                        {
+                            SendFrame(ProtocolConfig.MsgAuth, new AuthTicketPayload
+                            {
+                                ticket = _pendingTicket,
+                                proto = ProtocolConfig.ProtoVersion
+                            });
+                            _pendingTicket = null;
+                        }
+                        else if (!string.IsNullOrEmpty(_resumeToken))
+                        {
+                            SendFrame(ProtocolConfig.MsgAuth, new AuthResumePayload
+                            {
+                                resumeToken = _resumeToken,
+                                proto = ProtocolConfig.ProtoVersion
+                            });
+                        }
+                    }
+                    break;
+                }
+                case ProtocolConfig.MsgAuthOk:
+                {
+                    var dto = SafeFromJson<AuthOkDto>(dJson);
+                    if (dto != null)
+                    {
+                        IsAuthenticated = true;
+                        StateLabel = "Authenticated";
+                        _resumeToken = dto.resumeToken;
+                        OnAuthOk?.Invoke(dto);
+                    }
+                    break;
+                }
+                case ProtocolConfig.MsgPong:
+                    break;
+                case ProtocolConfig.MsgZoneInit:
+                {
+                    var dto = SafeFromJson<ZoneInitDto>(dJson);
+                    if (dto != null)
+                    {
+                        StateLabel = "InWorld";
+                        OnZoneInit?.Invoke(dto);
+                    }
+                    break;
+                }
+                case ProtocolConfig.MsgZoneTransfer:
+                {
+                    var dto = SafeFromJson<ZoneTransferDto>(dJson);
+                    if (dto != null) OnZoneTransfer?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgStateDelta:
+                {
+                    var dto = SafeFromJson<StateDeltaDto>(dJson);
+                    if (dto != null) OnStateDelta?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgEntityMove:
+                {
+                    var dto = SafeFromJson<EntityMoveDto>(dJson);
+                    if (dto != null) OnEntityMove?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgEntityStop:
+                {
+                    var dto = SafeFromJson<EntityStopDto>(dJson);
+                    if (dto != null) OnEntityStop?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgEntityHp:
+                {
+                    var dto = SafeFromJson<EntityHpDto>(dJson);
+                    if (dto != null) OnEntityHp?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgCombatEvent:
+                {
+                    var dto = SafeFromJson<CombatEventDto>(dJson);
+                    if (dto != null) OnCombatEvent?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgCombatDeath:
+                {
+                    var dto = SafeFromJson<CombatDeathDto>(dJson);
+                    if (dto != null) OnCombatDeath?.Invoke(dto);
+                    break;
+                }
+                case ProtocolConfig.MsgError:
+                {
+                    var dto = SafeFromJson<ErrDto>(dJson);
+                    if (dto != null)
+                    {
+                        Debug.LogWarning($"[SroWsClient] Server error: {dto.code} (q={dto.q})");
+                        OnServerError?.Invoke(dto);
+                    }
+                    break;
+                }
+                case ProtocolConfig.MsgKick:
+                {
+                    var dto = SafeFromJson<KickDto>(dJson);
+                    if (dto != null)
+                    {
+                        Debug.LogWarning($"[SroWsClient] Kicked: {dto.reason}");
+                        OnKick?.Invoke(dto);
+                    }
+                    break;
+                }
+            }
+        }
+
+        private static T SafeFromJson<T>(string json) where T : class
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            try
+            {
+                return JsonUtility.FromJson<T>(json);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SroWsClient] Failed parsing {typeof(T).Name}: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Zero-dependency top-level JSON extractor for {"t": "...", "d": {...}, "q": ...}.
+        /// </summary>
+        private static bool TryExtractEnvelope(string json, out string msgType, out string dJson)
+        {
+            msgType = null;
+            dJson = "{}";
+            if (string.IsNullOrEmpty(json)) return false;
+
+            int i = 0;
+            int len = json.Length;
+            SkipWhitespace(json, ref i);
+            if (i >= len || json[i] != '{') return false;
+            i++;
+
+            while (i < len)
+            {
+                SkipWhitespace(json, ref i);
+                if (i >= len) break;
+                if (json[i] == '}') break;
+
+                if (!TryReadJsonString(json, ref i, out string key)) return false;
+                SkipWhitespace(json, ref i);
+                if (i >= len || json[i] != ':') return false;
+                i++;
+                SkipWhitespace(json, ref i);
+
+                if (key == "t")
+                {
+                    if (!TryReadJsonString(json, ref i, out msgType)) return false;
+                }
+                else if (key == "d")
+                {
+                    if (!TryReadRawJsonValue(json, ref i, out dJson)) return false;
+                }
+                else
+                {
+                    if (!TryReadRawJsonValue(json, ref i, out _)) return false;
+                }
+
+                SkipWhitespace(json, ref i);
+                if (i < len && json[i] == ',') i++;
+            }
+
+            return !string.IsNullOrEmpty(msgType);
+        }
+
+        private static void SkipWhitespace(string s, ref int i)
+        {
+            while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        }
+
+        private static bool TryReadJsonString(string s, ref int i, out string value)
+        {
+            value = null;
+            if (i >= s.Length || s[i] != '"') return false;
+            i++;
+            var sb = new StringBuilder();
+            while (i < s.Length)
+            {
+                char c = s[i++];
+                if (c == '"')
+                {
+                    value = sb.ToString();
+                    return true;
+                }
+                if (c == '\\' && i < s.Length)
+                {
+                    char esc = s[i++];
+                    switch (esc)
+                    {
+                        case '"': sb.Append('"'); break;
+                        case '\\': sb.Append('\\'); break;
+                        case '/': sb.Append('/'); break;
+                        case 'b': sb.Append('\b'); break;
+                        case 'f': sb.Append('\f'); break;
+                        case 'n': sb.Append('\n'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 't': sb.Append('\t'); break;
+                        case 'u':
+                            if (i + 4 <= s.Length && int.TryParse(s.Substring(i, 4), System.Globalization.NumberStyles.HexNumber, null, out int code))
+                            {
+                                sb.Append((char)code);
+                                i += 4;
+                            }
+                            break;
+                        default: sb.Append(esc); break;
+                    }
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+            return false;
+        }
+
+        private static bool TryReadRawJsonValue(string s, ref int i, out string raw)
+        {
+            raw = null;
+            SkipWhitespace(s, ref i);
+            if (i >= s.Length) return false;
+            int start = i;
+            char first = s[i];
+
+            if (first == '{' || first == '[')
+            {
+                int depth = 0;
+                bool inStr = false;
+                while (i < s.Length)
+                {
+                    char c = s[i++];
+                    if (inStr)
+                    {
+                        if (c == '\\' && i < s.Length) i++;
+                        else if (c == '"') inStr = false;
+                    }
+                    else
+                    {
+                        if (c == '"') inStr = true;
+                        else if (c == '{' || c == '[') depth++;
+                        else if (c == '}' || c == ']')
+                        {
+                            depth--;
+                            if (depth == 0)
+                            {
+                                raw = s.Substring(start, i - start);
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+
+            if (first == '"')
+            {
+                if (!TryReadJsonString(s, ref i, out _)) return false;
+                raw = s.Substring(start, i - start);
+                return true;
+            }
+
+            while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ']' && !char.IsWhiteSpace(s[i]))
+                i++;
+            raw = s.Substring(start, i - start);
+            return raw.Length > 0;
+        }
+
+        private static string EscapeJsonString(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        #endregion
+    }
+}

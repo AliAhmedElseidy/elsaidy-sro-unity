@@ -10,24 +10,63 @@ using UnityEngine.UI;
 
 namespace Elsaidy.Sro.UI
 {
+    /// <summary>
+    /// Keeps its RectTransform aligned with Screen.safeArea so notches, camera cutouts,
+    /// and gesture bars never obscure UI on any Android device or orientation.
+    /// </summary>
+    public class SafeAreaFitter : MonoBehaviour
+    {
+        private RectTransform _rt;
+        private Rect _lastSafeArea;
+        private Vector2Int _lastScreen;
+
+        private void Awake()
+        {
+            _rt = GetComponent<RectTransform>();
+            Apply();
+        }
+
+        private void Update()
+        {
+            if (Screen.safeArea != _lastSafeArea || Screen.width != _lastScreen.x || Screen.height != _lastScreen.y)
+            {
+                Apply();
+            }
+        }
+
+        public void Apply()
+        {
+            if (_rt == null) _rt = GetComponent<RectTransform>();
+            if (_rt == null || Screen.width <= 0 || Screen.height <= 0) return;
+
+            Rect safe = Screen.safeArea;
+            _lastSafeArea = safe;
+            _lastScreen = new Vector2Int(Screen.width, Screen.height);
+
+            Vector2 min = safe.position;
+            Vector2 max = safe.position + safe.size;
+            min.x = Mathf.Clamp01(min.x / Screen.width);
+            min.y = Mathf.Clamp01(min.y / Screen.height);
+            max.x = Mathf.Clamp01(max.x / Screen.width);
+            max.y = Mathf.Clamp01(max.y / Screen.height);
+
+            _rt.anchorMin = min;
+            _rt.anchorMax = max;
+            _rt.offsetMin = Vector2.zero;
+            _rt.offsetMax = Vector2.zero;
+        }
+    }
+
     public class JoystickPointerHandler : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         public RectTransform Background;
         public RectTransform Handle;
-        public float MaxRadius = 64f;
+        public float MaxRadiusFraction = 0.36f;
         public Action<Vector2, bool> OnInputChanged;
 
-        private Vector2 _centerLocal;
+        public void OnPointerDown(PointerEventData eventData) => UpdateHandle(eventData);
 
-        public void OnPointerDown(PointerEventData eventData)
-        {
-            UpdateHandle(eventData);
-        }
-
-        public void OnDrag(PointerEventData eventData)
-        {
-            UpdateHandle(eventData);
-        }
+        public void OnDrag(PointerEventData eventData) => UpdateHandle(eventData);
 
         public void OnPointerUp(PointerEventData eventData)
         {
@@ -42,18 +81,18 @@ namespace Elsaidy.Sro.UI
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(Background, eventData.position, eventData.pressEventCamera, out Vector2 localPoint))
                 return;
 
-            _centerLocal = Vector2.zero;
-            Vector2 delta = localPoint - _centerLocal;
-            Vector2 clamped = Vector2.ClampMagnitude(delta, MaxRadius);
+            float radius = Mathf.Max(24f, Mathf.Min(Background.rect.width, Background.rect.height) * MaxRadiusFraction);
+            Vector2 clamped = Vector2.ClampMagnitude(localPoint, radius);
             Handle.anchoredPosition = clamped;
-            Vector2 normalized = MaxRadius > 0.01f ? clamped / MaxRadius : Vector2.zero;
+            Vector2 normalized = clamped / radius;
             OnInputChanged?.Invoke(normalized, true);
         }
     }
 
     /// <summary>
-    /// Programmatic dark-slate + antique gold (#b89858) uGUI:
-    /// Login, Character Select, and minimal in-game HUD.
+    /// 100% responsive programmatic dark-slate + antique gold (#b89858) uGUI.
+    /// Uses CanvasScaler.ScreenMatchMode.Expand + SafeAreaFitter + pure normalized
+    /// percentage anchors (zero Vertical/HorizontalLayoutGroup, ContentSizeFitter, or Mask).
     /// </summary>
     public class RuntimeUI : MonoBehaviour
     {
@@ -76,20 +115,21 @@ namespace Elsaidy.Sro.UI
 
         private Font _font;
         private Canvas _canvas;
+        private RectTransform _safeRoot;
+        private GameObject _backdrop;
 
         // Panels
         private GameObject _loginPanel;
         private GameObject _charPanel;
         private GameObject _hudPanel;
 
-        // Login widgets
-        private RectTransform _loginCardRt;
+        // Login widgets (stored with RectTransforms for clean Login <-> Register anchor shifting)
+        private Text _loginTitle;
         private InputField _userInput;
         private InputField _passInput;
         private InputField _emailInput;
         private InputField _answerInput;
         private Toggle _rememberToggle;
-        private GameObject _registerFields;
         private Button _modeToggleBtn;
         private Text _modeToggleText;
         private Button _submitBtn;
@@ -101,15 +141,10 @@ namespace Elsaidy.Sro.UI
         private int _defaultQuestionId = 1;
 
         // Character select widgets
-        private Transform _charListContent;
+        private RectTransform _charListBox;
         private Text _charStatusText;
         private string _selectedCharId;
         private readonly List<GameObject> _charRows = new List<GameObject>();
-
-        // Error overlay widgets (always hidden unless Error/Exception occurs)
-        private GameObject _errorOverlay;
-        private Text _errorOverlayText;
-        private string _pendingErrorMsg;
 
         // HUD widgets
         private Text _hudNameLv;
@@ -131,6 +166,11 @@ namespace Elsaidy.Sro.UI
         private Image _loadingFill;
         private Text _loadingText;
 
+        // Error overlay widgets (hidden unless Error/Exception occurs)
+        private GameObject _errorOverlay;
+        private Text _errorOverlayText;
+        private string _pendingErrorMsg;
+
         private float _coordRefreshTimer;
 
         public void Initialize(SroApiClient api, SroWsClient ws, WorldManager world, TouchControls controls, JanganWorldLoader janganLoader = null)
@@ -142,7 +182,7 @@ namespace Elsaidy.Sro.UI
             _janganLoader = janganLoader;
 
             _font = LoadSafeFont();
-            BuildCanvas();
+            BuildCanvasAndSafeArea();
             BuildLoginPanel();
             BuildCharSelectPanel();
             BuildHudPanel();
@@ -248,20 +288,23 @@ namespace Elsaidy.Sro.UI
 
         private void ShowScreen(ScreenMode mode)
         {
+            if (_backdrop != null)
+                _backdrop.SetActive(mode != ScreenMode.Hud);
             _loginPanel.SetActive(mode == ScreenMode.Login);
             _charPanel.SetActive(mode == ScreenMode.CharSelect);
             _hudPanel.SetActive(mode == ScreenMode.Hud);
 
-            if (mode == ScreenMode.Login && _resumeBtn != null)
-                _resumeBtn.gameObject.SetActive(_api.HasSavedSession);
+            if (mode == ScreenMode.Login)
+                UpdateResumeButtonVisibility();
             if (mode == ScreenMode.Hud)
                 RefreshHud();
         }
 
         private void CheckServerStatus()
         {
+            if (_api == null) return;
             _serverStatusText.text = "Checking server...";
-            _api.GetServerStatus((ok, res, err) =>
+            _api.GetServerStatus((ok, res, _) =>
             {
                 if (ok && res != null)
                     _serverStatusText.text = $"● {res.status.ToUpperInvariant()}  |  {res.online} online";
@@ -275,9 +318,9 @@ namespace Elsaidy.Sro.UI
             });
         }
 
-        #region UI Builders
+        #region UI Builders (100% Normalized Percentage Anchors)
 
-        private void BuildCanvas()
+        private void BuildCanvasAndSafeArea()
         {
             var go = new GameObject("ElsaidyCanvas");
             go.transform.SetParent(transform, false);
@@ -289,125 +332,251 @@ namespace Elsaidy.Sro.UI
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
-            scaler.matchWidthOrHeight = 1f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             go.AddComponent<GraphicRaycaster>();
+
+            // Full-screen background underlay outside cutouts during Login/CharSelect (hidden in HUD!)
+            _backdrop = new GameObject("Backdrop");
+            _backdrop.transform.SetParent(go.transform, false);
+            var bgImg = _backdrop.AddComponent<Image>();
+            bgImg.color = ColBg;
+            bgImg.raycastTarget = false;
+            SetAnchors(_backdrop.GetComponent<RectTransform>(), 0f, 0f, 1f, 1f);
+
+            // SafeArea root for every single UI panel
+            var safeGo = new GameObject("SafeArea");
+            safeGo.transform.SetParent(go.transform, false);
+            _safeRoot = safeGo.AddComponent<RectTransform>();
+            SetAnchors(_safeRoot, 0f, 0f, 1f, 1f);
+            safeGo.AddComponent<SafeAreaFitter>();
         }
 
         private void BuildLoginPanel()
         {
-            _loginPanel = CreateFullRect("LoginPanel", _canvas.transform, ColBg);
+            _loginPanel = CreateNormBox("LoginPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
 
-            // Simple, proven centered RectTransform card (NO ScrollRect/Mask/ContentSizeFitter)
-            var card = CreatePanel("Card", _loginPanel.transform, new Vector2(460f, 390f), ColPanel);
-            _loginCardRt = card.GetComponent<RectTransform>();
+            // Login Card: anchorMin = (0.26, 0.12), anchorMax = (0.74, 0.88) inside SafeArea
+            var card = CreateNormBox("Card", _loginPanel.transform, 0.26f, 0.12f, 0.74f, 0.88f, ColPanel);
             AddOutline(card, ColGold, 1.5f);
 
-            var layout = card.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(24, 24, 18, 16);
-            layout.spacing = 8f;
-            layout.childAlignment = TextAnchor.UpperCenter;
-            layout.childControlWidth = true;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = true;
+            _loginTitle = CreateNormText(card.transform, "ELSAIDY", 0.06f, 0.84f, 0.94f, 0.96f,
+                28, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 16, 40);
 
-            var title = CreateText(card.transform, "ELSAIDY", 28, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(title.gameObject, 36f);
+            _serverStatusText = CreateNormText(card.transform, "https://hag.elsaidy.org", 0.06f, 0.76f, 0.94f, 0.84f,
+                14, ColMuted, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 20);
 
-            _serverStatusText = CreateText(card.transform, "https://hag.elsaidy.org", 13, ColMuted, TextAnchor.MiddleCenter);
-            SetHeight(_serverStatusText.gameObject, 20f);
+            _userInput = CreateNormInputField(card.transform, "User ID", false, 0.06f, 0.58f, 0.94f, 0.72f);
+            _passInput = CreateNormInputField(card.transform, "Password", true, 0.06f, 0.40f, 0.94f, 0.54f);
+            _passInput.onEndEdit.AddListener(HandlePasswordEndEdit);
 
-            _userInput = CreateInputField(card.transform, "User ID", false);
-            SetHeight(_userInput.gameObject, 44f);
-            _passInput = CreateInputField(card.transform, "Password", true);
-            SetHeight(_passInput.gameObject, 44f);
+            _emailInput = CreateNormInputField(card.transform, "Email", false, 0.06f, 0.36f, 0.94f, 0.48f);
+            _answerInput = CreateNormInputField(card.transform, "Security Answer", false, 0.06f, 0.22f, 0.94f, 0.34f);
 
-            _registerFields = new GameObject("RegisterFields");
-            _registerFields.transform.SetParent(card.transform, false);
-            var regLayout = _registerFields.AddComponent<VerticalLayoutGroup>();
-            regLayout.spacing = 8f;
-            regLayout.childControlWidth = true;
-            regLayout.childControlHeight = false;
-            regLayout.childForceExpandWidth = true;
-            SetHeight(_registerFields, 96f);
-            _emailInput = CreateInputField(_registerFields.transform, "Email", false);
-            SetHeight(_emailInput.gameObject, 44f);
-            _answerInput = CreateInputField(_registerFields.transform, "Security Answer", false);
-            SetHeight(_answerInput.gameObject, 44f);
-            _registerFields.SetActive(false);
+            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.06f, 0.29f, 0.56f, 0.37f);
 
-            _rememberToggle = CreateToggle(card.transform, "Remember me", true);
-            SetHeight(_rememberToggle.gameObject, 28f);
+            _resumeBtn = CreateNormButton(card.transform, "RESUME", 0.60f, 0.29f, 0.94f, 0.37f,
+                ColInput, ColGold, out _);
+            _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
 
-            // Side-by-side Login + Register buttons
-            var btnRow = new GameObject("AuthButtons");
-            btnRow.transform.SetParent(card.transform, false);
-            var rowLayout = btnRow.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.spacing = 10f;
-            rowLayout.childControlWidth = true;
-            rowLayout.childControlHeight = true;
-            rowLayout.childForceExpandWidth = true;
-            SetHeight(btnRow, 46f);
-
-            _submitBtn = CreateButton(btnRow.transform, "LOGIN", ColGold, new Color(0.08f, 0.09f, 0.11f), 46f, out _submitText);
+            _submitBtn = CreateNormButton(card.transform, "LOGIN", 0.06f, 0.12f, 0.48f, 0.26f,
+                ColGold, new Color(0.08f, 0.09f, 0.11f), out _submitText);
             _submitBtn.onClick.AddListener(OnSubmitAuthClicked);
 
-            _modeToggleBtn = CreateButton(btnRow.transform, "REGISTER", ColInput, ColGold, 46f, out _modeToggleText);
+            _modeToggleBtn = CreateNormButton(card.transform, "REGISTER", 0.52f, 0.12f, 0.94f, 0.26f,
+                ColInput, ColGold, out _modeToggleText);
             _modeToggleBtn.onClick.AddListener(ToggleAuthMode);
 
-            _resumeBtn = CreateButton(card.transform, "RESUME SAVED SESSION", ColInput, ColGold, 34f, out _);
-            _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
-            _resumeBtn.gameObject.SetActive(_api != null && _api.HasSavedSession);
+            _loginStatusText = CreateNormText(card.transform, string.Empty, 0.06f, 0.02f, 0.94f, 0.11f,
+                14, new Color(0.95f, 0.72f, 0.42f), TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
 
-            _loginStatusText = CreateText(card.transform, string.Empty, 12, new Color(0.95f, 0.72f, 0.42f), TextAnchor.MiddleCenter);
-            SetHeight(_loginStatusText.gameObject, 24f);
+            ApplyLoginModeLayout();
         }
 
-        private void BuildErrorOverlay()
+        private void ApplyLoginModeLayout()
         {
-            _errorOverlay = CreateAnchoredBox("ErrorOverlay", _canvas.transform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -14f), new Vector2(720f, 118f), new Color(0.18f, 0.07f, 0.08f, 0.96f));
-            AddOutline(_errorOverlay, new Color(0.90f, 0.35f, 0.32f, 1f), 1.5f);
+            if (!_registerMode)
+            {
+                SetAnchors(_loginTitle.rectTransform, 0.06f, 0.84f, 0.94f, 0.96f);
+                SetAnchors(_serverStatusText.rectTransform, 0.06f, 0.76f, 0.94f, 0.84f);
+                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.06f, 0.58f, 0.94f, 0.72f);
+                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.06f, 0.40f, 0.94f, 0.54f);
 
-            var layout = _errorOverlay.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(14, 14, 8, 8);
-            layout.spacing = 6f;
-            layout.childControlWidth = true;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = true;
+                _emailInput.gameObject.SetActive(false);
+                _answerInput.gameObject.SetActive(false);
+                _rememberToggle.gameObject.SetActive(true);
+                UpdateResumeButtonVisibility();
 
-            _errorOverlayText = CreateText(_errorOverlay.transform, string.Empty, 12, new Color(1f, 0.85f, 0.82f), TextAnchor.UpperLeft);
-            _errorOverlayText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _errorOverlayText.verticalOverflow = VerticalWrapMode.Truncate;
-            SetHeight(_errorOverlayText.gameObject, 66f);
+                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.12f, 0.48f, 0.26f);
+                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.52f, 0.12f, 0.94f, 0.26f);
+                SetAnchors(_loginStatusText.rectTransform, 0.06f, 0.02f, 0.94f, 0.11f);
 
-            var dismissBtn = CreateButton(_errorOverlay.transform, "DISMISS", new Color(0.35f, 0.14f, 0.14f), ColText, 28f, out _);
-            dismissBtn.onClick.AddListener(() => _errorOverlay.SetActive(false));
+                _submitText.text = "LOGIN";
+                _modeToggleText.text = "REGISTER";
+            }
+            else
+            {
+                SetAnchors(_loginTitle.rectTransform, 0.06f, 0.86f, 0.94f, 0.96f);
+                SetAnchors(_serverStatusText.rectTransform, 0.06f, 0.79f, 0.94f, 0.85f);
+                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.06f, 0.65f, 0.94f, 0.77f);
+                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.06f, 0.51f, 0.94f, 0.63f);
+                SetAnchors(_emailInput.GetComponent<RectTransform>(), 0.06f, 0.37f, 0.94f, 0.49f);
+                SetAnchors(_answerInput.GetComponent<RectTransform>(), 0.06f, 0.23f, 0.94f, 0.35f);
 
-            _errorOverlay.SetActive(false);
+                _emailInput.gameObject.SetActive(true);
+                _answerInput.gameObject.SetActive(true);
+                _rememberToggle.gameObject.SetActive(false);
+                _resumeBtn.gameObject.SetActive(false);
+
+                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.09f, 0.48f, 0.20f);
+                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.52f, 0.09f, 0.94f, 0.20f);
+                SetAnchors(_loginStatusText.rectTransform, 0.06f, 0.02f, 0.94f, 0.08f);
+
+                _submitText.text = "CREATE";
+                _modeToggleText.text = "BACK";
+            }
+        }
+
+        private void UpdateResumeButtonVisibility()
+        {
+            if (_resumeBtn == null) return;
+            _resumeBtn.gameObject.SetActive(!_registerMode && _api != null && _api.HasSavedSession);
+        }
+
+        private void BuildCharSelectPanel()
+        {
+            _charPanel = CreateNormBox("CharSelectPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
+
+            // Character Select Card: anchorMin = (0.20, 0.10), anchorMax = (0.80, 0.90)
+            var card = CreateNormBox("Card", _charPanel.transform, 0.20f, 0.10f, 0.80f, 0.90f, ColPanel);
+            AddOutline(card, ColGold, 1.5f);
+
+            CreateNormText(card.transform, "SELECT CHARACTER", 0.05f, 0.86f, 0.95f, 0.96f,
+                24, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 14, 34);
+
+            var listBox = CreateNormBox("ListBox", card.transform, 0.05f, 0.22f, 0.95f, 0.84f, ColInput);
+            _charListBox = listBox.GetComponent<RectTransform>();
+
+            var enterBtn = CreateNormButton(card.transform, "ENTER WORLD", 0.05f, 0.06f, 0.46f, 0.18f,
+                ColGold, new Color(0.08f, 0.09f, 0.11f), out _);
+            enterBtn.onClick.AddListener(OnEnterWorldClicked);
+
+            var refreshBtn = CreateNormButton(card.transform, "REFRESH", 0.49f, 0.06f, 0.72f, 0.18f,
+                ColInput, ColText, out _);
+            refreshBtn.onClick.AddListener(LoadCharacters);
+
+            var logoutBtn = CreateNormButton(card.transform, "LOGOUT", 0.75f, 0.06f, 0.95f, 0.18f,
+                new Color(0.28f, 0.14f, 0.16f), ColText, out _);
+            logoutBtn.onClick.AddListener(OnLogoutClicked);
+
+            _charStatusText = CreateNormText(card.transform, string.Empty, 0.05f, 0.01f, 0.95f, 0.055f,
+                13, ColMuted, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 16);
+        }
+
+        private void BuildHudPanel()
+        {
+            _hudPanel = CreateNormBox("HudPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
+            var bgImg = _hudPanel.GetComponent<Image>();
+            if (bgImg != null) bgImg.raycastTarget = false;
+
+            // TOP-LEFT: Player Name/Lv + HP/MP bars + Zone
+            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.80f, 0.255f, 0.98f, ColPanel);
+            AddOutline(topLeft, ColGoldDim, 1.2f);
+            _hudNameLv = CreateNormText(topLeft.transform, "Player  Lv.1", 0.05f, 0.72f, 0.95f, 0.95f,
+                16, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 22);
+            (_hudHpFill, _hudHpText) = CreateNormBar(topLeft.transform, ColHp, "HP 0/0", 0.05f, 0.46f, 0.95f, 0.69f);
+            (_hudMpFill, _hudMpText) = CreateNormBar(topLeft.transform, ColMp, "MP 0/0", 0.05f, 0.22f, 0.95f, 0.43f);
+            _hudZone = CreateNormText(topLeft.transform, "Zone", 0.05f, 0.03f, 0.95f, 0.20f,
+                12, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 9, 16);
+
+            // TOP-CENTER: Selected Target bar
+            _targetBar = CreateNormBox("TargetBar", _hudPanel.transform, 0.36f, 0.88f, 0.64f, 0.98f, ColPanel);
+            AddOutline(_targetBar, ColGold, 1.2f);
+            _targetName = CreateNormText(_targetBar.transform, "Target", 0.05f, 0.48f, 0.95f, 0.92f,
+                14, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 20);
+            (_targetHpFill, _) = CreateNormBar(_targetBar.transform, ColHp, string.Empty, 0.05f, 0.12f, 0.95f, 0.42f);
+            _targetBar.SetActive(false);
+
+            // TOP-RIGHT: Coordinates + Connection dot
+            var topRight = CreateNormBox("TopRight", _hudPanel.transform, 0.775f, 0.855f, 0.985f, 0.98f, ColPanel);
+            AddOutline(topRight, ColGoldDim, 1.2f);
+            _hudConn = CreateNormText(topRight.transform, "● Online", 0.05f, 0.64f, 0.95f, 0.94f,
+                12, ColGold, TextAnchor.MiddleRight, FontStyle.Normal, 9, 16);
+            _hudCoords = CreateNormText(topRight.transform, "X: 0  Z: 0", 0.05f, 0.06f, 0.95f, 0.62f,
+                13, ColText, TextAnchor.MiddleRight, FontStyle.Normal, 9, 18);
+
+            // BOTTOM-LEFT: Aspect-locked Virtual Joystick
+            var joyZone = CreateNormBox("JoystickZone", _hudPanel.transform, 0.02f, 0.03f, 0.18f, 0.31f, Color.clear);
+            var joyZoneImg = joyZone.GetComponent<Image>();
+            if (joyZoneImg != null) joyZoneImg.raycastTarget = false;
+
+            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.10f, 0.13f, 0.18f, 0.62f));
+            joyBg.GetComponent<RectTransform>().pivot = new Vector2(0f, 0f);
+            var joyAspect = joyBg.AddComponent<AspectRatioFitter>();
+            joyAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            joyAspect.aspectRatio = 1f;
+            AddOutline(joyBg, ColGold, 2f);
+
+            var handleGo = CreateNormBox("Handle", joyBg.transform, 0.30f, 0.30f, 0.70f, 0.70f, ColGold);
+            var handleImg = handleGo.GetComponent<Image>();
+            if (handleImg != null) handleImg.raycastTarget = false;
+
+            var joyHandler = joyBg.AddComponent<JoystickPointerHandler>();
+            joyHandler.Background = joyBg.GetComponent<RectTransform>();
+            joyHandler.Handle = handleGo.GetComponent<RectTransform>();
+            joyHandler.MaxRadiusFraction = 0.36f;
+            joyHandler.OnInputChanged = (vec, active) => _controls.SetJoystickInput(vec, active);
+
+            // BOTTOM-RIGHT: Aspect-locked Attack Button
+            var atkZone = CreateNormBox("AttackZone", _hudPanel.transform, 0.84f, 0.04f, 0.98f, 0.28f, Color.clear);
+            var atkZoneImg = atkZone.GetComponent<Image>();
+            if (atkZoneImg != null) atkZoneImg.raycastTarget = false;
+
+            var atkGo = CreateNormBox("AttackButton", atkZone.transform, 0f, 0f, 1f, 1f, ColGold);
+            atkGo.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
+            var atkAspect = atkGo.AddComponent<AspectRatioFitter>();
+            atkAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            atkAspect.aspectRatio = 1f;
+            AddOutline(atkGo, new Color(0.95f, 0.88f, 0.68f, 0.9f), 2f);
+            var atkBtn = atkGo.AddComponent<Button>();
+            atkBtn.onClick.AddListener(() => _world.AttackCurrentOrNearest());
+            CreateNormText(atkGo.transform, "ATTACK", 0.08f, 0.15f, 0.92f, 0.85f,
+                18, new Color(0.08f, 0.09f, 0.11f), TextAnchor.MiddleCenter, FontStyle.Bold, 12, 26);
+
+            // BOTTOM-CENTER: Toast feedback
+            var toastGo = CreateNormBox("Toast", _hudPanel.transform, 0.26f, 0.02f, 0.74f, 0.08f, Color.clear);
+            var toastBg = toastGo.GetComponent<Image>();
+            if (toastBg != null) toastBg.raycastTarget = false;
+            _toastText = CreateNormText(toastGo.transform, string.Empty, 0f, 0f, 1f, 1f,
+                15, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 22);
         }
 
         private void BuildLoadingOverlay()
         {
-            _loadingOverlay = CreateAnchoredBox("LoadingOverlay", _canvas.transform,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 68f), new Vector2(380f, 52f), ColPanel);
+            _loadingOverlay = CreateNormBox("LoadingOverlay", _safeRoot, 0.30f, 0.10f, 0.70f, 0.19f, ColPanel);
             AddOutline(_loadingOverlay, ColGold, 1.2f);
-
-            var layout = _loadingOverlay.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(14, 14, 7, 8);
-            layout.spacing = 5f;
-            layout.childControlWidth = true;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = true;
-
-            _loadingText = CreateText(_loadingOverlay.transform, "Loading Jangan...", 12, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(_loadingText.gameObject, 18f);
-
-            (_loadingFill, _) = CreateBar(_loadingOverlay.transform, ColGold, string.Empty, 12f);
+            _loadingText = CreateNormText(_loadingOverlay.transform, "Loading Jangan...", 0.04f, 0.48f, 0.96f, 0.92f,
+                13, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 18);
+            (_loadingFill, _) = CreateNormBar(_loadingOverlay.transform, ColGold, string.Empty, 0.05f, 0.14f, 0.95f, 0.40f);
             SetBarFill(_loadingFill, 0f);
             _loadingOverlay.SetActive(false);
+        }
+
+        private void BuildErrorOverlay()
+        {
+            _errorOverlay = CreateNormBox("ErrorOverlay", _safeRoot, 0.16f, 0.74f, 0.84f, 0.97f, new Color(0.18f, 0.07f, 0.08f, 0.96f));
+            AddOutline(_errorOverlay, new Color(0.90f, 0.35f, 0.32f, 1f), 1.5f);
+
+            _errorOverlayText = CreateNormText(_errorOverlay.transform, string.Empty, 0.03f, 0.28f, 0.97f, 0.93f,
+                13, new Color(1f, 0.85f, 0.82f), TextAnchor.UpperLeft, FontStyle.Normal, 9, 16);
+            _errorOverlayText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _errorOverlayText.verticalOverflow = VerticalWrapMode.Truncate;
+
+            var dismissBtn = CreateNormButton(_errorOverlay.transform, "DISMISS", 0.38f, 0.05f, 0.62f, 0.23f,
+                new Color(0.35f, 0.14f, 0.14f), ColText, out _);
+            dismissBtn.onClick.AddListener(() => _errorOverlay.SetActive(false));
+
+            _errorOverlay.SetActive(false);
         }
 
         private void HandleLoadingProgress(bool visible, float progress, string label)
@@ -420,173 +589,28 @@ namespace Elsaidy.Sro.UI
             SetBarFill(_loadingFill, progress);
         }
 
-        private void BuildCharSelectPanel()
-        {
-            _charPanel = CreateFullRect("CharSelectPanel", _canvas.transform, ColBg);
-
-            // Simple, proven centered RectTransform card (NO ScrollRect/Mask/ContentSizeFitter)
-            var card = CreatePanel("Card", _charPanel.transform, new Vector2(520f, 400f), ColPanel);
-            AddOutline(card, ColGold, 1.5f);
-
-            var layout = card.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(22, 22, 18, 16);
-            layout.spacing = 10f;
-            layout.childControlWidth = true;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = true;
-
-            var title = CreateText(card.transform, "SELECT CHARACTER", 22, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(title.gameObject, 32f);
-
-            var listBox = new GameObject("ListBox");
-            listBox.transform.SetParent(card.transform, false);
-            var listBg = listBox.AddComponent<Image>();
-            listBg.color = ColInput;
-            SetHeight(listBox, 226f);
-
-            var cLayout = listBox.AddComponent<VerticalLayoutGroup>();
-            cLayout.padding = new RectOffset(8, 8, 8, 8);
-            cLayout.spacing = 6f;
-            cLayout.childControlWidth = true;
-            cLayout.childControlHeight = false;
-            cLayout.childForceExpandWidth = true;
-            _charListContent = listBox.transform;
-
-            var rowBtns = new GameObject("Buttons");
-            rowBtns.transform.SetParent(card.transform, false);
-            var rLayout = rowBtns.AddComponent<HorizontalLayoutGroup>();
-            rLayout.spacing = 10f;
-            rLayout.childControlWidth = true;
-            rLayout.childControlHeight = true;
-            rLayout.childForceExpandWidth = true;
-            SetHeight(rowBtns, 46f);
-
-            var enterBtn = CreateButton(rowBtns.transform, "ENTER WORLD", ColGold, new Color(0.08f, 0.09f, 0.11f), 46f, out _);
-            enterBtn.onClick.AddListener(OnEnterWorldClicked);
-
-            var refreshBtn = CreateButton(rowBtns.transform, "REFRESH", ColInput, ColText, 46f, out _);
-            refreshBtn.onClick.AddListener(LoadCharacters);
-
-            var logoutBtn = CreateButton(rowBtns.transform, "LOGOUT", new Color(0.28f, 0.14f, 0.16f), ColText, 46f, out _);
-            logoutBtn.onClick.AddListener(OnLogoutClicked);
-
-            _charStatusText = CreateText(card.transform, string.Empty, 13, ColMuted, TextAnchor.MiddleCenter);
-            SetHeight(_charStatusText.gameObject, 28f);
-        }
-
-        private void BuildHudPanel()
-        {
-            _hudPanel = CreateFullRect("HudPanel", _canvas.transform, Color.clear);
-            // Allow world taps through HUD root
-            var bgImg = _hudPanel.GetComponent<Image>();
-            if (bgImg != null) bgImg.raycastTarget = false;
-
-            // TOP-LEFT: Player Name/Lv + HP/MP bars
-            var topLeft = CreateAnchoredBox("TopLeft", _hudPanel.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(18f, -18f), new Vector2(280f, 108f), ColPanel);
-            AddOutline(topLeft, ColGoldDim, 1.2f);
-
-            var tlLayout = topLeft.AddComponent<VerticalLayoutGroup>();
-            tlLayout.padding = new RectOffset(12, 12, 8, 8);
-            tlLayout.spacing = 6f;
-            tlLayout.childControlWidth = true;
-            tlLayout.childControlHeight = false;
-            tlLayout.childForceExpandWidth = true;
-
-            _hudNameLv = CreateText(topLeft.transform, "Player  Lv.1", 16, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SetHeight(_hudNameLv.gameObject, 22f);
-
-            (_hudHpFill, _hudHpText) = CreateBar(topLeft.transform, ColHp, "HP 0/0", 20f);
-            (_hudMpFill, _hudMpText) = CreateBar(topLeft.transform, ColMp, "MP 0/0", 18f);
-
-            _hudZone = CreateText(topLeft.transform, "Zone", 12, ColMuted, TextAnchor.MiddleLeft);
-            SetHeight(_hudZone.gameObject, 16f);
-
-            // TOP-CENTER: Selected Target bar
-            _targetBar = CreateAnchoredBox("TargetBar", _hudPanel.transform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -18f), new Vector2(250f, 54f), ColPanel);
-            AddOutline(_targetBar, ColGold, 1.2f);
-            var tLayout = _targetBar.AddComponent<VerticalLayoutGroup>();
-            tLayout.padding = new RectOffset(10, 10, 6, 6);
-            tLayout.spacing = 4f;
-            tLayout.childControlWidth = true;
-            tLayout.childControlHeight = false;
-            tLayout.childForceExpandWidth = true;
-            _targetName = CreateText(_targetBar.transform, "Target", 14, ColText, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(_targetName.gameObject, 18f);
-            (_targetHpFill, _) = CreateBar(_targetBar.transform, ColHp, string.Empty, 14f);
-            _targetBar.SetActive(false);
-
-            // TOP-RIGHT: Coordinates + Connection dot
-            var topRight = CreateAnchoredBox("TopRight", _hudPanel.transform,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-18f, -18f), new Vector2(220f, 64f), ColPanel);
-            AddOutline(topRight, ColGoldDim, 1.2f);
-            var trLayout = topRight.AddComponent<VerticalLayoutGroup>();
-            trLayout.padding = new RectOffset(10, 10, 7, 7);
-            trLayout.spacing = 4f;
-            trLayout.childControlWidth = true;
-            trLayout.childControlHeight = false;
-            trLayout.childForceExpandWidth = true;
-            _hudConn = CreateText(topRight.transform, "● Live", 12, ColGold, TextAnchor.MiddleRight);
-            SetHeight(_hudConn.gameObject, 18f);
-            _hudCoords = CreateText(topRight.transform, "X: 0  Z: 0", 13, ColText, TextAnchor.MiddleRight);
-            SetHeight(_hudCoords.gameObject, 22f);
-
-            // BOTTOM-LEFT: Floating/Virtual Joystick
-            var joyBg = CreateAnchoredBox("Joystick", _hudPanel.transform,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f),
-                new Vector2(128f, 128f), new Vector2(160f, 160f), new Color(0.10f, 0.13f, 0.18f, 0.62f));
-            AddOutline(joyBg, ColGold, 2f);
-
-            var handleGo = new GameObject("Handle");
-            handleGo.transform.SetParent(joyBg.transform, false);
-            var handleImg = handleGo.AddComponent<Image>();
-            handleImg.color = ColGold;
-            var handleRt = handleGo.GetComponent<RectTransform>();
-            handleRt.sizeDelta = new Vector2(58f, 58f);
-            handleRt.anchoredPosition = Vector2.zero;
-
-            var joyHandler = joyBg.AddComponent<JoystickPointerHandler>();
-            joyHandler.Background = joyBg.GetComponent<RectTransform>();
-            joyHandler.Handle = handleRt;
-            joyHandler.MaxRadius = 60f;
-            joyHandler.OnInputChanged = (vec, active) => _controls.SetJoystickInput(vec, active);
-
-            // BOTTOM-RIGHT: Attack Button
-            var atkGo = CreateAnchoredBox("AttackButton", _hudPanel.transform,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f),
-                new Vector2(-120f, 122f), new Vector2(122f, 122f), ColGold);
-            AddOutline(atkGo, new Color(0.95f, 0.88f, 0.68f, 0.9f), 2f);
-            var atkBtn = atkGo.AddComponent<Button>();
-            atkBtn.onClick.AddListener(() => _world.AttackCurrentOrNearest());
-            var atkLabel = CreateText(atkGo.transform, "ATTACK", 18, new Color(0.08f, 0.09f, 0.11f), TextAnchor.MiddleCenter, FontStyle.Bold);
-            StretchFill(atkLabel.rectTransform);
-
-            // BOTTOM-CENTER: Toast feedback
-            var toastGo = CreateAnchoredBox("Toast", _hudPanel.transform,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 22f), new Vector2(460f, 34f), Color.clear);
-            var toastBg = toastGo.GetComponent<Image>();
-            if (toastBg != null) toastBg.raycastTarget = false;
-            _toastText = CreateText(toastGo.transform, string.Empty, 15, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            StretchFill(_toastText.rectTransform);
-        }
-
         #endregion
 
         #region Actions
 
+        private void HandlePasswordEndEdit(string _)
+        {
+            if (_registerMode || _loginPanel == null || !_loginPanel.activeSelf) return;
+            if (string.IsNullOrEmpty(_userInput.text) || string.IsNullOrEmpty(_passInput.text)) return;
+
+            // Submit on Return/Enter or mobile Done button
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Return) ||
+                UnityEngine.Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                !Application.isEditor)
+            {
+                OnSubmitAuthClicked();
+            }
+        }
+
         private void ToggleAuthMode()
         {
             _registerMode = !_registerMode;
-            _registerFields.SetActive(_registerMode);
-            if (_loginCardRt != null)
-                _loginCardRt.sizeDelta = new Vector2(460f, _registerMode ? 494f : 390f);
-            _submitText.text = _registerMode ? "CREATE" : "LOGIN";
-            _modeToggleText.text = _registerMode ? "BACK" : "REGISTER";
+            ApplyLoginModeLayout();
             _loginStatusText.text = string.Empty;
         }
 
@@ -621,11 +645,7 @@ namespace Elsaidy.Sro.UI
                     }
                     _loginStatusText.text = "Account created! Signing in...";
                     _registerMode = false;
-                    _registerFields.SetActive(false);
-                    if (_loginCardRt != null)
-                        _loginCardRt.sizeDelta = new Vector2(460f, 390f);
-                    _submitText.text = "LOGIN";
-                    _modeToggleText.text = "REGISTER";
+                    ApplyLoginModeLayout();
                     DoLogin(userId, pass);
                 });
             }
@@ -659,7 +679,7 @@ namespace Elsaidy.Sro.UI
                 if (!ok)
                 {
                     _loginStatusText.text = err ?? "Session expired. Please login.";
-                    _resumeBtn.gameObject.SetActive(false);
+                    UpdateResumeButtonVisibility();
                     return;
                 }
                 _loginStatusText.text = string.Empty;
@@ -692,16 +712,22 @@ namespace Elsaidy.Sro.UI
                 if (string.IsNullOrEmpty(_selectedCharId) || !chars.Exists(c => c.id == _selectedCharId))
                     _selectedCharId = chars[0].id;
 
-                float rowH = chars.Count <= 4
-                    ? 46f
-                    : Mathf.Max(28f, (206f - 6f * (chars.Count - 1)) / chars.Count);
-                foreach (var ch in chars)
+                int count = chars.Count;
+                float padY = 0.04f;
+                float gapY = count <= 1 ? 0f : Mathf.Min(0.03f, 0.12f / count);
+                float usable = 1f - padY * 2f - gapY * (count - 1);
+                float slotH = Mathf.Min(0.22f, usable / count);
+
+                for (int i = 0; i < count; i++)
                 {
+                    var ch = chars[i];
                     bool selected = ch.id == _selectedCharId;
+                    float yMax = 1f - padY - i * (slotH + gapY);
+                    float yMin = yMax - slotH;
+
                     string label = $"{ch.name}   —   Lv.{ch.level}  ({ch.race} / {ch.style})";
-                    var btn = CreateButton(_charListContent, label,
-                        selected ? ColGoldDim : ColPanel,
-                        ColText, rowH, out _);
+                    var btn = CreateNormButton(_charListBox, label, 0.03f, yMin, 0.97f, yMax,
+                        selected ? ColGoldDim : ColPanel, ColText, out _);
                     string capturedId = ch.id;
                     btn.onClick.AddListener(() =>
                     {
@@ -711,7 +737,7 @@ namespace Elsaidy.Sro.UI
                     _charRows.Add(btn.gameObject);
                 }
 
-                SetCharStatus($"{chars.Count} character(s) found.");
+                SetCharStatus($"{count} character(s) found.");
             });
         }
 
@@ -796,7 +822,7 @@ namespace Elsaidy.Sro.UI
 
         #endregion
 
-        #region Primitive UI Helpers
+        #region Normalized Anchor UI Helpers
 
         private static Font LoadSafeFont()
         {
@@ -811,47 +837,27 @@ namespace Elsaidy.Sro.UI
             return Font.CreateDynamicFontFromOSFont("Roboto", 24);
         }
 
-        private GameObject CreateFullRect(string name, Transform parent, Color bg)
+        private static void SetAnchors(RectTransform rt, float minX, float minY, float maxX, float maxY)
+        {
+            rt.anchorMin = new Vector2(minX, minY);
+            rt.anchorMax = new Vector2(maxX, maxY);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private GameObject CreateNormBox(string name, Transform parent, float minX, float minY, float maxX, float maxY, Color bg)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var img = go.AddComponent<Image>();
             img.color = bg;
-            StretchFill(go.GetComponent<RectTransform>());
+            SetAnchors(go.GetComponent<RectTransform>(), minX, minY, maxX, maxY);
             return go;
         }
 
-        private GameObject CreatePanel(string name, Transform parent, Vector2 size, Color bg)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            var img = go.AddComponent<Image>();
-            img.color = bg;
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = size;
-            rt.anchoredPosition = Vector2.zero;
-            return go;
-        }
-
-        private GameObject CreateAnchoredBox(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size, Color bg)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            var img = go.AddComponent<Image>();
-            img.color = bg;
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
-            rt.pivot = pivot;
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
-            return go;
-        }
-
-        private Text CreateText(Transform parent, string content, int fontSize, Color color, TextAnchor align, FontStyle style = FontStyle.Normal)
+        private Text CreateNormText(Transform parent, string content, float minX, float minY, float maxX, float maxY,
+            int fontSize, Color color, TextAnchor align, FontStyle style = FontStyle.Normal,
+            int minFont = 10, int maxFont = 26)
         {
             var go = new GameObject("Text");
             go.transform.SetParent(parent, false);
@@ -863,24 +869,24 @@ namespace Elsaidy.Sro.UI
             txt.alignment = align;
             txt.fontStyle = style;
             txt.raycastTarget = false;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minFont;
+            txt.resizeTextMaxSize = maxFont;
+            SetAnchors(txt.rectTransform, minX, minY, maxX, maxY);
             return txt;
         }
 
-        private InputField CreateInputField(Transform parent, string placeholder, bool password)
+        private InputField CreateNormInputField(Transform parent, string placeholder, bool password,
+            float minX, float minY, float maxX, float maxY)
         {
-            var go = new GameObject("Input_" + placeholder);
-            go.transform.SetParent(parent, false);
-            var img = go.AddComponent<Image>();
-            img.color = ColInput;
+            var go = CreateNormBox("Input_" + placeholder, parent, minX, minY, maxX, maxY, ColInput);
             AddOutline(go, ColGoldDim, 1f);
-            SetHeight(go, 42f);
 
             var input = go.AddComponent<InputField>();
-            var text = CreateText(go.transform, string.Empty, 15, ColText, TextAnchor.MiddleLeft);
-            StretchFill(text.rectTransform, 12f, 12f, 4f, 4f);
-
-            var ph = CreateText(go.transform, placeholder, 15, ColMuted, TextAnchor.MiddleLeft);
-            StretchFill(ph.rectTransform, 12f, 12f, 4f, 4f);
+            var text = CreateNormText(go.transform, string.Empty, 0.04f, 0.08f, 0.96f, 0.92f,
+                18, ColText, TextAnchor.MiddleLeft, FontStyle.Normal, 14, 24);
+            var ph = CreateNormText(go.transform, placeholder, 0.04f, 0.08f, 0.96f, 0.92f,
+                18, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 14, 24);
 
             input.textComponent = text;
             input.placeholder = ph;
@@ -888,80 +894,63 @@ namespace Elsaidy.Sro.UI
             return input;
         }
 
-        private Toggle CreateToggle(Transform parent, string label, bool initial)
+        private Toggle CreateNormToggle(Transform parent, string label, bool initial,
+            float minX, float minY, float maxX, float maxY)
         {
             var go = new GameObject("Toggle_" + label);
             go.transform.SetParent(parent, false);
-            SetHeight(go, 26f);
+            SetAnchors(go.AddComponent<RectTransform>(), minX, minY, maxX, maxY);
 
             var toggle = go.AddComponent<Toggle>();
             toggle.isOn = initial;
 
-            var box = new GameObject("Box");
-            box.transform.SetParent(go.transform, false);
-            var boxImg = box.AddComponent<Image>();
-            boxImg.color = ColInput;
+            var box = CreateNormBox("Box", go.transform, 0f, 0.14f, 0.12f, 0.86f, ColInput);
+            box.GetComponent<RectTransform>().pivot = new Vector2(0f, 0.5f);
+            var boxAspect = box.AddComponent<AspectRatioFitter>();
+            boxAspect.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            boxAspect.aspectRatio = 1f;
             AddOutline(box, ColGoldDim, 1f);
-            var boxRt = box.GetComponent<RectTransform>();
-            boxRt.anchorMin = new Vector2(0f, 0.5f);
-            boxRt.anchorMax = new Vector2(0f, 0.5f);
-            boxRt.pivot = new Vector2(0f, 0.5f);
-            boxRt.sizeDelta = new Vector2(20f, 20f);
-            boxRt.anchoredPosition = new Vector2(0f, 0f);
 
-            var check = new GameObject("Check");
-            check.transform.SetParent(box.transform, false);
-            var checkImg = check.AddComponent<Image>();
-            checkImg.color = ColGold;
-            StretchFill(check.GetComponent<RectTransform>(), 4f, 4f, 4f, 4f);
+            var check = CreateNormBox("Check", box.transform, 0.22f, 0.22f, 0.78f, 0.78f, ColGold);
+            var checkImg = check.GetComponent<Image>();
+            checkImg.raycastTarget = false;
 
-            var lbl = CreateText(go.transform, label, 13, ColMuted, TextAnchor.MiddleLeft);
-            StretchFill(lbl.rectTransform, 28f, 0f, 0f, 0f);
+            CreateNormText(go.transform, label, 0.16f, 0f, 1f, 1f,
+                14, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 10, 18);
 
-            toggle.targetGraphic = boxImg;
+            toggle.targetGraphic = box.GetComponent<Image>();
             toggle.graphic = checkImg;
             return toggle;
         }
 
-        private Button CreateButton(Transform parent, string label, Color bg, Color fg, float height, out Text textComp)
+        private Button CreateNormButton(Transform parent, string label, float minX, float minY, float maxX, float maxY,
+            Color bg, Color fg, out Text textComp)
         {
-            var go = new GameObject("Btn_" + label);
-            go.transform.SetParent(parent, false);
-            var img = go.AddComponent<Image>();
-            img.color = bg;
+            var go = CreateNormBox("Btn_" + label, parent, minX, minY, maxX, maxY, bg);
             if (bg.a > 0.05f) AddOutline(go, ColGoldDim, 1f);
-            SetHeight(go, height);
 
             var btn = go.AddComponent<Button>();
-            textComp = CreateText(go.transform, label, 14, fg, TextAnchor.MiddleCenter, FontStyle.Bold);
-            StretchFill(textComp.rectTransform, 8f, 8f, 2f, 2f);
+            textComp = CreateNormText(go.transform, label, 0.05f, 0.08f, 0.95f, 0.92f,
+                16, fg, TextAnchor.MiddleCenter, FontStyle.Bold, 11, 24);
             return btn;
         }
 
-        private (Image fill, Text label) CreateBar(Transform parent, Color fillColor, string text, float height)
+        private (Image fill, Text label) CreateNormBar(Transform parent, Color fillColor, string text,
+            float minX, float minY, float maxX, float maxY)
         {
-            var bg = new GameObject("Bar");
-            bg.transform.SetParent(parent, false);
-            var bgImg = bg.AddComponent<Image>();
-            bgImg.color = ColBarBg;
-            SetHeight(bg, height);
+            var bg = CreateNormBox("Bar", parent, minX, minY, maxX, maxY, ColBarBg);
+            var bgImg = bg.GetComponent<Image>();
+            if (bgImg != null) bgImg.raycastTarget = false;
 
-            var fillGo = new GameObject("Fill");
-            fillGo.transform.SetParent(bg.transform, false);
-            var fillImg = fillGo.AddComponent<Image>();
-            fillImg.color = fillColor;
+            var fillGo = CreateNormBox("Fill", bg.transform, 0.01f, 0.08f, 0.99f, 0.92f, fillColor);
+            var fillImg = fillGo.GetComponent<Image>();
             fillImg.raycastTarget = false;
-            var fillRt = fillImg.rectTransform;
-            fillRt.anchorMin = new Vector2(0f, 0f);
-            fillRt.anchorMax = new Vector2(1f, 1f);
-            fillRt.offsetMin = new Vector2(1f, 1f);
-            fillRt.offsetMax = new Vector2(-1f, -1f);
 
             Text lbl = null;
             if (!string.IsNullOrEmpty(text))
             {
-                lbl = CreateText(bg.transform, text, 11, ColText, TextAnchor.MiddleCenter, FontStyle.Bold);
-                StretchFill(lbl.rectTransform);
+                lbl = CreateNormText(bg.transform, text, 0.02f, 0f, 0.98f, 1f,
+                    12, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 16);
             }
             return (fillImg, lbl);
         }
@@ -970,10 +959,10 @@ namespace Elsaidy.Sro.UI
         {
             if (fillImg == null) return;
             var rt = fillImg.rectTransform;
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(Mathf.Clamp01(pct), 1f);
-            rt.offsetMin = new Vector2(1f, 1f);
-            rt.offsetMax = new Vector2(-1f, -1f);
+            rt.anchorMin = new Vector2(0.01f, 0.08f);
+            rt.anchorMax = new Vector2(Mathf.Lerp(0.01f, 0.99f, Mathf.Clamp01(pct)), 0.92f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
         }
 
         private static void AddOutline(GameObject go, Color color, float thickness)
@@ -981,21 +970,6 @@ namespace Elsaidy.Sro.UI
             var o = go.AddComponent<Outline>();
             o.effectColor = color;
             o.effectDistance = new Vector2(thickness, -thickness);
-        }
-
-        private static void SetHeight(GameObject go, float h)
-        {
-            var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
-            le.preferredHeight = h;
-            le.minHeight = h;
-        }
-
-        private static void StretchFill(RectTransform rt, float left = 0f, float right = 0f, float top = 0f, float bottom = 0f)
-        {
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(left, bottom);
-            rt.offsetMax = new Vector2(-right, -top);
         }
 
         #endregion

@@ -738,10 +738,9 @@ namespace Elsaidy.Sro.World
         {
             if (_cachedShader == null)
             {
-                _cachedShader = Shader.Find("Standard")
-                    ?? Shader.Find("Universal Render Pipeline/Lit")
-                    ?? Shader.Find("Diffuse")
-                    ?? Shader.Find("Sprites/Default");
+                _cachedShader = Shader.Find("Mobile/Diffuse")
+                    ?? Shader.Find("Standard")
+                    ?? Shader.Find("Unlit/Color");
             }
             var mat = new Material(_cachedShader);
             mat.color = color;
@@ -775,7 +774,7 @@ namespace Elsaidy.Sro.World
                 camGo.AddComponent<AudioListener>();
             }
             _mainCam.clearFlags = CameraClearFlags.SolidColor;
-            _mainCam.backgroundColor = new Color(0.08f, 0.10f, 0.14f);
+            _mainCam.backgroundColor = new Color(0.08f, 0.09f, 0.13f, 1f);
             _mainCam.nearClipPlane = 0.2f;
             _mainCam.farClipPlane = 600f;
             _mainCam.transform.position = new Vector3(0f, 10f, -16f);

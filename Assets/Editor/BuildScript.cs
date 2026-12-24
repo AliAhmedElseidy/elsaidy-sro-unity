@@ -20,6 +20,8 @@ public static class BuildScript
 
         EnsureMainScene();
         ConfigureAndroidPlayerSettings();
+        EnsureAlwaysIncludedShaders();
+        AssetDatabase.SaveAssets();
 
         string outputDir = Path.GetDirectoryName(OutputApkPath);
         if (!string.IsNullOrEmpty(outputDir) && !Directory.Exists(outputDir))
@@ -64,7 +66,7 @@ public static class BuildScript
         camGo.tag = "MainCamera";
         var cam = camGo.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.08f, 0.10f, 0.14f);
+        cam.backgroundColor = new Color(0.08f, 0.09f, 0.13f, 1f);
         camGo.AddComponent<AudioListener>();
         camGo.transform.position = new Vector3(0f, 10f, -16f);
         camGo.transform.LookAt(Vector3.zero);
@@ -97,9 +99,9 @@ public static class BuildScript
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
 
-        // Mono backend for fast first APK (ARMv7 is required for Mono2x on Unity 2022.3 Android)
-        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.Mono2x);
-        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7;
+        // Modern 64-bit Android (IL2CPP + ARM64)
+        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 
         // Landscape orientation
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -107,5 +109,69 @@ public static class BuildScript
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
+    }
+
+    private static void EnsureAlwaysIncludedShaders()
+    {
+        var shaderNames = new[]
+        {
+            "UI/Default",
+            "Sprites/Default",
+            "Standard",
+            "Unlit/Color",
+            "Unlit/Texture",
+            "Mobile/Diffuse",
+            "Legacy Shaders/Diffuse"
+        };
+
+        var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+        if (assets == null || assets.Length == 0)
+        {
+            Debug.LogWarning("[BuildScript] GraphicsSettings.asset not found; skipping m_AlwaysIncludedShaders update.");
+            return;
+        }
+
+        var so = new SerializedObject(assets[0]);
+        SerializedProperty arrayProp = so.FindProperty("m_AlwaysIncludedShaders");
+        if (arrayProp == null)
+        {
+            Debug.LogWarning("[BuildScript] m_AlwaysIncludedShaders property not found.");
+            return;
+        }
+
+        bool changed = false;
+        foreach (string name in shaderNames)
+        {
+            Shader shader = Shader.Find(name);
+            if (shader == null)
+            {
+                Debug.LogWarning($"[BuildScript] Shader not found: {name}");
+                continue;
+            }
+
+            bool exists = false;
+            for (int i = 0; i < arrayProp.arraySize; i++)
+            {
+                if (arrayProp.GetArrayElementAtIndex(i).objectReferenceValue == shader)
+                {
+                    exists = true;
+                    break;
+                }
+            }
+
+            if (!exists)
+            {
+                int idx = arrayProp.arraySize;
+                arrayProp.InsertArrayElementAtIndex(idx);
+                arrayProp.GetArrayElementAtIndex(idx).objectReferenceValue = shader;
+                changed = true;
+                Debug.Log($"[BuildScript] Added always-included shader: {name}");
+            }
+        }
+
+        if (changed)
+        {
+            so.ApplyModifiedProperties();
+        }
     }
 }

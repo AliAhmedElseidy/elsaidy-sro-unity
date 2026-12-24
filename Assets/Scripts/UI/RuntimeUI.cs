@@ -675,12 +675,13 @@ namespace Elsaidy.Sro.UI
         {
             try
             {
-                var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
+                    ?? Font.CreateDynamicFontFromOSFont("Roboto", 24);
                 if (f != null) return f;
             }
             catch { }
 
-            return Font.CreateDynamicFontFromOSFont("Arial", 16);
+            return Font.CreateDynamicFontFromOSFont("Roboto", 24);
         }
 
         private GameObject CreateFullRect(string name, Transform parent, Color bg)

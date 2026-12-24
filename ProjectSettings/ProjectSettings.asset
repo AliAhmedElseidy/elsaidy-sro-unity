@@ -77,7 +77,7 @@ PlayerSettings:
   AndroidMinSdkVersion: 24
   AndroidTargetSdkVersion: 0
   AndroidPreferredInstallLocation: 1
-  AndroidTargetArchitectures: 1
+  AndroidTargetArchitectures: 2
   AndroidTargetDevices: 0
   AndroidSplashScreenScale: 0
   AndroidShowActivityIndicatorOnLoading: -1
@@ -88,8 +88,8 @@ PlayerSettings:
   applicationIdentifier:
     Android: org.elsaidy.sro.unity
   scriptingBackend:
-    Android: 0
+    Android: 1
   apiCompatibilityLevelPerPlatform:
     Android: 6
   gcIncremental: 1
-  m_ColorSpace: 1
+  m_ColorSpace: 0

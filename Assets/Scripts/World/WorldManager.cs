@@ -142,6 +142,9 @@ namespace Elsaidy.Sro.World
 
         public int SelfEntityId { get; private set; }
         public string SelfName { get; private set; } = string.Empty;
+        public string SelfRace { get; private set; } = "chinese";
+        public string SelfGender { get; private set; } = "male";
+        public string SelfStyle { get; private set; } = "chinaman_warrior";
         public int SelfLevel { get; private set; }
         public int SelfHp { get; private set; }
         public int SelfMaxHp { get; private set; } = 1;
@@ -525,6 +528,12 @@ namespace Elsaidy.Sro.World
             return null;
         }
 
+        public void StartLobbyMusic()
+        {
+            if (_cache == null || _bgmSource == null) return;
+            LoadZoneMusicAsync("jangan_province", "safe");
+        }
+
         private async void LoadZoneMusicAsync(string zoneId, string zoneKind)
         {
             if (_cache == null || _bgmSource == null) return;
@@ -656,6 +665,9 @@ namespace Elsaidy.Sro.World
             {
                 SelfEntityId = dto.self.entityId;
                 SelfName = dto.self.name ?? "Player";
+                SelfRace = !string.IsNullOrEmpty(dto.self.race) ? dto.self.race : "chinese";
+                SelfGender = !string.IsNullOrEmpty(dto.self.gender) ? dto.self.gender : "male";
+                SelfStyle = !string.IsNullOrEmpty(dto.self.style) ? dto.self.style : "chinaman_warrior";
                 SelfLevel = dto.self.level;
                 SelfHp = dto.self.hp;
                 SelfMaxHp = Mathf.Max(1, dto.self.derived != null && dto.self.derived.maxHp > 0 ? dto.self.derived.maxHp : Mathf.Max(1, dto.self.hp));

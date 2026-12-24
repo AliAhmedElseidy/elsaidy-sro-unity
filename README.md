@@ -24,6 +24,11 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Slim 3-line chat log + expandable Chat drawer (`World`/`Whisper`/`System`)
   - Inventory & Character modal (`INV`/`CHAR`) with stats, 15 equipment slots, and 32-slot bag grid (tap to use/equip)
   - `AUTO` hunt toggle (auto-target, approach, attack, loot, HP potion `< 55%`)
+- [x] **Showcase Build (Run #13)**
+  - Authentic Silkroad Jangan lobby artwork (`ground/baked/jangan/s_3_2.jpg`) with subtle Ken Burns pan + dark vignette, lobby music (`music/jangan_town.ogg`), header badge, version tag, and `CLEAR CACHE` button
+  - Full Character Creation (`POST /api/v1/characters`) & Deletion (`DELETE /api/v1/characters/:id`) UI matching `charcreate.js` (race, gender, 16 styles with cached portrait preview, armor class, race weapons)
+  - First-launch local patcher (`jangan_pack_v1.done` stamp) caching Jangan core + ~81 town/gate/dragon `.glb`s (`~250m` around `9650,1520`) + core NPCs/mobs/music/icons for 0 MB repeat launches
+  - HUD polish: circular gold-bordered Character Portrait on Top-Left frame, clean NPC target bar (no red HP bar / no `Lv.0`), bright active `AUTO` glow, and official `ui/underbar/` icons
 
 ## Project Layout
 - `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`

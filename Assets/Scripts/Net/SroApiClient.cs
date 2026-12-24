@@ -97,6 +97,30 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class CreateCharacterRequest
+    {
+        public string name;
+        public string style;
+        public string armorClass;
+        public string weapon;
+    }
+
+    [Serializable]
+    public class CreateCharacterResponse
+    {
+        public string id;
+        public string name;
+        public string error;
+        public string message;
+    }
+
+    [Serializable]
+    public class DeleteCharacterRequest
+    {
+        public string confirmName;
+    }
+
+    [Serializable]
     public class ServerStatusResponse
     {
         public int online;
@@ -323,6 +347,41 @@ namespace Elsaidy.Sro.Net
                     dto.wsUrl = ProtocolConfig.DefaultWsUrl;
 
                 callback?.Invoke(true, dto, null);
+            }));
+        }
+
+        public void CreateCharacter(string name, string style, string armorClass, string weapon, Action<bool, CreateCharacterResponse, string> callback)
+        {
+            var payload = new CreateCharacterRequest
+            {
+                name = name?.Trim(),
+                style = style,
+                armorClass = armorClass,
+                weapon = weapon
+            };
+            string json = JsonUtility.ToJson(payload);
+
+            StartCoroutine(SendRequest("POST", ProtocolConfig.PathCharacters, json, true, (ok, body, err) =>
+            {
+                if (!ok) { callback?.Invoke(false, null, err); return; }
+                var dto = SafeFromJson<CreateCharacterResponse>(body);
+                callback?.Invoke(true, dto, null);
+            }));
+        }
+
+        public void DeleteCharacter(string charId, string confirmName, Action<bool, string> callback)
+        {
+            if (string.IsNullOrEmpty(charId))
+            {
+                callback?.Invoke(false, "Character ID is empty");
+                return;
+            }
+
+            string path = $"{ProtocolConfig.PathCharacters}/{UnityWebRequest.EscapeURL(charId)}";
+            string json = JsonUtility.ToJson(new DeleteCharacterRequest { confirmName = confirmName?.Trim() });
+            StartCoroutine(SendRequest("DELETE", path, json, true, (ok, _, err) =>
+            {
+                callback?.Invoke(ok, err);
             }));
         }
 

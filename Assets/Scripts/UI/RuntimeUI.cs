@@ -120,11 +120,39 @@ namespace Elsaidy.Sro.UI
         private Canvas _canvas;
         private RectTransform _safeRoot;
         private GameObject _backdrop;
+        private Image _lobbyArtImg;
+        private RectTransform _lobbyArtRt;
 
         // Panels
         private GameObject _loginPanel;
+        private GameObject _patcherPanel;
         private GameObject _charPanel;
+        private GameObject _createCharPanel;
         private GameObject _hudPanel;
+
+        // Patcher widgets
+        private Text _patcherStatusText;
+        private Image _patcherFill;
+        private bool _patcherCancelled;
+        private bool _patcherRunning;
+
+        // Create Character widgets
+        private InputField _ccNameInput;
+        private Text _ccRaceText;
+        private Text _ccGenderText;
+        private Text _ccStyleText;
+        private Text _ccArmorText;
+        private Text _ccWeaponText;
+        private Text _ccStatusText;
+        private Image _ccPortraitImg;
+        private string _ccRace = "chinese";
+        private string _ccGender = "male";
+        private int _ccStyleIdx;
+        private int _ccArmorIdx;
+        private int _ccWeaponIdx;
+        private static readonly string[] ArmorClasses = { "heavy", "light", "clothes" };
+        private static readonly string[] ChWeapons = { "sword", "blade", "glavie", "spear", "bow" };
+        private static readonly string[] EuWeapons = { "eu_sword", "eu_tsword", "eu_axe", "eu_dagger", "eu_crossbow", "eu_darkstaff", "eu_tstaff", "eu_staff", "eu_harp" };
 
         // Login widgets (stored with RectTransforms for clean Login <-> Register anchor shifting)
         private Text _loginTitle;
@@ -147,9 +175,12 @@ namespace Elsaidy.Sro.UI
         private RectTransform _charListBox;
         private Text _charStatusText;
         private string _selectedCharId;
+        private string _selectedCharName;
+        private string _pendingDeleteConfirmId;
         private readonly List<GameObject> _charRows = new List<GameObject>();
 
         // HUD widgets
+        private Image _hudPortraitImg;
         private Text _hudNameLv;
         private Text _hudZone;
         private Image _hudHpFill;
@@ -162,9 +193,11 @@ namespace Elsaidy.Sro.UI
         private Text _hudConn;
         private GameObject _targetBar;
         private Text _targetName;
+        private GameObject _targetHpBarRoot;
         private Image _targetHpFill;
         private Text _toastText;
         private float _toastTimer;
+        private Image _autoBtnBg;
         private Image _autoBtnRing;
         private Text _sfxBtnText;
 
@@ -246,10 +279,16 @@ namespace Elsaidy.Sro.UI
             _ringSprite = CreateRingSprite(128, 0.075f);
             BuildCanvasAndSafeArea();
             BuildLoginPanel();
+            BuildPatcherPanel();
             BuildCharSelectPanel();
+            BuildCreateCharPanel();
             BuildHudPanel();
             BuildLoadingOverlay();
             BuildErrorOverlay();
+
+            // Load authentic Silkroad Jangan artwork & lobby music on startup
+            LoadLobbyArtAsync();
+            _world?.StartLobbyMusic();
 
             Application.logMessageReceived += HandleLogMessage;
 
@@ -344,6 +383,13 @@ namespace Elsaidy.Sro.UI
                     _toastText.text = string.Empty;
             }
 
+            if (_lobbyArtRt != null && _backdrop != null && _backdrop.activeSelf)
+            {
+                // Subtle slow Ken Burns breathe on the Silkroad Jangan backdrop
+                float zoom = 1.06f + Mathf.Sin(Time.unscaledTime * 0.08f) * 0.04f;
+                _lobbyArtRt.localScale = new Vector3(zoom, zoom, 1f);
+            }
+
             if (_hudPanel != null && _hudPanel.activeSelf)
             {
                 UpdateNameplatesAndDamage(Time.unscaledDeltaTime);
@@ -358,18 +404,22 @@ namespace Elsaidy.Sro.UI
             }
         }
 
-        private enum ScreenMode { Login, CharSelect, Hud }
+        private enum ScreenMode { Login, Patcher, CharSelect, CreateChar, Hud }
 
         private void ShowScreen(ScreenMode mode)
         {
             if (_backdrop != null)
                 _backdrop.SetActive(mode != ScreenMode.Hud);
             _loginPanel.SetActive(mode == ScreenMode.Login);
+            if (_patcherPanel != null) _patcherPanel.SetActive(mode == ScreenMode.Patcher);
             _charPanel.SetActive(mode == ScreenMode.CharSelect);
+            if (_createCharPanel != null) _createCharPanel.SetActive(mode == ScreenMode.CreateChar);
             _hudPanel.SetActive(mode == ScreenMode.Hud);
 
             if (mode == ScreenMode.Login)
                 UpdateResumeButtonVisibility();
+            if (mode == ScreenMode.CreateChar)
+                RefreshCreateCharUi();
             if (mode == ScreenMode.Hud)
                 RefreshHud();
         }
@@ -410,13 +460,30 @@ namespace Elsaidy.Sro.UI
 
             go.AddComponent<GraphicRaycaster>();
 
-            // Full-screen background underlay outside cutouts during Login/CharSelect (hidden in HUD!)
+            // Full-screen background underlay outside cutouts during Login/Patcher/CharSelect (hidden in HUD!)
             _backdrop = new GameObject("Backdrop");
             _backdrop.transform.SetParent(go.transform, false);
             var bgImg = _backdrop.AddComponent<Image>();
-            bgImg.color = ColBg;
+            bgImg.color = new Color(0.05f, 0.07f, 0.10f, 1f);
             bgImg.raycastTarget = false;
             SetAnchors(_backdrop.GetComponent<RectTransform>(), 0f, 0f, 1f, 1f);
+
+            // Authentic Silkroad Jangan aerial artwork behind vignette
+            var artGo = new GameObject("LobbyArt");
+            artGo.transform.SetParent(_backdrop.transform, false);
+            _lobbyArtImg = artGo.AddComponent<Image>();
+            _lobbyArtImg.color = Color.clear;
+            _lobbyArtImg.preserveAspect = true;
+            _lobbyArtImg.raycastTarget = false;
+            _lobbyArtRt = artGo.GetComponent<RectTransform>();
+            SetAnchors(_lobbyArtRt, -0.05f, -0.05f, 1.05f, 1.05f);
+
+            var vignette = new GameObject("Vignette");
+            vignette.transform.SetParent(_backdrop.transform, false);
+            var vigImg = vignette.AddComponent<Image>();
+            vigImg.color = new Color(0.04f, 0.05f, 0.08f, 0.62f);
+            vigImg.raycastTarget = false;
+            SetAnchors(vignette.GetComponent<RectTransform>(), 0f, 0f, 1f, 1f);
 
             // SafeArea root for every single UI panel
             var safeGo = new GameObject("SafeArea");
@@ -437,8 +504,21 @@ namespace Elsaidy.Sro.UI
             _loginTitle = CreateNormText(card.transform, "ELSAIDY", 0.06f, 0.84f, 0.94f, 0.96f,
                 28, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 16, 40);
 
-            _serverStatusText = CreateNormText(card.transform, "https://hag.elsaidy.org", 0.06f, 0.76f, 0.94f, 0.84f,
+            _serverStatusText = CreateNormText(card.transform, "SILKROAD MOBILE  •  Checking...", 0.06f, 0.76f, 0.94f, 0.84f,
                 14, ColMuted, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 20);
+
+            // Subtle header badge & version tag in screen corners during Login
+            CreateNormText(_loginPanel.transform, "ELSAIDY — SILKROAD MOBILE", 0.03f, 0.91f, 0.55f, 0.97f,
+                16, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 11, 20);
+            CreateNormText(_loginPanel.transform, "v0.1.0", 0.82f, 0.91f, 0.97f, 0.97f,
+                12, ColMuted, TextAnchor.MiddleRight, FontStyle.Normal, 9, 15);
+            var clearBtn = CreateNormButton(_loginPanel.transform, "CLEAR CACHE", 0.80f, 0.03f, 0.97f, 0.10f,
+                new Color(0.14f, 0.14f, 0.18f, 0.85f), ColMuted, out _);
+            clearBtn.onClick.AddListener(() =>
+            {
+                _cache?.ClearAllCache();
+                _loginStatusText.text = "Local cache cleared.";
+            });
 
             _userInput = CreateNormInputField(card.transform, "User ID", false, 0.06f, 0.58f, 0.94f, 0.72f);
             _passInput = CreateNormInputField(card.transform, "Password", true, 0.06f, 0.40f, 0.94f, 0.54f);
@@ -517,34 +597,120 @@ namespace Elsaidy.Sro.UI
             _resumeBtn.gameObject.SetActive(!_registerMode && _api != null && _api.HasSavedSession);
         }
 
+        private void BuildPatcherPanel()
+        {
+            _patcherPanel = CreateNormBox("PatcherPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
+            var card = CreateNormBox("Card", _patcherPanel.transform, 0.22f, 0.26f, 0.78f, 0.74f, ColPanel);
+            AddOutline(card, ColGold, 1.5f);
+
+            CreateNormText(card.transform, "ELSAIDY — SILKROAD MOBILE", 0.06f, 0.74f, 0.94f, 0.92f,
+                24, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 14, 30);
+
+            _patcherStatusText = CreateNormText(card.transform, "Preparing Jangan data pack...", 0.06f, 0.50f, 0.94f, 0.68f,
+                14, ColText, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
+
+            (_patcherFill, _) = CreateNormBar(card.transform, ColGold, string.Empty, 0.08f, 0.34f, 0.92f, 0.45f);
+            SetBarFill(_patcherFill, 0f);
+
+            var skipBtn = CreateNormButton(card.transform, "SKIP", 0.38f, 0.08f, 0.62f, 0.24f,
+                ColInput, ColGold, out _);
+            skipBtn.onClick.AddListener(() =>
+            {
+                _patcherCancelled = true;
+                ShowScreen(ScreenMode.CharSelect);
+                LoadCharacters();
+            });
+            _patcherPanel.SetActive(false);
+        }
+
         private void BuildCharSelectPanel()
         {
             _charPanel = CreateNormBox("CharSelectPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
 
-            // Character Select Card: anchorMin = (0.20, 0.10), anchorMax = (0.80, 0.90)
-            var card = CreateNormBox("Card", _charPanel.transform, 0.20f, 0.10f, 0.80f, 0.90f, ColPanel);
+            var card = CreateNormBox("Card", _charPanel.transform, 0.16f, 0.10f, 0.84f, 0.90f, ColPanel);
             AddOutline(card, ColGold, 1.5f);
 
-            CreateNormText(card.transform, "SELECT CHARACTER", 0.05f, 0.86f, 0.95f, 0.96f,
+            CreateNormText(card.transform, "SELECT CHARACTER", 0.04f, 0.86f, 0.96f, 0.96f,
                 24, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 14, 34);
 
-            var listBox = CreateNormBox("ListBox", card.transform, 0.05f, 0.22f, 0.95f, 0.84f, ColInput);
+            var listBox = CreateNormBox("ListBox", card.transform, 0.04f, 0.22f, 0.96f, 0.84f, ColInput);
             _charListBox = listBox.GetComponent<RectTransform>();
 
-            var enterBtn = CreateNormButton(card.transform, "ENTER WORLD", 0.05f, 0.06f, 0.46f, 0.18f,
+            var enterBtn = CreateNormButton(card.transform, "ENTER WORLD", 0.04f, 0.06f, 0.34f, 0.18f,
                 ColGold, new Color(0.08f, 0.09f, 0.11f), out _);
             enterBtn.onClick.AddListener(OnEnterWorldClicked);
 
-            var refreshBtn = CreateNormButton(card.transform, "REFRESH", 0.49f, 0.06f, 0.72f, 0.18f,
+            var createBtn = CreateNormButton(card.transform, "CREATE", 0.36f, 0.06f, 0.56f, 0.18f,
+                ColInput, ColGold, out _);
+            createBtn.onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
+
+            var delBtn = CreateNormButton(card.transform, "DELETE", 0.58f, 0.06f, 0.74f, 0.18f,
+                new Color(0.32f, 0.14f, 0.16f), ColText, out _);
+            delBtn.onClick.AddListener(OnDeleteCharClicked);
+
+            var refreshBtn = CreateNormButton(card.transform, "REFRESH", 0.76f, 0.06f, 0.87f, 0.18f,
                 ColInput, ColText, out _);
             refreshBtn.onClick.AddListener(LoadCharacters);
 
-            var logoutBtn = CreateNormButton(card.transform, "LOGOUT", 0.75f, 0.06f, 0.95f, 0.18f,
-                new Color(0.28f, 0.14f, 0.16f), ColText, out _);
+            var logoutBtn = CreateNormButton(card.transform, "EXIT", 0.88f, 0.06f, 0.96f, 0.18f,
+                new Color(0.24f, 0.12f, 0.14f), ColMuted, out _);
             logoutBtn.onClick.AddListener(OnLogoutClicked);
 
-            _charStatusText = CreateNormText(card.transform, string.Empty, 0.05f, 0.01f, 0.95f, 0.055f,
+            _charStatusText = CreateNormText(card.transform, string.Empty, 0.04f, 0.01f, 0.96f, 0.055f,
                 13, ColMuted, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 16);
+        }
+
+        private void BuildCreateCharPanel()
+        {
+            _createCharPanel = CreateNormBox("CreateCharPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
+            var card = CreateNormBox("Card", _createCharPanel.transform, 0.18f, 0.10f, 0.82f, 0.90f, ColPanel);
+            AddOutline(card, ColGold, 1.5f);
+
+            CreateNormText(card.transform, "CREATE CHARACTER", 0.04f, 0.87f, 0.96f, 0.96f,
+                22, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 14, 30);
+
+            // Portrait preview on the left
+            var portBox = CreateNormBox("PortraitBox", card.transform, 0.04f, 0.42f, 0.28f, 0.83f, ColInput);
+            AddOutline(portBox, ColGold, 1.2f);
+            var portGo = CreateNormBox("Portrait", portBox.transform, 0.06f, 0.06f, 0.94f, 0.94f, Color.clear);
+            _ccPortraitImg = portGo.GetComponent<Image>();
+            _ccPortraitImg.preserveAspect = true;
+            _ccPortraitImg.raycastTarget = false;
+
+            // Right-hand selectors (all normalized Y bands)
+            _ccNameInput = CreateNormInputField(card.transform, "Character Name", false, 0.32f, 0.72f, 0.96f, 0.83f);
+
+            var raceBtn = CreateNormButton(card.transform, "RACE: CHINESE", 0.32f, 0.59f, 0.63f, 0.69f, ColInput, ColGold, out _ccRaceText);
+            raceBtn.onClick.AddListener(() => { _ccRace = _ccRace == "chinese" ? "european" : "chinese"; _ccStyleIdx = 0; _ccWeaponIdx = 0; RefreshCreateCharUi(); });
+
+            var genderBtn = CreateNormButton(card.transform, "GENDER: MALE", 0.65f, 0.59f, 0.96f, 0.69f, ColInput, ColGold, out _ccGenderText);
+            genderBtn.onClick.AddListener(() => { _ccGender = _ccGender == "male" ? "female" : "male"; _ccStyleIdx = 0; RefreshCreateCharUi(); });
+
+            var stylePrev = CreateNormButton(card.transform, "<", 0.32f, 0.46f, 0.40f, 0.56f, ColInput, ColGold, out _);
+            stylePrev.onClick.AddListener(() => { _ccStyleIdx--; RefreshCreateCharUi(); });
+            _ccStyleText = CreateNormText(card.transform, "Style", 0.41f, 0.46f, 0.87f, 0.56f, 13, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
+            var styleNext = CreateNormButton(card.transform, ">", 0.88f, 0.46f, 0.96f, 0.56f, ColInput, ColGold, out _);
+            styleNext.onClick.AddListener(() => { _ccStyleIdx++; RefreshCreateCharUi(); });
+
+            var armorBtn = CreateNormButton(card.transform, "ARMOR: HEAVY", 0.32f, 0.33f, 0.63f, 0.43f, ColInput, ColText, out _ccArmorText);
+            armorBtn.onClick.AddListener(() => { _ccArmorIdx = (_ccArmorIdx + 1) % ArmorClasses.Length; RefreshCreateCharUi(); });
+
+            var wpnPrev = CreateNormButton(card.transform, "<", 0.65f, 0.33f, 0.71f, 0.43f, ColInput, ColGold, out _);
+            wpnPrev.onClick.AddListener(() => { _ccWeaponIdx--; RefreshCreateCharUi(); });
+            _ccWeaponText = CreateNormText(card.transform, "sword", 0.72f, 0.33f, 0.89f, 0.43f, 12, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 15);
+            var wpnNext = CreateNormButton(card.transform, ">", 0.90f, 0.33f, 0.96f, 0.43f, ColInput, ColGold, out _);
+            wpnNext.onClick.AddListener(() => { _ccWeaponIdx++; RefreshCreateCharUi(); });
+
+            var submitCreate = CreateNormButton(card.transform, "CREATE", 0.24f, 0.12f, 0.54f, 0.25f, ColGold, new Color(0.08f, 0.09f, 0.11f), out _);
+            submitCreate.onClick.AddListener(OnSubmitCreateCharClicked);
+
+            var backBtn = CreateNormButton(card.transform, "BACK", 0.58f, 0.12f, 0.78f, 0.25f, ColInput, ColText, out _);
+            backBtn.onClick.AddListener(() => { ShowScreen(ScreenMode.CharSelect); LoadCharacters(); });
+
+            _ccStatusText = CreateNormText(card.transform, string.Empty, 0.04f, 0.02f, 0.96f, 0.10f,
+                13, new Color(0.95f, 0.72f, 0.42f), TextAnchor.MiddleCenter, FontStyle.Normal, 9, 16);
+
+            _createCharPanel.SetActive(false);
         }
 
         private void BuildHudPanel()
@@ -559,22 +725,40 @@ namespace Elsaidy.Sro.UI
             _worldUiLayer = wLayerGo.GetComponent<RectTransform>();
             BuildNameplateAndDamagePools();
 
-            // TOP-LEFT: Player Name/Lv + HP/MP bars + Zone
-            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.80f, 0.275f, 0.98f, ColPanel);
+            // TOP-LEFT: Circular Character Portrait + Name/Lv + HP/MP bars + Zone
+            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.795f, 0.305f, 0.98f, ColPanel);
             AddOutline(topLeft, ColGoldDim, 1.2f);
-            _hudNameLv = CreateNormText(topLeft.transform, "Player  Lv.1", 0.06f, 0.72f, 0.94f, 0.95f,
-                15, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 20);
-            (_hudHpFill, _hudHpText) = CreateNormBar(topLeft.transform, ColHp, "HP 0/0", 0.06f, 0.45f, 0.94f, 0.69f);
-            (_hudMpFill, _hudMpText) = CreateNormBar(topLeft.transform, ColMp, "MP 0/0", 0.06f, 0.21f, 0.94f, 0.43f);
-            _hudZone = CreateNormText(topLeft.transform, "Zone", 0.06f, 0.03f, 0.94f, 0.19f,
-                11, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 15);
 
-            // TOP-CENTER: Selected Target bar
+            var portZone = CreateNormBox("PortraitZone", topLeft.transform, 0.025f, 0.14f, 0.265f, 0.86f, Color.clear);
+            portZone.GetComponent<Image>().raycastTarget = false;
+            var portCircle = CreateNormBox("PortraitCircle", portZone.transform, 0f, 0f, 1f, 1f, ColInput);
+            portCircle.GetComponent<Image>().sprite = _circleSprite;
+            var portAsp = portCircle.AddComponent<AspectRatioFitter>();
+            portAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            portAsp.aspectRatio = 1f;
+            var pImgGo = CreateNormBox("Img", portCircle.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear);
+            _hudPortraitImg = pImgGo.GetComponent<Image>();
+            _hudPortraitImg.preserveAspect = true;
+            _hudPortraitImg.raycastTarget = false;
+            var portRing = CreateNormBox("Ring", portCircle.transform, 0f, 0f, 1f, 1f, ColGold);
+            var portRingImg = portRing.GetComponent<Image>();
+            portRingImg.sprite = _ringSprite;
+            portRingImg.raycastTarget = false;
+
+            _hudNameLv = CreateNormText(topLeft.transform, "Player  Lv.1", 0.29f, 0.72f, 0.95f, 0.95f,
+                14, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 19);
+            (_hudHpFill, _hudHpText) = CreateNormBar(topLeft.transform, ColHp, "HP 0/0", 0.29f, 0.45f, 0.95f, 0.69f);
+            (_hudMpFill, _hudMpText) = CreateNormBar(topLeft.transform, ColMp, "MP 0/0", 0.29f, 0.21f, 0.95f, 0.43f);
+            _hudZone = CreateNormText(topLeft.transform, "Zone", 0.29f, 0.03f, 0.95f, 0.19f,
+                11, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 14);
+
+            // TOP-CENTER: Selected Target bar (hides HP bar & Lv.0 for friendly NPCs)
             _targetBar = CreateNormBox("TargetBar", _hudPanel.transform, 0.36f, 0.88f, 0.64f, 0.98f, ColPanel);
             AddOutline(_targetBar, ColGold, 1.2f);
             _targetName = CreateNormText(_targetBar.transform, "Target", 0.06f, 0.48f, 0.94f, 0.92f,
                 14, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 19);
             (_targetHpFill, _) = CreateNormBar(_targetBar.transform, ColHp, string.Empty, 0.06f, 0.12f, 0.94f, 0.42f);
+            _targetHpBarRoot = _targetHpFill.transform.parent.gameObject;
             _targetBar.SetActive(false);
 
             // TOP-RIGHT: Zone Coords Header + Circular Gold-Rimmed Radar Minimap
@@ -618,13 +802,14 @@ namespace Elsaidy.Sro.UI
                 _minimapDots.Add(di);
             }
 
-            // Right-edge compact circular utility buttons: INV, CHAR, AUTO, SFX
+            // Right-edge compact circular utility buttons: INV, CHAR, AUTO, SFX (real Silkroad underbar icons!)
             CreateCircularIconButton(_hudPanel.transform, "BtnINV", "INV", 0.946f, 0.825f, 0.990f, 0.895f,
-                ColPanel, ColGoldDim, ColGold, 9, "icons/sro_item_clothes01_chest_m.png", ToggleInvModal, out _);
+                ColPanel, ColGoldDim, ColGold, 9, "ui/underbar/ub_new_inventory.png", ToggleInvModal, out _);
             CreateCircularIconButton(_hudPanel.transform, "BtnCHAR", "CHAR", 0.946f, 0.742f, 0.990f, 0.812f,
-                ColPanel, ColGoldDim, ColText, 9, "icons/sro_item_blade01.png", ToggleInvModal, out _);
+                ColPanel, ColGoldDim, ColText, 9, "ui/underbar/ub_new_character.png", ToggleInvModal, out _);
             var autoBtn = CreateCircularIconButton(_hudPanel.transform, "BtnAUTO", "AUTO", 0.946f, 0.659f, 0.990f, 0.729f,
                 ColPanel, ColGoldDim, ColText, 9, "icons/act_autopotion.png", () => _world.ToggleAutoHunt(), out _);
+            _autoBtnBg = autoBtn.GetComponent<Image>();
             _autoBtnRing = autoBtn.transform.Find("Ring")?.GetComponent<Image>();
             var sfxBtn = CreateCircularIconButton(_hudPanel.transform, "BtnSFX", "SFX", 0.946f, 0.576f, 0.990f, 0.646f,
                 ColPanel, ColGoldDim, ColMuted, 9, null, () => _world.ToggleMute(), out _);
@@ -916,8 +1101,7 @@ namespace Elsaidy.Sro.UI
                     return;
                 }
                 _loginStatusText.text = string.Empty;
-                ShowScreen(ScreenMode.CharSelect);
-                LoadCharacters();
+                ProceedAfterAuth();
             });
         }
 
@@ -933,9 +1117,156 @@ namespace Elsaidy.Sro.UI
                     return;
                 }
                 _loginStatusText.text = string.Empty;
+                ProceedAfterAuth();
+            });
+        }
+
+        private void ProceedAfterAuth()
+        {
+            if (_janganLoader != null && _cache != null && !_cache.HasStamp(JanganWorldLoader.PatchStampName))
+            {
+                StartFirstLaunchPatcher();
+            }
+            else
+            {
+                ShowScreen(ScreenMode.CharSelect);
+                LoadCharacters();
+            }
+        }
+
+        private async void StartFirstLaunchPatcher()
+        {
+            if (_patcherRunning) return;
+            _patcherRunning = true;
+            _patcherCancelled = false;
+            ShowScreen(ScreenMode.Patcher);
+
+            try
+            {
+                await _janganLoader.RunFirstLaunchPatcherAsync(
+                    (pct, label) =>
+                    {
+                        if (_patcherFill != null) SetBarFill(_patcherFill, pct);
+                        if (_patcherStatusText != null) _patcherStatusText.text = label;
+                    },
+                    () => _patcherCancelled);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RuntimeUI] Patcher warning: {ex.Message}");
+            }
+            finally
+            {
+                _patcherRunning = false;
+            }
+
+            if (!_patcherCancelled)
+            {
+                ShowScreen(ScreenMode.CharSelect);
+                LoadCharacters();
+            }
+        }
+
+        private string[] GetStylesForSelection()
+        {
+            if (_ccRace == "chinese")
+                return _ccGender == "male"
+                    ? new[] { "chinaman_warrior", "chinaman_fighter", "chinaman_bogy", "chinaman_adventurer" }
+                    : new[] { "chinawoman_warrior", "chinawoman_fighter", "chinawoman_adventurer", "chinawoman_kisaeng" };
+            return _ccGender == "male"
+                ? new[] { "europeman_knight", "europeman_warrior", "europeman_gladiator", "europeman_adventurer" }
+                : new[] { "europewoman_knight", "europewoman_amazoness", "europewoman_gladiator", "europewoman_adventurer" };
+        }
+
+        private static string GetPortraitPath(string race, string gender)
+        {
+            string r = string.Equals(race, "european", StringComparison.OrdinalIgnoreCase) ? "eu" : "ch";
+            string g = string.Equals(gender, "female", StringComparison.OrdinalIgnoreCase) ? "woman" : "man";
+            return $"icons/char_{r}_{g}1.png";
+        }
+
+        private void RefreshCreateCharUi()
+        {
+            string[] styles = GetStylesForSelection();
+            _ccStyleIdx = ((_ccStyleIdx % styles.Length) + styles.Length) % styles.Length;
+            string[] weapons = _ccRace == "chinese" ? ChWeapons : EuWeapons;
+            _ccWeaponIdx = ((_ccWeaponIdx % weapons.Length) + weapons.Length) % weapons.Length;
+
+            if (_ccRaceText != null) _ccRaceText.text = $"RACE: {_ccRace.ToUpperInvariant()}";
+            if (_ccGenderText != null) _ccGenderText.text = $"GENDER: {_ccGender.ToUpperInvariant()}";
+            if (_ccStyleText != null) _ccStyleText.text = styles[_ccStyleIdx];
+            if (_ccArmorText != null) _ccArmorText.text = $"ARMOR: {ArmorClasses[_ccArmorIdx].ToUpperInvariant()}";
+            if (_ccWeaponText != null) _ccWeaponText.text = weapons[_ccWeaponIdx];
+            if (_ccPortraitImg != null) ApplyIconAsync(_ccPortraitImg, GetPortraitPath(_ccRace, _ccGender), null);
+        }
+
+        private void OnSubmitCreateCharClicked()
+        {
+            string name = _ccNameInput != null ? _ccNameInput.text?.Trim() : string.Empty;
+            if (string.IsNullOrEmpty(name) || name.Length < 2)
+            {
+                if (_ccStatusText != null) _ccStatusText.text = "Enter a valid character name (2+ chars).";
+                return;
+            }
+
+            string[] styles = GetStylesForSelection();
+            string[] weapons = _ccRace == "chinese" ? ChWeapons : EuWeapons;
+            string style = styles[_ccStyleIdx % styles.Length];
+            string armor = ArmorClasses[_ccArmorIdx % ArmorClasses.Length];
+            string weapon = weapons[_ccWeaponIdx % weapons.Length];
+
+            if (_ccStatusText != null) _ccStatusText.text = "Creating character...";
+            _api.CreateCharacter(name, style, armor, weapon, (ok, _, err) =>
+            {
+                if (!ok)
+                {
+                    if (_ccStatusText != null) _ccStatusText.text = err ?? "Character creation failed.";
+                    return;
+                }
+                if (_ccStatusText != null) _ccStatusText.text = string.Empty;
+                if (_ccNameInput != null) _ccNameInput.text = string.Empty;
                 ShowScreen(ScreenMode.CharSelect);
                 LoadCharacters();
             });
+        }
+
+        private void OnDeleteCharClicked()
+        {
+            if (string.IsNullOrEmpty(_selectedCharId) || string.IsNullOrEmpty(_selectedCharName))
+            {
+                SetCharStatus("Select a character to delete.");
+                return;
+            }
+
+            if (_pendingDeleteConfirmId != _selectedCharId)
+            {
+                _pendingDeleteConfirmId = _selectedCharId;
+                SetCharStatus($"Tap DELETE again to permanently delete {_selectedCharName}.");
+                return;
+            }
+
+            _pendingDeleteConfirmId = null;
+            SetCharStatus($"Deleting {_selectedCharName}...");
+            _api.DeleteCharacter(_selectedCharId, _selectedCharName, (ok, err) =>
+            {
+                if (!ok)
+                {
+                    SetCharStatus(err ?? "Delete failed.");
+                    return;
+                }
+                _selectedCharId = null;
+                _selectedCharName = null;
+                LoadCharacters();
+            });
+        }
+
+        private async void LoadLobbyArtAsync()
+        {
+            if (_cache == null || _lobbyArtImg == null) return;
+            var sp = await _cache.LoadSpriteAsync("ground/baked/jangan/s_3_2.jpg");
+            if (sp == null || _lobbyArtImg == null) return;
+            _lobbyArtImg.sprite = sp;
+            _lobbyArtImg.color = Color.white;
         }
 
         private void LoadCharacters()
@@ -961,6 +1292,8 @@ namespace Elsaidy.Sro.UI
 
                 if (string.IsNullOrEmpty(_selectedCharId) || !chars.Exists(c => c.id == _selectedCharId))
                     _selectedCharId = chars[0].id;
+                var selObj = chars.Find(c => c.id == _selectedCharId);
+                _selectedCharName = selObj?.name;
 
                 int count = chars.Count;
                 float padY = 0.04f;
@@ -979,9 +1312,12 @@ namespace Elsaidy.Sro.UI
                     var btn = CreateNormButton(_charListBox, label, 0.03f, yMin, 0.97f, yMax,
                         selected ? ColGoldDim : ColPanel, ColText, out _);
                     string capturedId = ch.id;
+                    string capturedName = ch.name;
                     btn.onClick.AddListener(() =>
                     {
                         _selectedCharId = capturedId;
+                        _selectedCharName = capturedName;
+                        _pendingDeleteConfirmId = null;
                         LoadCharacters();
                     });
                     _charRows.Add(btn.gameObject);
@@ -1029,6 +1365,8 @@ namespace Elsaidy.Sro.UI
             if (_hudNameLv == null) return;
             _hudNameLv.text = $"{_world.SelfName}   Lv.{_world.SelfLevel}";
             _hudZone.text = _world.ZoneName;
+            if (_hudPortraitImg != null)
+                ApplyIconAsync(_hudPortraitImg, GetPortraitPath(_world.SelfRace, _world.SelfGender), null);
 
             float hpPct = Mathf.Clamp01((float)_world.SelfHp / Mathf.Max(1, _world.SelfMaxHp));
             float mpPct = Mathf.Clamp01((float)_world.SelfMp / Mathf.Max(1, _world.SelfMaxMp));
@@ -1045,7 +1383,9 @@ namespace Elsaidy.Sro.UI
             }
 
             if (_autoBtnRing != null)
-                _autoBtnRing.color = _world.AutoHuntEnabled ? new Color(0.32f, 0.92f, 0.42f, 1f) : ColGoldDim;
+                _autoBtnRing.color = _world.AutoHuntEnabled ? new Color(0.32f, 0.95f, 0.45f, 1f) : ColGoldDim;
+            if (_autoBtnBg != null)
+                _autoBtnBg.color = _world.AutoHuntEnabled ? new Color(0.14f, 0.34f, 0.18f, 0.95f) : ColPanel;
             if (_sfxBtnText != null)
                 _sfxBtnText.text = _world.IsMuted ? "MUTE" : "SFX";
 
@@ -1053,8 +1393,22 @@ namespace Elsaidy.Sro.UI
             if (target != null && !target.Dead)
             {
                 _targetBar.SetActive(true);
-                _targetName.text = $"{target.Name}  Lv.{target.Level}";
-                SetBarFill(_targetHpFill, Mathf.Clamp01((float)target.Hp / Mathf.Max(1, target.MaxHp)));
+                bool isNpc = target.Kind == "npc";
+                if (_targetHpBarRoot != null)
+                    _targetHpBarRoot.SetActive(!isNpc);
+                if (isNpc)
+                {
+                    _targetName.text = target.Name;
+                    _targetName.color = new Color(0.55f, 0.98f, 0.72f);
+                    SetAnchors(_targetName.rectTransform, 0.06f, 0.12f, 0.94f, 0.88f);
+                }
+                else
+                {
+                    _targetName.text = target.Level > 0 ? $"{target.Name}  Lv.{target.Level}" : target.Name;
+                    _targetName.color = ColText;
+                    SetAnchors(_targetName.rectTransform, 0.06f, 0.48f, 0.94f, 0.92f);
+                    SetBarFill(_targetHpFill, Mathf.Clamp01((float)target.Hp / Mathf.Max(1, target.MaxHp)));
+                }
             }
             else
             {

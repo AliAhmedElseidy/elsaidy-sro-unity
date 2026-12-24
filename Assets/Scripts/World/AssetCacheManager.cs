@@ -53,6 +53,90 @@ namespace Elsaidy.Sro.World
             return File.Exists(local) && new FileInfo(local).Length > 0;
         }
 
+        public long GetCachedSize(string relativeAssetPath)
+        {
+            string local = GetLocalPath(relativeAssetPath);
+            return File.Exists(local) ? new FileInfo(local).Length : 0;
+        }
+
+        public bool HasStamp(string stampFileName)
+        {
+            EnsureRoot();
+            return File.Exists(Path.Combine(CacheRoot, stampFileName));
+        }
+
+        public void WriteStamp(string stampFileName)
+        {
+            EnsureRoot();
+            try
+            {
+                if (!Directory.Exists(CacheRoot))
+                    Directory.CreateDirectory(CacheRoot);
+                File.WriteAllText(Path.Combine(CacheRoot, stampFileName), DateTime.UtcNow.ToString("O"));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AssetCacheManager] WriteStamp error: {ex.Message}");
+            }
+        }
+
+        public void ClearAllCache()
+        {
+            EnsureRoot();
+            _spriteCache.Clear();
+            _knownMissing.Clear();
+            try
+            {
+                if (Directory.Exists(CacheRoot))
+                    Directory.Delete(CacheRoot, true);
+                Directory.CreateDirectory(CacheRoot);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AssetCacheManager] ClearAllCache error: {ex.Message}");
+            }
+        }
+
+        public async Task<Sprite> LoadAbsoluteSpriteAsync(string absoluteUrl, string cacheRelativePath)
+        {
+            string clean = CleanRelative(cacheRelativePath);
+            if (_spriteCache.TryGetValue(clean, out var cached) && cached != null)
+                return cached;
+
+            string localPath = GetLocalPath(clean);
+            if (!File.Exists(localPath) || new FileInfo(localPath).Length == 0)
+            {
+                string dir = Path.GetDirectoryName(localPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                using (var req = UnityWebRequest.Get(absoluteUrl))
+                {
+                    req.timeout = TimeoutSeconds;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await Task.Yield();
+                    if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data != null && req.downloadHandler.data.Length > 0)
+                    {
+                        try { File.WriteAllBytes(localPath, req.downloadHandler.data); } catch { }
+                    }
+                    else return null;
+                }
+            }
+
+            try
+            {
+                byte[] bytes = await Task.Run(() => File.ReadAllBytes(localPath));
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+                if (!tex.LoadImage(bytes, false)) { Destroy(tex); return null; }
+                var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+                _spriteCache[clean] = sp;
+                return sp;
+            }
+            catch { return null; }
+        }
+
         public string GetFileUri(string relativeAssetPath)
         {
             string local = GetLocalPath(relativeAssetPath);

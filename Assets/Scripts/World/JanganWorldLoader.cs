@@ -262,9 +262,126 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        public const string PatchStampName = "jangan_pack_v1.done";
+        private const float EstimatedTotalPackMb = 29.0f;
+
         public bool SupportsZone(string zoneId)
         {
             return string.Equals(zoneId, "jangan_province", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Pre-downloads core Jangan terrain, gate/dragon/city static GLBs (~250m around 9650,1520),
+        /// starter NPCs/mobs, music, and core HUD icons once into persistent disk cache.
+        /// Skips instantly (0 MB) when jangan_pack_v1.done exists.
+        /// </summary>
+        public async Task RunFirstLaunchPatcherAsync(
+            Action<float, string> onProgress,
+            Func<bool> isCancelled)
+        {
+            if (_cache == null || _cache.HasStamp(PatchStampName))
+            {
+                onProgress?.Invoke(1f, "Game data ready.");
+                return;
+            }
+
+            // 1. Download core compressed zone files first
+            var coreTasks = new (string rel, string gz)[]
+            {
+                ("zones/jangan_province/heights.bin", "zones/jangan_province/heights.bin.gz"),
+                ("ground/splat/jangan_province.bin", "ground/splat/jangan_province.bin.gz"),
+                ("zones/jangan_province/statics.json", "zones/jangan_province/statics.json.gz"),
+                ("zones/jangan_province/env.bin", "zones/jangan_province/env.bin.gz")
+            };
+
+            long totalBytes = 0;
+            for (int i = 0; i < coreTasks.Length; i++)
+            {
+                if (isCancelled != null && isCancelled()) return;
+                onProgress?.Invoke(0.05f + i * 0.05f, $"Downloading core data ({i + 1}/{coreTasks.Length})...");
+                string path = await _cache.EnsureFileAsync(coreTasks[i].rel, coreTasks[i].gz);
+                if (!string.IsNullOrEmpty(path))
+                    totalBytes += _cache.GetCachedSize(coreTasks[i].rel);
+            }
+
+            // 2. Build priority download list (Jangan city/gate/dragon statics + NPCs + mobs + music + icons)
+            var relList = new List<string>
+            {
+                "ground/baked/jangan/s_3_2.jpg",
+                "music/jangan_town.ogg",
+                "music/jangan_field.ogg",
+                "models/mangnyang.glb",
+                "models/tiger.glb",
+                "models/bigeyeghost.glb",
+                "models/chinashop_herbalistman.glb",
+                "models/chinashop_smith.glb",
+                "models/chinashop_dignifiedgirl.glb",
+                "models/chinashop_accessoryshopgirl.glb",
+                "models/chinasystem_warehousekeeper.glb",
+                "icons/sro_item_sword01.png",
+                "icons/sro_item_hp_potion_02.png",
+                "icons/act_autopotion.png",
+                "icons/char_ch_man1.png",
+                "icons/char_ch_woman1.png",
+                "icons/char_eu_man1.png",
+                "icons/char_eu_woman1.png",
+                "ui/cursors/pick.png",
+                "ui/underbar/ub_new_inventory.png",
+                "ui/underbar/ub_new_character.png"
+            };
+
+            string staticsJson = await _cache.LoadTextAsync("zones/jangan_province/statics.json", "zones/jangan_province/statics.json.gz");
+            if (!string.IsNullOrEmpty(staticsJson))
+            {
+                ParseStaticsJson(staticsJson);
+                if (_placements != null)
+                {
+                    var uniqueStatic = new HashSet<string>();
+                    const float cx = 9650f, cz = 1520f, radSq = 250f * 250f;
+                    for (int i = 0; i < _placements.Length; i++)
+                    {
+                        var p = _placements[i];
+                        if (p == null || string.IsNullOrEmpty(p.modelKey)) continue;
+                        float dx = p.x - cx, dz = p.z - cz;
+                        if (dx * dx + dz * dz <= radSq)
+                            uniqueStatic.Add(p.modelKey);
+                    }
+                    foreach (string mk in uniqueStatic)
+                        relList.Add($"models/static/{mk}.glb");
+                }
+            }
+
+            int totalFiles = relList.Count;
+            int doneFiles = 0;
+            const int batchSize = 4;
+            for (int i = 0; i < totalFiles; i += batchSize)
+            {
+                if (isCancelled != null && isCancelled()) return;
+
+                var batch = new List<Task<string>>();
+                int end = Mathf.Min(i + batchSize, totalFiles);
+                for (int j = i; j < end; j++)
+                    batch.Add(_cache.EnsureFileAsync(relList[j]));
+
+                await Task.WhenAll(batch);
+
+                for (int j = i; j < end; j++)
+                {
+                    totalBytes += _cache.GetCachedSize(relList[j]);
+                    doneFiles++;
+                }
+
+                float mb = totalBytes / (1024f * 1024f);
+                float estMb = Mathf.Max(mb + 0.1f, EstimatedTotalPackMb);
+                float pct = 0.25f + 0.75f * ((float)doneFiles / Mathf.Max(1, totalFiles));
+                onProgress?.Invoke(Mathf.Clamp01(pct), $"Downloading game data... {mb:F1} MB / {estMb:F1} MB ({doneFiles} / {totalFiles} files)");
+            }
+
+            if (isCancelled == null || !isCancelled())
+            {
+                _cache.WriteStamp(PatchStampName);
+                onProgress?.Invoke(1f, "All Jangan data cached locally!");
+            }
         }
 
         public async Task LoadZoneAsync(string zoneId, Vector3 initialPlayerPos)

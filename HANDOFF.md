@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #18** (`2026-12-25`)
+> Last updated: **Run #20** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -51,9 +51,10 @@
   - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
   - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
 - **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
-  - `jangan_core_v2.zip`: **1,766 files, `63,475,209` bytes (`60.53 MB`)**, `required: true` — Jangan terrain/splat/statics, priority town/gate/dragon GLBs (~250m around `9650,1520`), north-up `map_unity/` JPGs, `ui/{equip,underbar,cursors,markers}/`, `map/ui/`, starter mobs/NPCs, weapons, icons, `jangan_town.ogg`, `jangan_field.ogg`.
+  - `jangan_core_v3.zip`: **1,863 files, `64,910,908` bytes (`61.90 MB`)**, `required: true` — everything from v2 PLUS 97 Run #20 assets (57 authentic vSRO combat/skill `.ogg` SFX, 7 `fx/trails/*.png`, 6 `fx/flipbooks/*.png`, 3 `fx/itemoption/*.png`, 22 `fx/textures/*.png`, `sky/{cloud1,lens1}.png`).
+  - `jangan_core_v2.zip`: **1,766 files, `63,475,209` bytes (`60.53 MB`)** — kept on disk for older APKs.
   - `jangan_full_v1.zip`: **2,493 files, `301,208,688` bytes (`287.25 MB`)**, `required: false` — ALL Jangan statics, ALL mobs/NPCs, ALL 16 character styles, ALL `ground/tiles/*.png`, weapons, icons, and music.
-  - `packs.json`: `version: 2`, lists both packs with `{id, name, description, url, sizeBytes, fileCount, version, required}`.
+  - `packs.json`: `version: 3`, lists `jangan_core_v3` and `jangan_full_v1` with `{id, name, description, url, sizeBytes, fileCount, version, required}`.
   - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
 - **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
   - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).
@@ -74,7 +75,9 @@
 ### File-by-File Map (`Assets/`)
 
 #### `Assets/Editor/`
-- **`BuildScript.cs`** (global namespace): Headless CI entry point `BuildScript.BuildAndroid()`. Reads `APP_VERSION_CODE` / `APP_VERSION_NAME`, syncs `BuildInfo.cs`, configures `org.elsaidy.sro.unity` (`IL2CPP`, `ARM64`, `OptimizeSize`, API 24+, landscape), optionally applies permanent keystore from env vars (gracefully falls back to debug keystore), enforces the 6 lightweight always-included shaders (actively stripping `Standard` & `Legacy Shaders/Diffuse`), writes `Assets/Scenes/Main.unity`, builds `Builds/Android/Elsaidy-Unity.apk`.
+- **`BuildScript.cs`** (global namespace): Headless CI entry point `BuildScript.BuildAndroid()`. Reads `APP_VERSION_CODE` / `APP_VERSION_NAME`, syncs `BuildInfo.cs`, configures `org.elsaidy.sro.unity` (`IL2CPP`, `ARM64`, `OptimizeSize`, API 24+, landscape), optionally applies permanent keystore from env vars (gracefully falls back to debug keystore), enforces the 8 lightweight always-included shaders (adding `Mobile/Particles/Additive` and `Mobile/Particles/Alpha Blended`; actively stripping `Standard`, `Legacy Shaders/Diffuse`, and `Particles/Standard Surface`), writes `Assets/Scenes/Main.unity`, builds `Builds/Android/Elsaidy-Unity.apk`.
+- **`SfxManager.cs`** (`Elsaidy.Sro.World`): Pooled 6-voice `AudioSource` SFX manager loading authentic vSRO `.ogg` clips with in-memory cache; strictly respects `SfxEnabled`.
+- **`VfxManager.cs`** (`Elsaidy.Sro.World`): Lightweight particle/trail VFX manager, `+5/+7/+9+` weapon alchemy glow + slash `TrailRenderer` (`CharacterVisualComposer.cs` -> 3D world + `CharacterPreview3D`), elemental skill bursts (Bicheon/Fire/Lightning/Cold), hit sparks, level-up/buff/Berserk auras, and procedural Silkroad Sky Dome (`sky/cloud1.png` + `sky/lens1.png`).
 
 #### `Assets/Scripts/Core/`
 - **`ProtocolConfig.cs`**: Server endpoints, `proto: 10`, `Scale/OffX/OffZ`, REST path constants, WS opcode name constants, `VsroToGame` / `GameToVsro`.

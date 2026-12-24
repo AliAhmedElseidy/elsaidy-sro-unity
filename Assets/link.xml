@@ -4,6 +4,7 @@
   <assembly fullname="UnityEngine.AnimationModule" preserve="all"/>
   <assembly fullname="UnityEngine.AudioModule" preserve="all"/>
   <assembly fullname="UnityEngine.UnityWebRequestAudioModule" preserve="all"/>
+  <assembly fullname="UnityEngine.ParticleSystemModule" preserve="all"/>
   <assembly fullname="UnityEngine.UI" preserve="all"/>
   <assembly fullname="System.IO.Compression" preserve="all"/>
   <assembly fullname="System.IO.Compression.FileSystem" preserve="all"/>

@@ -325,9 +325,9 @@ namespace Elsaidy.Sro.World
             }
         }
 
-        public const string PatchStampName = "jangan_core_v2.done";
-        private const string CorePackId = "jangan_core_v2";
-        private const float EstimatedTotalPackMb = 60.6f;
+        public const string PatchStampName = "jangan_core_v3.done";
+        private const string CorePackId = "jangan_core_v3";
+        private const float EstimatedTotalPackMb = 62.0f;
 
         public bool SupportsZone(string zoneId)
         {

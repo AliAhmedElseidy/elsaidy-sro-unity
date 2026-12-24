@@ -19,8 +19,15 @@ namespace Elsaidy.Sro.World
         private readonly Dictionary<string, Transform> _boneMap = new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
         private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
         private readonly List<GameObject> _attachedParts = new List<GameObject>();
+        private TrailRenderer _weaponTrail;
         private string _lastSignature;
         private int _applyVersion;
+
+        public void SetWeaponTrailEmitting(bool active)
+        {
+            if (_weaponTrail != null)
+                _weaponTrail.emitting = active;
+        }
 
         public CharacterVisualComposer(AssetCacheManager cache, GameObject charModelRoot)
         {
@@ -50,6 +57,7 @@ namespace Elsaidy.Sro.World
 
         public void ClearAttached()
         {
+            _weaponTrail = null;
             for (int i = 0; i < _attachedParts.Count; i++)
             {
                 if (_attachedParts[i] != null)
@@ -142,13 +150,18 @@ namespace Elsaidy.Sro.World
                     loadedDress = true;
             }
 
-            // Weapon attachment (Bip01 R HandMid / Bip01 R Hand)
+            // Weapon attachment (Bip01 R HandMid / Bip01 R Hand) + Alchemy Glow (+5/+7/+9+) & Slash Trail
+            TrailRenderer newTrail = null;
             if (equip.weapon != null && !string.IsNullOrEmpty(equip.weapon.itemId) &&
                 GameCatalogs.ResolveWeaponGlb(equip.weapon.itemId, out string wRel))
             {
                 if (version != _applyVersion || _charModelRoot == null) { DestroyList(newParts); return; }
-                await LoadBoneAttachmentAsync(equip.weapon.itemId, wRel,
+                var weaponHost = await LoadBoneAttachmentAsync(equip.weapon.itemId, wRel,
                     new[] { "Bip01 R HandMid", "Bip01 R Hand" }, Vector3.zero, Quaternion.identity, newParts);
+                if (weaponHost != null)
+                {
+                    VfxManager.AttachWeaponEnhancementFx(weaponHost, equip.weapon.plus, _cache, out newTrail);
+                }
             }
 
             // Shield attachment (Bip01 L Hand / Bip01 L Forearm)
@@ -169,6 +182,7 @@ namespace Elsaidy.Sro.World
             // Swap cleanly
             ClearAttached();
             _attachedParts.AddRange(newParts);
+            _weaponTrail = newTrail;
 
             // Hide covered naked base body meshes (never hide face!)
             if (newParts.Count > 0 && (!hasAvatarDress || loadedDress))
@@ -269,7 +283,7 @@ namespace Elsaidy.Sro.World
             }
         }
 
-        private async Task LoadBoneAttachmentAsync(string itemId, string relPath, string[] boneCandidates,
+        private async Task<GameObject> LoadBoneAttachmentAsync(string itemId, string relPath, string[] boneCandidates,
             Vector3 localPos, Quaternion localRot, List<GameObject> outParts)
         {
             try
@@ -283,13 +297,13 @@ namespace Elsaidy.Sro.World
                         break;
                     }
                 }
-                if (targetBone == null) return;
+                if (targetBone == null) return null;
 
                 string localPath = await _cache.EnsureFileAsync(relPath);
-                if (string.IsNullOrEmpty(localPath) || _charModelRoot == null) return;
+                if (string.IsNullOrEmpty(localPath) || _charModelRoot == null) return null;
 
                 var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
-                if (!await gltf.Load(new Uri(localPath).AbsoluteUri)) return;
+                if (!await gltf.Load(new Uri(localPath).AbsoluteUri)) return null;
 
                 var host = new GameObject($"Attach_{itemId}");
                 host.transform.SetParent(targetBone, false);
@@ -298,13 +312,17 @@ namespace Elsaidy.Sro.World
                 host.transform.localScale = Vector3.one;
 
                 if (await gltf.InstantiateMainSceneAsync(host.transform))
+                {
                     outParts.Add(host);
-                else
-                    UnityEngine.Object.Destroy(host);
+                    return host;
+                }
+                UnityEngine.Object.Destroy(host);
+                return null;
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[CharacterVisualComposer] Attach error ({relPath}): {ex.Message}");
+                return null;
             }
         }
 
@@ -312,7 +330,7 @@ namespace Elsaidy.Sro.World
         {
             return $"{gender}|{e.avatarDress?.itemId}|{e.avatarHat?.itemId}|{e.avatarAttach?.itemId}|" +
                    $"{e.head?.itemId}|{e.shoulder?.itemId}|{e.chest?.itemId}|{e.gloves?.itemId}|" +
-                   $"{e.pants?.itemId}|{e.boots?.itemId}|{e.weapon?.itemId}|{e.shield?.itemId}";
+                   $"{e.pants?.itemId}|{e.boots?.itemId}|{e.weapon?.itemId}+{e.weapon?.plus ?? 0}|{e.shield?.itemId}";
         }
 
         private static void DestroyList(List<GameObject> list)

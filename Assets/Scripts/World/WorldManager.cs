@@ -125,6 +125,15 @@ namespace Elsaidy.Sro.World
         private AudioSource _bgmSource;
         private string _loadedMusicPath;
         private CharacterVisualComposer _selfVisualComposer;
+        private SfxManager _sfx;
+        private VfxManager _vfx;
+        private int _attackComboIndex;
+        private float _combatStanceTimer;
+        private float _trailTimer;
+        private int _lastKnownLevel;
+
+        public SfxManager Sfx => _sfx;
+        public VfxManager Vfx => _vfx;
 
         private float _autoHuntTimer;
         private float _autoPotCooldown;
@@ -217,6 +226,7 @@ namespace Elsaidy.Sro.World
             LoadClientPrefs();
             EnsureContainers();
             EnsureLightingAndCamera();
+            EnsureAudioAndVfx();
             EnsureFallbackGround();
             EnsureTargetRing();
             ApplyGraphicsQuality();
@@ -360,9 +370,18 @@ namespace Elsaidy.Sro.World
                 {
                     ZerkActive = false;
                     ZerkRemainingSec = 0f;
+                    _vfx?.SetBerserkAura(null, false);
                     OnStatusMessage?.Invoke("Berserk ended");
                     OnWorldStateChanged?.Invoke();
                 }
+            }
+            if (_combatStanceTimer > 0f)
+                _combatStanceTimer = Mathf.Max(0f, _combatStanceTimer - dt);
+            if (_trailTimer > 0f)
+            {
+                _trailTimer -= dt;
+                if (_trailTimer <= 0f)
+                    _selfVisualComposer?.SetWeaponTrailEmitting(false);
             }
         }
 
@@ -377,6 +396,12 @@ namespace Elsaidy.Sro.World
             SelfZerkOrbs = 0;
             ZerkActive = true;
             ZerkRemainingSec = 60f;
+            _sfx?.PlayBuffOrZerk();
+            if (_entities.TryGetValue(SelfEntityId, out var selfEnt) && selfEnt.Root != null)
+            {
+                _vfx?.SpawnAuraRing(selfEnt.Position, new Color(1f, 0.34f, 0.14f, 1f), 1.4f);
+                _vfx?.SetBerserkAura(selfEnt.Root.transform, true);
+            }
             OnStatusMessage?.Invoke("BERSERK MODE!");
             OnWorldStateChanged?.Invoke();
         }
@@ -403,6 +428,7 @@ namespace Elsaidy.Sro.World
                 if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("mp_potion", StringComparison.OrdinalIgnoreCase))
                 {
                     _ws.SendInvUse(i);
+                    _sfx?.PlayPotion();
                     OnStatusMessage?.Invoke("Used MP potion");
                     return;
                 }
@@ -457,8 +483,15 @@ namespace Elsaidy.Sro.World
             _ws.SendSkillCast(groupId, target != null ? target.Id : 0);
             float cd = GameCatalogs.TryFindSkillByGroup(groupId, out var def) && def.CooldownSec > 0f ? def.CooldownSec : 3f;
             SkillCooldowns[groupId] = cd;
+            _combatStanceTimer = 4.5f;
+            TriggerWeaponTrail(0.45f);
+            _sfx?.PlaySkillCast(groupId);
             if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
-                PlayEntityAnim(selfEnt, new[] { "attack01", "attack01_unarmed", "attack02" }, false);
+            {
+                PlaySkillAnimation(selfEnt, groupId);
+                Vector3 tgtPos = target != null ? target.Position : selfEnt.Position + selfEnt.Root.transform.forward * 3f;
+                _vfx?.SpawnSkillVfx(groupId, selfEnt.Position, tgtPos);
+            }
         }
 
         public void BuyMallItem(string itemId)
@@ -520,8 +553,14 @@ namespace Elsaidy.Sro.World
         private void HandleBuffsUpdate(BuffsUpdateDto dto)
         {
             if (dto == null || dto.id != SelfEntityId) return;
+            int prevCount = ActiveBuffs.Count;
             ActiveBuffs.Clear();
             if (dto.buffs != null) ActiveBuffs.AddRange(dto.buffs);
+            if (ActiveBuffs.Count > prevCount && _entities.TryGetValue(SelfEntityId, out var selfEnt))
+            {
+                _sfx?.PlayBuffOrZerk();
+                _vfx?.SpawnAuraRing(selfEnt.Position, new Color(1f, 0.86f, 0.35f, 0.92f), 1.0f);
+            }
             OnWorldStateChanged?.Invoke();
         }
 
@@ -529,7 +568,18 @@ namespace Elsaidy.Sro.World
         {
             if (dto == null) return;
             if (_entities.TryGetValue(dto.id, out var src) && !src.Dead)
-                PlayEntityAnim(src, new[] { "attack01", "attack01_unarmed", "attack02" }, false);
+            {
+                PlaySkillAnimation(src, dto.skillId);
+                Vector3 tgtPos = _entities.TryGetValue(dto.targetId, out var tgt)
+                    ? tgt.Position
+                    : src.Position + (src.Root != null ? src.Root.transform.forward * 3f : Vector3.forward * 3f);
+                if (dto.id == SelfEntityId || dto.targetId == SelfEntityId)
+                {
+                    _sfx?.PlaySkillImpact(dto.skillId);
+                    _vfx?.SpawnSkillVfx(dto.skillId, src.Position, tgtPos);
+                    if (dto.id == SelfEntityId) TriggerWeaponTrail(0.42f);
+                }
+            }
         }
 
         private void HandleStatsUpdate(StatsUpdateDto dto)
@@ -760,6 +810,9 @@ namespace Elsaidy.Sro.World
             AutoWalkActive = false;
             AutoWalkLabel = string.Empty;
             _selfVisualComposer = null;
+            _vfx?.SetBerserkAura(null, false);
+            _trailTimer = 0f;
+            _combatStanceTimer = 0f;
 
             _janganLoader?.Unload();
 
@@ -802,6 +855,9 @@ namespace Elsaidy.Sro.World
             if (best != null)
             {
                 _ws.SendLootPickup(best.Id);
+                _sfx?.PlayLootPickup();
+                if (_entities.TryGetValue(SelfEntityId, out var selfEnt) && !selfEnt.Dead)
+                    PlayEntityAnim(selfEnt, new[] { "pickup" }, false);
                 OnStatusMessage?.Invoke($"Picking up {best.Name}");
             }
             else
@@ -819,6 +875,7 @@ namespace Elsaidy.Sro.World
                 if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("hp_potion", StringComparison.OrdinalIgnoreCase))
                 {
                     _ws.SendInvUse(i);
+                    _sfx?.PlayPotion();
                     OnStatusMessage?.Invoke("Used HP potion");
                     return;
                 }
@@ -1001,6 +1058,7 @@ namespace Elsaidy.Sro.World
             }
             else
             {
+                _sfx?.PlayUiTap();
                 _ws?.SendTargetSet(entityId);
             }
             OnWorldStateChanged?.Invoke();
@@ -1064,6 +1122,7 @@ namespace Elsaidy.Sro.World
                 SelfGender = !string.IsNullOrEmpty(dto.self.gender) ? dto.self.gender : "male";
                 SelfStyle = !string.IsNullOrEmpty(dto.self.style) ? dto.self.style : "chinaman_warrior";
                 SelfLevel = dto.self.level;
+                _lastKnownLevel = dto.self.level;
                 SelfHp = dto.self.hp;
                 SelfMaxHp = Mathf.Max(1, dto.self.derived != null && dto.self.derived.maxHp > 0 ? dto.self.derived.maxHp : Mathf.Max(1, dto.self.hp));
                 SelfMp = dto.self.mp;
@@ -1261,10 +1320,30 @@ namespace Elsaidy.Sro.World
                             ? new Color(1f, 0.86f, 0.20f)
                             : new Color(1f, 0.96f, 0.72f);
                     OnFloatingDamage?.Invoke(hitTarget.Position + Vector3.up * 2.6f, hitText, dmgCol);
+
+                    if (!dto.miss)
+                    {
+                        string wClass = GetEquippedWeaponClass();
+                        _sfx?.PlayCombatHit(wClass, dto.crit, dto.blocked);
+                        _vfx?.SpawnHitSparks(hitTarget.Position + Vector3.up * 1.15f, dto.crit);
+                        if (dto.dst == SelfEntityId && !hitTarget.Dead)
+                            PlayEntityAnim(hitTarget, dto.blocked ? new[] { "block", "hit" } : new[] { "hit", "hit_hard" }, false);
+                    }
                 }
             }
             if (_entities.TryGetValue(dto.src, out var srcEnt) && !srcEnt.Dead)
-                PlayEntityAnim(srcEnt, new[] { "attack01", "attack01_unarmed", "attack02", "attack" }, false);
+            {
+                if (dto.src == SelfEntityId)
+                {
+                    _combatStanceTimer = 4.5f;
+                    TriggerWeaponTrail(0.32f);
+                    PlaySelfAttackCombo(srcEnt);
+                }
+                else
+                {
+                    PlayEntityAnim(srcEnt, new[] { "attack01", "attack02", "attack01_unarmed", "attack" }, false);
+                }
+            }
             OnWorldStateChanged?.Invoke();
         }
 
@@ -1420,7 +1499,20 @@ namespace Elsaidy.Sro.World
                 }
                 else if (!e.Dead && e.AnimComponent != null && !e.AnimComponent.isPlaying)
                 {
-                    PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+                    if (e.Id == SelfEntityId && _combatStanceTimer > 0f)
+                    {
+                        string wc = GetEquippedWeaponClass();
+                        string[] readyAnims = wc == "spear"
+                            ? new[] { "ready_spear", "ready", "idle_spear", "idle" }
+                            : wc == "bow"
+                                ? new[] { "ready_bow", "ready", "idle_bow", "idle" }
+                                : new[] { "ready", "idle" };
+                        PlayEntityAnim(e, readyAnims, true);
+                    }
+                    else
+                    {
+                        PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+                    }
                 }
 
                 e.Root.transform.position = e.Position;
@@ -1899,9 +1991,87 @@ namespace Elsaidy.Sro.World
             RenderSettings.ambientGroundColor = new Color(0.52f, 0.50f, 0.46f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.64f, 0.76f, 0.88f);
-            RenderSettings.fogStartDistance = 75f;
-            RenderSettings.fogEndDistance = 280f;
+            RenderSettings.fogColor = new Color(0.84f, 0.81f, 0.72f);
+            RenderSettings.fogStartDistance = 65f;
+            RenderSettings.fogEndDistance = 175f;
+        }
+
+        private void EnsureAudioAndVfx()
+        {
+            if (_sfx == null)
+            {
+                var sfxGo = new GameObject("[SfxManager]");
+                sfxGo.transform.SetParent(transform, false);
+                _sfx = sfxGo.AddComponent<SfxManager>();
+                _sfx.Initialize(_cache, () => SfxEnabled);
+                _sfx.PrewarmCoreSfx();
+            }
+            if (_vfx == null)
+            {
+                var vfxGo = new GameObject("[VfxManager]");
+                vfxGo.transform.SetParent(transform, false);
+                _vfx = vfxGo.AddComponent<VfxManager>();
+                _vfx.Initialize(_cache);
+                _vfx.EnsureSilkroadSkyDome(_mainCam);
+            }
+        }
+
+        private void TriggerWeaponTrail(float duration)
+        {
+            _trailTimer = Mathf.Max(_trailTimer, duration);
+            _selfVisualComposer?.SetWeaponTrailEmitting(true);
+        }
+
+        private string GetEquippedWeaponClass()
+        {
+            string id = EquippedSlots?.weapon?.itemId ?? string.Empty;
+            string low = id.ToLowerInvariant();
+            if (low.Contains("spear") || low.Contains("tblade") || low.Contains("glaive")) return "spear";
+            if (low.Contains("bow") || low.Contains("cbow")) return "bow";
+            if (low.Contains("staff") || low.Contains("rod") || low.Contains("wand")) return "staff";
+            if (string.IsNullOrEmpty(low)) return "unarmed";
+            return "sword";
+        }
+
+        private void PlaySelfAttackCombo(WorldEntity selfEnt)
+        {
+            string wc = GetEquippedWeaponClass();
+            int idx = (_attackComboIndex % 4) + 1;
+            _attackComboIndex++;
+            _sfx?.PlayWeaponSwing(wc);
+
+            string[] anims;
+            if (wc == "spear")
+                anims = new[] { $"attack0{idx}_spear", "attack01_spear", "attack01" };
+            else if (wc == "bow")
+                anims = new[] { "attack01_bow", "attack01" };
+            else if (wc == "unarmed")
+                anims = new[] { $"attack0{idx}_unarmed", "attack01_unarmed" };
+            else
+                anims = new[] { $"attack0{idx}", "attack01" };
+            PlayEntityAnim(selfEnt, anims, false);
+        }
+
+        private void PlaySkillAnimation(WorldEntity ent, string skillOrGroup)
+        {
+            string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
+            if (s.Contains("smash") || s.Contains("sword") || s.Contains("bicheon") || s.Contains("cut") || s.Contains("blade"))
+                PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false);
+            else if (s.Contains("chain") || s.Contains("combo"))
+                PlayEntityAnim(ent, new[] { "skill_chain", "skill_smash", "attack03", "attack01" }, false);
+            else
+                PlayEntityAnim(ent, new[] { "skill_chain", "attack01", "attack02", "attack01_unarmed" }, false);
+        }
+
+        public void NotifyLevelUp(int newLevel)
+        {
+            if (newLevel > _lastKnownLevel && _lastKnownLevel > 0)
+            {
+                _sfx?.PlayLevelUp();
+                if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+                    _vfx?.SpawnLevelUpAura(selfEnt.Position);
+            }
+            _lastKnownLevel = newLevel;
         }
 
         private void EnsureFallbackGround()

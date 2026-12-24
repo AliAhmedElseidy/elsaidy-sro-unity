@@ -198,13 +198,16 @@ public static class BuildScript
             "Unlit/Color",
             "Unlit/Texture",
             "Unlit/Transparent Cutout",
-            "Mobile/Diffuse"
+            "Mobile/Diffuse",
+            "Mobile/Particles/Additive",
+            "Mobile/Particles/Alpha Blended"
         };
 
         var excludedNames = new[]
         {
             "Standard",
-            "Legacy Shaders/Diffuse"
+            "Legacy Shaders/Diffuse",
+            "Particles/Standard Surface"
         };
 
         var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");

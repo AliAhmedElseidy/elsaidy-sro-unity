@@ -1,0 +1,645 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Elsaidy.Sro.UI
+{
+    /// <summary>
+    /// Procedural high-craft Silkroad UI Theme Engine (SROM Arabia / JOB SRO style).
+    /// Generates crisp, anti-aliased, 9-sliced ornate gold/obsidian/glossy UI sprites once at startup.
+    /// Zero external shader dependencies, zero asset bloat, 100% Android IL2CPP safe.
+    /// </summary>
+    public static class SilkroadTheme
+    {
+        private static bool _initialized;
+
+        // Core SROM Arabia palette
+        public static readonly Color GoldBright = new Color(0.96f, 0.84f, 0.48f, 1f);
+        public static readonly Color GoldMain = new Color(0.76f, 0.61f, 0.31f, 1f);
+        public static readonly Color GoldDark = new Color(0.45f, 0.34f, 0.16f, 1f);
+        public static readonly Color ObsidianTop = new Color(0.11f, 0.12f, 0.17f, 0.94f);
+        public static readonly Color ObsidianBot = new Color(0.04f, 0.05f, 0.08f, 0.96f);
+        public static readonly Color CrimsonHp = new Color(0.86f, 0.16f, 0.18f, 1f);
+        public static readonly Color SapphireMp = new Color(0.16f, 0.46f, 0.92f, 1f);
+        public static readonly Color EmeraldExp = new Color(0.28f, 0.82f, 0.38f, 1f);
+        public static readonly Color IvoryText = new Color(0.96f, 0.94f, 0.89f, 1f);
+        public static readonly Color MutedText = new Color(0.68f, 0.70f, 0.74f, 1f);
+        public static readonly Color NpcGreen = new Color(0.48f, 0.96f, 0.68f, 1f);
+        public static readonly Color ShadowBlack = new Color(0f, 0f, 0f, 0.88f);
+
+        // Cached sprites
+        public static Sprite OrnatePanelSprite { get; private set; }
+        public static Sprite OrnateHeaderSprite { get; private set; }
+        public static Sprite GoldButtonSprite { get; private set; }
+        public static Sprite DarkButtonSprite { get; private set; }
+        public static Sprite RedButtonSprite { get; private set; }
+        public static Sprite TabActiveSprite { get; private set; }
+        public static Sprite TabIdleSprite { get; private set; }
+        public static Sprite GlossyBarSprite { get; private set; }
+        public static Sprite GlossyBarTrackSprite { get; private set; }
+        public static Sprite OrnateCircleMedallionSprite { get; private set; }
+        public static Sprite OrnateCirclePlateSprite { get; private set; }
+        public static Sprite OrnateSlotSprite { get; private set; }
+        public static Sprite OrnateSlotSelectedSprite { get; private set; }
+        public static Sprite ZerkOrbEmptySprite { get; private set; }
+        public static Sprite ZerkOrbLitSprite { get; private set; }
+        public static Sprite ChatFadeSprite { get; private set; }
+        public static Sprite CrispCircleSprite { get; private set; }
+        public static Sprite ThinRingSprite { get; private set; }
+        public static Sprite PlayerArrowSprite { get; private set; }
+        public static Sprite SpotlightBgSprite { get; private set; }
+        public static Sprite TranslucentPillSprite { get; private set; }
+
+        public static void EnsureInitialized()
+        {
+            if (_initialized && OrnatePanelSprite != null) return;
+            _initialized = true;
+
+            OrnatePanelSprite = BuildOrnatePanel(96, 96);
+            OrnateHeaderSprite = BuildOrnateHeader(64, 48);
+            GoldButtonSprite = BuildBevelButton(64, 48,
+                new Color(0.95f, 0.81f, 0.44f, 1f),
+                new Color(0.75f, 0.56f, 0.22f, 1f),
+                new Color(0.47f, 0.33f, 0.12f, 1f),
+                new Color(0.99f, 0.91f, 0.66f, 1f),
+                new Color(0.32f, 0.21f, 0.06f, 1f));
+            DarkButtonSprite = BuildBevelButton(64, 48,
+                new Color(0.20f, 0.22f, 0.28f, 0.95f),
+                new Color(0.11f, 0.13f, 0.18f, 0.95f),
+                new Color(0.06f, 0.07f, 0.10f, 0.96f),
+                new Color(0.84f, 0.69f, 0.37f, 0.95f),
+                new Color(0.38f, 0.29f, 0.14f, 0.95f));
+            RedButtonSprite = BuildBevelButton(64, 48,
+                new Color(0.62f, 0.16f, 0.17f, 0.96f),
+                new Color(0.42f, 0.09f, 0.10f, 0.96f),
+                new Color(0.22f, 0.05f, 0.06f, 0.97f),
+                new Color(0.92f, 0.62f, 0.48f, 0.95f),
+                new Color(0.28f, 0.09f, 0.08f, 0.95f));
+            TabActiveSprite = BuildBevelButton(64, 40,
+                new Color(0.48f, 0.36f, 0.16f, 0.98f),
+                new Color(0.29f, 0.21f, 0.09f, 0.98f),
+                new Color(0.17f, 0.12f, 0.05f, 0.98f),
+                new Color(0.98f, 0.85f, 0.50f, 1f),
+                new Color(0.56f, 0.42f, 0.18f, 1f));
+            TabIdleSprite = BuildBevelButton(64, 40,
+                new Color(0.13f, 0.15f, 0.20f, 0.86f),
+                new Color(0.08f, 0.10f, 0.14f, 0.86f),
+                new Color(0.05f, 0.06f, 0.09f, 0.88f),
+                new Color(0.48f, 0.40f, 0.24f, 0.72f),
+                new Color(0.22f, 0.18f, 0.11f, 0.72f));
+            GlossyBarSprite = BuildGlossyBar(32, 32);
+            GlossyBarTrackSprite = BuildGlossyTrack(32, 32);
+            OrnateCircleMedallionSprite = BuildCircleMedallion(256);
+            OrnateCirclePlateSprite = BuildCirclePlate(128);
+            OrnateSlotSprite = BuildOrnateSlot(64, false);
+            OrnateSlotSelectedSprite = BuildOrnateSlot(64, true);
+            ZerkOrbEmptySprite = BuildZerkOrb(64, false);
+            ZerkOrbLitSprite = BuildZerkOrb(64, true);
+            ChatFadeSprite = BuildChatFade(64, 64);
+            CrispCircleSprite = BuildCrispCircle(64);
+            ThinRingSprite = BuildThinRing(128, 0.048f);
+            PlayerArrowSprite = BuildPlayerArrow(64);
+            SpotlightBgSprite = BuildSpotlightBg(128);
+            TranslucentPillSprite = BuildBevelButton(64, 36,
+                new Color(0.10f, 0.12f, 0.17f, 0.76f),
+                new Color(0.05f, 0.07f, 0.11f, 0.78f),
+                new Color(0.03f, 0.04f, 0.07f, 0.80f),
+                new Color(0.84f, 0.70f, 0.39f, 0.78f),
+                new Color(0.42f, 0.32f, 0.15f, 0.78f));
+        }
+
+        public static void ApplyHudTextStyle(Text txt, bool withOutline = true)
+        {
+            if (txt == null) return;
+            var sh = txt.GetComponent<Shadow>() ?? txt.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.90f);
+            sh.effectDistance = new Vector2(1.2f, -1.2f);
+            if (withOutline)
+            {
+                var ol = txt.GetComponent<Outline>() ?? txt.gameObject.AddComponent<Outline>();
+                ol.effectColor = new Color(0f, 0f, 0f, 0.65f);
+                ol.effectDistance = new Vector2(0.8f, -0.8f);
+            }
+        }
+
+        private static Texture2D NewTex(int w, int h)
+        {
+            return new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+        }
+
+        private static Sprite MakeSliced(Texture2D tex, int left, int bottom, int right, int top)
+        {
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
+                100f, 0, SpriteMeshType.FullRect, new Vector4(left, bottom, right, top));
+        }
+
+        private static Sprite MakeFull(Texture2D tex)
+        {
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite BuildOrnatePanel(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            Color goldTop = new Color(0.95f, 0.82f, 0.48f, 1f);
+            Color goldMid = new Color(0.74f, 0.57f, 0.27f, 1f);
+            Color goldBot = new Color(0.46f, 0.34f, 0.14f, 1f);
+            Color darkGroove = new Color(0.03f, 0.03f, 0.05f, 0.98f);
+            Color innerHair = new Color(0.54f, 0.42f, 0.21f, 0.72f);
+
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                Color rimCol = ny > 0.5f
+                    ? Color.Lerp(goldMid, goldTop, (ny - 0.5f) * 2f)
+                    : Color.Lerp(goldBot, goldMid, ny * 2f);
+                Color body = Color.Lerp(ObsidianBot, ObsidianTop, ny);
+
+                for (int x = 0; x < w; x++)
+                {
+                    int ex = Mathf.Min(x, w - 1 - x);
+                    int ey = Mathf.Min(y, h - 1 - y);
+                    int e = Mathf.Min(ex, ey);
+
+                    // Subtle chamfer corner cut (2px)
+                    if (ex + ey < 2)
+                    {
+                        px[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    Color c;
+                    if (e == 0 || (ex + ey == 2))
+                        c = new Color(0.04f, 0.03f, 0.02f, 0.95f); // crisp dark outer rim
+                    else if (e == 1 || e == 2)
+                        c = rimCol; // antique gold outer bevel
+                    else if (e == 3 || e == 4)
+                        c = darkGroove; // recessed channel
+                    else if (e == 5)
+                        c = innerHair; // fine bronze inner hairline
+                    else
+                    {
+                        // Subtle top inner glass reflection
+                        float glow = ny > 0.80f ? (ny - 0.80f) * 0.22f : 0f;
+                        float edgeShade = e < 9 ? (9 - e) * 0.015f : 0f;
+                        c = new Color(
+                            Mathf.Clamp01(body.r + glow - edgeShade),
+                            Mathf.Clamp01(body.g + glow - edgeShade),
+                            Mathf.Clamp01(body.b + glow * 1.1f - edgeShade),
+                            body.a);
+                    }
+
+                    // Carved antique-gold corner diamonds inside the 20px border zone
+                    int cx = ex - 10;
+                    int cy = ey - 10;
+                    int manhattan = Mathf.Abs(cx) + Mathf.Abs(cy);
+                    if (ex <= 17 && ey <= 17)
+                    {
+                        if (manhattan == 4 || manhattan == 5)
+                            c = Color.Lerp(c, goldMid, 0.90f);
+                        else if (manhattan == 3)
+                            c = Color.Lerp(c, goldTop, 0.95f);
+                        else if (manhattan <= 1)
+                            c = new Color(1f, 0.93f, 0.68f, 1f);
+                        else if (ex == 10 && ey >= 5 && ey <= 15)
+                            c = Color.Lerp(c, rimCol, 0.45f);
+                        else if (ey == 10 && ex >= 5 && ex <= 15)
+                            c = Color.Lerp(c, rimCol, 0.45f);
+                    }
+
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 20, 20, 20, 20);
+        }
+
+        private static Sprite BuildOrnateHeader(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                Color grad = ny > 0.55f
+                    ? Color.Lerp(new Color(0.24f, 0.17f, 0.08f, 0.97f), new Color(0.42f, 0.30f, 0.13f, 0.98f), (ny - 0.55f) / 0.45f)
+                    : Color.Lerp(new Color(0.11f, 0.08f, 0.05f, 0.98f), new Color(0.24f, 0.17f, 0.08f, 0.97f), ny / 0.55f);
+
+                for (int x = 0; x < w; x++)
+                {
+                    int ex = Mathf.Min(x, w - 1 - x);
+                    Color c = grad;
+                    if (y == 0 || y == 1) c = new Color(0.88f, 0.72f, 0.37f, 1f);
+                    else if (y == 2) c = new Color(0.32f, 0.23f, 0.10f, 1f);
+                    else if (y == h - 1) c = new Color(0.95f, 0.82f, 0.46f, 0.95f);
+                    else if (ex <= 1) c = new Color(0.78f, 0.62f, 0.31f, 0.95f);
+                    else if (ny > 0.68f && ny < 0.94f)
+                        c = new Color(Mathf.Min(1f, c.r + 0.08f), Mathf.Min(1f, c.g + 0.07f), Mathf.Min(1f, c.b + 0.04f), c.a);
+
+                    // Delicate diamond rivet at left & right edges
+                    int dm = Mathf.Abs(ex - 8) + Mathf.Abs(y - h / 2);
+                    if (dm <= 2) c = GoldBright;
+                    else if (dm == 3) c = GoldDark;
+
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 16, 10, 16, 10);
+        }
+
+        private static Sprite BuildBevelButton(int w, int h, Color topCol, Color midCol, Color botCol, Color rimTop, Color rimBot)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                Color body = ny > 0.50f
+                    ? Color.Lerp(midCol, topCol, (ny - 0.50f) * 2f)
+                    : Color.Lerp(botCol, midCol, ny * 2f);
+                // Specular gloss band across upper 40%
+                if (ny > 0.58f)
+                {
+                    float s = (ny - 0.58f) / 0.42f * 0.14f;
+                    body = new Color(Mathf.Clamp01(body.r + s), Mathf.Clamp01(body.g + s), Mathf.Clamp01(body.b + s), body.a);
+                }
+                Color rim = Color.Lerp(rimBot, rimTop, ny);
+
+                for (int x = 0; x < w; x++)
+                {
+                    int ex = Mathf.Min(x, w - 1 - x);
+                    int ey = Mathf.Min(y, h - 1 - y);
+                    int e = Mathf.Min(ex, ey);
+
+                    if (ex + ey < 2)
+                    {
+                        px[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    Color c;
+                    if (e == 0 || ex + ey == 2)
+                        c = new Color(0.04f, 0.03f, 0.02f, 0.96f);
+                    else if (e == 1)
+                        c = rim;
+                    else if (e == 2)
+                        c = ny > 0.5f ? Color.Lerp(body, rimTop, 0.35f) : Color.Lerp(body, Color.black, 0.35f);
+                    else
+                        c = body;
+
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 12, 10, 12, 10);
+        }
+
+        private static Sprite BuildGlossyBar(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                float shade;
+                if (ny > 0.88f) shade = 1.00f;
+                else if (ny > 0.52f) shade = Mathf.Lerp(0.90f, 1.00f, (ny - 0.52f) / 0.36f);
+                else if (ny > 0.45f) shade = 0.80f; // sharp mid glass crease
+                else shade = Mathf.Lerp(0.52f, 0.78f, ny / 0.45f);
+
+                // Subtle extra white highlight sheen on upper strip
+                float addWhite = ny > 0.60f && ny < 0.90f ? 0.22f * Mathf.Sin(((ny - 0.60f) / 0.30f) * Mathf.PI) : 0f;
+                Color c = new Color(
+                    Mathf.Clamp01(shade + addWhite),
+                    Mathf.Clamp01(shade + addWhite),
+                    Mathf.Clamp01(shade + addWhite),
+                    1f);
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = c;
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 4, 4, 4, 4);
+        }
+
+        private static Sprite BuildGlossyTrack(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    int ex = Mathf.Min(x, w - 1 - x);
+                    int ey = Mathf.Min(y, h - 1 - y);
+                    int e = Mathf.Min(ex, ey);
+                    Color c;
+                    if (e == 0) c = new Color(0.66f, 0.52f, 0.26f, 0.94f);
+                    else if (e == 1) c = new Color(0.02f, 0.02f, 0.04f, 0.96f);
+                    else
+                    {
+                        float bg = Mathf.Lerp(0.07f, 0.03f, ny);
+                        c = new Color(bg, bg, bg + 0.02f, 0.92f);
+                    }
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 4, 4, 4, 4);
+        }
+
+        private static Sprite BuildCircleMedallion(int size)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float outer = half - 1.5f;
+            float inner = outer * 0.80f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half;
+                    float dy = y - half;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    // Outer dark shadow halo & crisp ring edge
+                    if (d > outer + 1.5f)
+                    {
+                        px[y * size + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    // Inner drop shadow onto portrait/minimap interior
+                    if (d < inner)
+                    {
+                        float shDist = inner - d;
+                        if (shDist < 12f)
+                        {
+                            float a = (1f - shDist / 12f) * 0.55f;
+                            px[y * size + x] = new Color(0f, 0f, 0f, a);
+                        }
+                        else
+                        {
+                            px[y * size + x] = new Color32(0, 0, 0, 0);
+                        }
+                        continue;
+                    }
+
+                    float t = (d - inner) / (outer - inner); // 0 = inner lip, 1 = outer lip
+                    float angle = Mathf.Atan2(dy, dx); // top-left metallic highlight
+                    float light = 0.58f + 0.42f * Mathf.Cos(angle - 2.25f);
+
+                    Color baseGold = Color.Lerp(new Color(0.42f, 0.30f, 0.12f, 1f), new Color(0.98f, 0.85f, 0.48f, 1f), light);
+                    Color c;
+                    if (t > 0.92f) c = new Color(0.06f, 0.04f, 0.02f, 1f); // outer dark rim
+                    else if (t > 0.72f) c = Color.Lerp(baseGold, GoldBright, 0.30f); // outer bevel
+                    else if (t > 0.50f && t <= 0.72f) c = Color.Lerp(GoldDark, new Color(0.14f, 0.10f, 0.04f, 1f), 0.72f); // recessed groove
+                    else if (t > 0.16f) c = baseGold; // inner gold band
+                    else if (t > 0.06f) c = GoldBright; // inner crisp specular lip
+                    else c = new Color(0.05f, 0.04f, 0.02f, 1f);
+
+                    // 4 cardinal small gold diamonds (N/E/S/W)
+                    float rMid = (inner + outer) * 0.52f;
+                    float cardD = Mathf.Min(
+                        Mathf.Abs(dx) + Mathf.Abs(dy - rMid),
+                        Mathf.Min(
+                            Mathf.Abs(dx) + Mathf.Abs(dy + rMid),
+                            Mathf.Min(
+                                Mathf.Abs(dx - rMid) + Mathf.Abs(dy),
+                                Mathf.Abs(dx + rMid) + Mathf.Abs(dy))));
+                    if (cardD < 7f) c = new Color(1f, 0.94f, 0.68f, 1f);
+                    else if (cardD < 10f) c = GoldDark;
+
+                    // Anti-alias outer edge
+                    float aa = Mathf.Clamp01((outer + 1.0f - d) * 1.1f);
+                    c.a *= aa;
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildCirclePlate(int size)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float r = half - 1.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half;
+                    float dy = y - half;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float aa = Mathf.Clamp01((r - d) + 0.7f);
+                    if (aa <= 0f) { px[y * size + x] = new Color32(0, 0, 0, 0); continue; }
+                    float nr = d / r;
+                    float topSheen = dy > 0f ? (dy / r) * 0.14f : 0f;
+                    float shade = Mathf.Lerp(0.14f, 0.05f, nr * nr);
+                    Color c = new Color(shade + topSheen * 0.7f, shade + 0.02f + topSheen * 0.7f, shade + 0.06f + topSheen, 0.88f * aa);
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildOrnateSlot(int size, bool selected)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            Color rimOuter = selected ? new Color(1.0f, 0.88f, 0.48f, 1f) : new Color(0.56f, 0.44f, 0.23f, 0.90f);
+            Color rimInner = selected ? new Color(0.78f, 0.58f, 0.22f, 1f) : new Color(0.24f, 0.19f, 0.11f, 0.88f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (float)y / (size - 1);
+                for (int x = 0; x < size; x++)
+                {
+                    int ex = Mathf.Min(x, size - 1 - x);
+                    int ey = Mathf.Min(y, size - 1 - y);
+                    int e = Mathf.Min(ex, ey);
+                    if (ex + ey < 2) { px[y * size + x] = new Color32(0, 0, 0, 0); continue; }
+
+                    Color c;
+                    if (e == 0) c = new Color(0.03f, 0.03f, 0.04f, 0.95f);
+                    else if (e == 1 || (selected && e == 2)) c = Color.Lerp(rimInner, rimOuter, ny);
+                    else if (e == (selected ? 3 : 2)) c = new Color(0.02f, 0.02f, 0.04f, 0.96f);
+                    else
+                    {
+                        float innerShadow = e < 7 ? (7 - e) * 0.012f : 0f;
+                        float bg = Mathf.Lerp(0.09f, 0.04f, ny) - innerShadow;
+                        c = new Color(Mathf.Max(0.02f, bg), Mathf.Max(0.02f, bg + 0.01f), Mathf.Max(0.03f, bg + 0.03f), 0.92f);
+                    }
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 10, 10, 10, 10);
+        }
+
+        private static Sprite BuildZerkOrb(int size, bool lit)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float outer = half - 1.5f;
+            float coreR = outer * 0.78f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half;
+                    float dy = y - half;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > outer + 1f) { px[y * size + x] = new Color32(0, 0, 0, 0); continue; }
+                    float aa = Mathf.Clamp01((outer - d) + 0.7f);
+
+                    Color c;
+                    if (d >= coreR)
+                    {
+                        c = lit ? Color.Lerp(GoldDark, GoldBright, (dy + outer) / (outer * 2f))
+                                : new Color(0.32f, 0.26f, 0.16f, 0.92f);
+                    }
+                    else
+                    {
+                        float hdx = dx + coreR * 0.24f;
+                        float hdy = dy - coreR * 0.24f;
+                        float hd = Mathf.Clamp01(Mathf.Sqrt(hdx * hdx + hdy * hdy) / (coreR * 1.1f));
+                        if (lit)
+                        {
+                            c = hd < 0.35f
+                                ? Color.Lerp(new Color(1f, 0.95f, 0.98f, 1f), new Color(1f, 0.44f, 0.96f, 1f), hd / 0.35f)
+                                : Color.Lerp(new Color(0.88f, 0.20f, 0.88f, 1f), new Color(0.38f, 0.06f, 0.38f, 1f), (hd - 0.35f) / 0.65f);
+                        }
+                        else
+                        {
+                            c = Color.Lerp(new Color(0.24f, 0.20f, 0.28f, 0.90f), new Color(0.06f, 0.05f, 0.09f, 0.94f), hd);
+                        }
+                    }
+                    c.a *= aa;
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildChatFade(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (float)y / (h - 1);
+                float vy = Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((ny - 0.15f) / 0.85f));
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (float)x / (w - 1);
+                    float hx = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(nx / 0.10f)) *
+                               Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((nx - 0.62f) / 0.38f));
+                    float a = 0.56f * vy * hx;
+                    px[y * w + x] = new Color(0.02f, 0.03f, 0.05f, a);
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildCrispCircle(int size)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float r = half - 1.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    px[y * size + x] = new Color32(255, 255, 255,
+                        (byte)(Mathf.Clamp01((r - Vector2.Distance(new Vector2(x, y), new Vector2(half, half))) + 0.6f) * 255f));
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildThinRing(int size, float thickness)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float outer = half - 1.5f;
+            float inner = outer * (1f - Mathf.Clamp(thickness, 0.02f, 0.45f));
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(half, half));
+                    float a = Mathf.Clamp01((outer - d) + 0.6f) * Mathf.Clamp01((d - inner) + 0.6f);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildPlayerArrow(int size)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y - half) / half; // -1..1 (+1 = up/north)
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs(x - half) / half;
+                    float width = Mathf.Lerp(0.68f, 0.0f, (ny + 0.72f) / 1.55f);
+                    bool inside = ny <= 0.82f && ny >= -0.72f && nx <= width;
+                    bool notch = ny < -0.25f && nx < (-(ny + 0.25f)) * 0.78f;
+                    if (inside && !notch)
+                    {
+                        bool edge = nx > width - 0.14f || ny < -0.58f;
+                        px[y * size + x] = edge
+                            ? new Color(0.28f, 0.16f, 0.02f, 1f)
+                            : new Color(1f, 0.88f, 0.36f, 1f);
+                    }
+                    else
+                    {
+                        px[y * size + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+
+        private static Sprite BuildSpotlightBg(int size)
+        {
+            var tex = NewTex(size, size);
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (float)y / (size - 1);
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (float)x / (size - 1);
+                    float dx = (nx - 0.5f) * 1.4f;
+                    float dy = (ny - 0.52f) * 1.15f;
+                    float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
+                    Color c = Color.Lerp(new Color(0.18f, 0.16f, 0.14f, 1f), new Color(0.03f, 0.04f, 0.07f, 1f), d * d);
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeFull(tex);
+        }
+    }
+}

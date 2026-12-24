@@ -42,13 +42,19 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Right-side Hamburger Menu Drawer (`≡`: `GROWTH` / `WORLD & AUTO` / `SYSTEM`)
   - Clickable Top-Left Portrait -> 3D `CHAR` modal (reusing `CharacterPreview3D`) + live `STR`/`INT` stat point allocation (`stats.allocate` / `stats.update`)
   - Auto-Hunt & Auto-Potion Config modal (`COMBAT` / `RECOVERY` tabs, persisted in `PlayerPrefs`), Camera Mode toggle (`2D / 3D / 3D+`), 2-Column Interactive Jangan Zone Map + Auto-Walk (`MONSTERS` / `NPCs` / `WORLD`), Settings modal (`AUDIO` / `GRAPHICS` / `PACKS` / `ACCOUNT`), and procedural flat 3D Target Selection Ring mesh (`Unlit/Color`, red/green)
+- [x] **Authentic Ornate Silkroad UI Overhaul & Real Parchment Maps (Run #16)**
+  - Converted north-up authentic vSRO maps into Unity-compatible JPGs under `/assets/map_unity/` (`world_parchment.jpg`, `jangan_town.jpg`, `jangan_minimap.jpg`, `jangan_province.jpg`, `donwhang.jpg`, `hotan.jpg`, `samarkand.jpg`, `jangan_parchment.jpg`) and rebuilt `jangan_core_v2.zip` (`packs.json` v2) including `ui/equip/`, `ui/underbar/`, `ui/cursors/`, `ui/markers/`, and `map/ui/`
+  - New procedural ornate UI theme engine (`Assets/Scripts/UI/SilkroadTheme.cs`): 9-sliced obsidian/antique-gold bevel panels with corner diamonds, bronze-gold metallic headers, gold/dark/red bevel buttons, tab sprites, glossy vertical HP/MP/EXP bars, high-res 256×256 metallic circle medallions, recessed slots, glowing crystal Zerk orbs, borderless fading chat gradient, directional player chevron, and spotlight backdrop
+  - Floating Top-Left Character Medallion (zero boxy rectangle!) with arcing crystal Zerk orbs, glossy crimson HP / sapphire MP bars, shadowed HUD typography, and sleek `3D+` camera pill
+  - Real-time circular scrolling Jangan radar minimap (zero `Mask` component!) with `N/E/S/W` ornate compass bezel, rotating player arrow, and crisp aspect-locked circular dots; clean `≡`/`F10`/`INV`/`SKL` strip and `AUTO`/`⚙`/`SLP`/`SFX` row
+  - Real vSRO empty equipment slot silhouettes (`ui/equip/slot_*.png`) in both `INV` and `3D CHAR` Profile, spotlight background behind live 3D rotating character, and exact square/3:1 parchment Silkroad Map with circular clickable pins for Auto-Walk
 
 ## Project Layout
 - `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`
 - `Assets/Scripts/Net/` — `SroApiClient.cs`, `SroWsClient.cs`
 - `Assets/Scripts/World/` — `AssetCacheManager.cs`, `JanganWorldLoader.cs`, `WorldManager.cs`
 - `Assets/Scripts/Input/` — `TouchControls.cs`
-- `Assets/Scripts/UI/` — `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`
+- `Assets/Scripts/UI/` — `SilkroadTheme.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`
 - `Assets/Editor/` — `BuildScript.cs` (`BuildScript.BuildAndroid`)
 
 ## CI Build

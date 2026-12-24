@@ -54,6 +54,7 @@ namespace Elsaidy.Sro.UI
             BuildSkillModal();
             BuildMallModal();
             BuildNpcModal();
+            BuildSromPanels();
         }
 
         private void CloseOtherModals(GameObject keep)
@@ -62,6 +63,8 @@ namespace Elsaidy.Sro.UI
             if (_sklModal != null && _sklModal != keep) _sklModal.SetActive(false);
             if (_mallModal != null && _mallModal != keep) _mallModal.SetActive(false);
             if (_npcModal != null && _npcModal != keep) _npcModal.SetActive(false);
+            CloseOtherSromPanels(keep);
+            SyncPreview3DState();
         }
 
         private void RefreshOpenModals()
@@ -70,13 +73,15 @@ namespace Elsaidy.Sro.UI
             if (_sklModal != null && _sklModal.activeSelf) RefreshSkillModal();
             if (_mallModal != null && _mallModal.activeSelf) RefreshMallModal();
             if (_npcModal != null && _npcModal.activeSelf) RefreshNpcModal();
+            RefreshOpenSromPanels();
         }
 
         #region INV / CHAR Modal
 
         private void BuildInvModal()
         {
-            _invModal = CreateNormBox("InvCharModal", _hudPanel.transform, 0.14f, 0.12f, 0.86f, 0.88f, ColPanel);
+            _invModal = CreateNormBox("InvCharModal", _modalCanvasRoot, 0.14f, 0.12f, 0.86f, 0.88f, ColPanel);
+            _invModal.GetComponent<Image>().raycastTarget = true;
             AddOutline(_invModal, ColGold, 1.8f);
             CreateNormText(_invModal.transform, "CHARACTER & INVENTORY", 0.03f, 0.89f, 0.88f, 0.97f, 20, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 12, 24);
             CreateNormButton(_invModal.transform, "X", 0.91f, 0.89f, 0.97f, 0.97f, new Color(0.32f, 0.14f, 0.14f), ColText, out _)
@@ -150,6 +155,7 @@ namespace Elsaidy.Sro.UI
                 var item = (bag != null && i < bag.Length) ? bag[i] : null;
                 bool has = item != null && !string.IsNullOrEmpty(item.itemId);
                 var cell = CreateNormBox($"Bag_{i}", _invBagArea, x0, y1 - 0.20f, x0 + 0.11f, y1, ColPanel);
+                cell.GetComponent<Image>().raycastTarget = true;
                 AddOutline(cell, has ? ColGold : ColGoldDim, 0.8f);
                 int slotIdx = i;
                 cell.AddComponent<Button>().onClick.AddListener(() => { if (has) { _world.UseBagSlot(slotIdx); ShowToast($"Using {item.itemId}"); } });
@@ -171,7 +177,8 @@ namespace Elsaidy.Sro.UI
 
         private void BuildSkillModal()
         {
-            _sklModal = CreateNormBox("SkillModal", _hudPanel.transform, 0.12f, 0.11f, 0.88f, 0.89f, ColPanel);
+            _sklModal = CreateNormBox("SkillModal", _modalCanvasRoot, 0.12f, 0.11f, 0.88f, 0.89f, ColPanel);
+            _sklModal.GetComponent<Image>().raycastTarget = true;
             AddOutline(_sklModal, ColGold, 1.8f);
             CreateNormText(_sklModal.transform, "SKILLS & MASTERIES", 0.03f, 0.89f, 0.62f, 0.97f, 20, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 12, 24);
             _sklSpText = CreateNormText(_sklModal.transform, "SP: 0", 0.64f, 0.89f, 0.89f, 0.97f, 15, ColGoldBright, TextAnchor.MiddleRight, FontStyle.Bold, 10, 18);
@@ -289,7 +296,8 @@ namespace Elsaidy.Sro.UI
 
         private void BuildMallModal()
         {
-            _mallModal = CreateNormBox("MallModal", _hudPanel.transform, 0.12f, 0.11f, 0.88f, 0.89f, ColPanel);
+            _mallModal = CreateNormBox("MallModal", _modalCanvasRoot, 0.12f, 0.11f, 0.88f, 0.89f, ColPanel);
+            _mallModal.GetComponent<Image>().raycastTarget = true;
             AddOutline(_mallModal, ColGoldBright, 1.8f);
             CreateNormText(_mallModal.transform, "F10 ITEM MALL", 0.03f, 0.89f, 0.56f, 0.97f, 20, ColGoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 12, 24);
             _mallBalanceText = CreateNormText(_mallModal.transform, "Silk: 0 (0 Jade)", 0.56f, 0.89f, 0.89f, 0.97f, 14, ColGold, TextAnchor.MiddleRight, FontStyle.Bold, 10, 18);
@@ -365,7 +373,8 @@ namespace Elsaidy.Sro.UI
 
         private void BuildNpcModal()
         {
-            _npcModal = CreateNormBox("NpcModal", _hudPanel.transform, 0.16f, 0.14f, 0.84f, 0.86f, ColPanel);
+            _npcModal = CreateNormBox("NpcModal", _modalCanvasRoot, 0.16f, 0.14f, 0.84f, 0.86f, ColPanel);
+            _npcModal.GetComponent<Image>().raycastTarget = true;
             AddOutline(_npcModal, ColGold, 1.8f);
             _npcTitleText = CreateNormText(_npcModal.transform, "NPC", 0.04f, 0.88f, 0.88f, 0.97f, 20, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 12, 24);
             CreateNormButton(_npcModal.transform, "X", 0.91f, 0.88f, 0.97f, 0.97f, new Color(0.32f, 0.14f, 0.14f), ColText, out _)

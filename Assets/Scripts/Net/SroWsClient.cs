@@ -145,6 +145,23 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class StatsBaseDto
+    {
+        public int str;
+        public int @int;
+        public int unspent;
+    }
+
+    [Serializable]
+    public class StatsUpdateDto
+    {
+        public StatsBaseDto @base;
+        public DerivedStatsDto derived;
+        public int hp;
+        public int mp;
+    }
+
+    [Serializable]
     public class SelfDto
     {
         public int entityId;
@@ -456,6 +473,7 @@ namespace Elsaidy.Sro.Net
         public event Action<BuffsUpdateDto> OnBuffsUpdate;
         public event Action<SkillFireDto> OnSkillFire;
         public event Action<EntityTeleportDto> OnEntityTeleport;
+        public event Action<StatsUpdateDto> OnStatsUpdate;
         public event Action<ChatRecvDto> OnChatRecv;
         public event Action<ChatPmDto> OnChatPm;
         public event Action<ErrDto> OnServerError;
@@ -648,6 +666,13 @@ namespace Elsaidy.Sro.Net
         public int SendBuffCancel(string groupId) =>
             SendFrame("buff.cancel", new GroupIdPayload { groupId = groupId });
 
+        public int SendStatsAllocate(int addStr, int addInt)
+        {
+            int s = Mathf.Clamp(addStr, 0, 1000);
+            int i = Mathf.Clamp(addInt, 0, 1000);
+            return SendEnvelope("stats.allocate", $"{{\"str\":{s},\"int\":{i}}}");
+        }
+
         private int SendRawEmpty(string messageType) => SendEnvelope(messageType, "{}");
 
         private int SendFrame<T>(string messageType, T payload)
@@ -807,6 +832,12 @@ namespace Elsaidy.Sro.Net
                 {
                     var dto = SafeFromJson<EntityTeleportDto>(dJson);
                     if (dto != null) OnEntityTeleport?.Invoke(dto);
+                    break;
+                }
+                case "stats.update":
+                {
+                    var dto = SafeFromJson<StatsUpdateDto>(dJson);
+                    if (dto != null) OnStatsUpdate?.Invoke(dto);
                     break;
                 }
                 case "chat.recv":

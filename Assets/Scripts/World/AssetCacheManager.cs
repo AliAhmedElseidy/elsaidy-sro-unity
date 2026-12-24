@@ -9,22 +9,46 @@ using UnityEngine.Networking;
 
 namespace Elsaidy.Sro.World
 {
+    [Serializable]
+    public class PackInfoDto
+    {
+        public string id;
+        public string name;
+        public string description;
+        public string url;
+        public long sizeBytes;
+        public int fileCount;
+        public int version;
+        public bool required;
+    }
+
+    [Serializable]
+    public class PacksManifestDto
+    {
+        public int version;
+        public PackInfoDto[] packs;
+    }
+
     /// <summary>
     /// Persistent local disk cache at Application.persistentDataPath/sro_cache/.
-    /// Downloads assets from https://hag.elsaidy.org/assets/... once, decompresses .gz
-    /// when requested, deduplicates concurrent downloads, and serves files from disk afterward.
+    /// Supports versioned ZIP resource packs (packs.json -> background Task.Run extraction)
+    /// plus transparent single-file fallback downloads from https://hag.elsaidy.org/assets/...
     /// </summary>
     public class AssetCacheManager : MonoBehaviour
     {
         private const int DefaultRetries = 2;
         private const int TimeoutSeconds = 30;
+        private const int PackTimeoutSeconds = 600;
 
         public string CacheRoot { get; private set; }
+        public PacksManifestDto LastManifest { get; private set; }
+        public string PacksManifestUrl => $"{ProtocolConfig.AssetsBaseUrl.TrimEnd('/')}/packs/packs.json";
 
         private readonly Dictionary<string, Task<string>> _inFlight = new Dictionary<string, Task<string>>();
         private readonly HashSet<string> _knownMissing = new HashSet<string>();
         private readonly Dictionary<string, Sprite> _spriteCache = new Dictionary<string, Sprite>();
         private readonly Dictionary<string, Task<Sprite>> _spriteLoads = new Dictionary<string, Task<Sprite>>();
+        private readonly HashSet<string> _activePackDownloads = new HashSet<string>();
 
         private void Awake()
         {
@@ -63,6 +87,210 @@ namespace Elsaidy.Sro.World
         {
             EnsureRoot();
             return File.Exists(Path.Combine(CacheRoot, stampFileName));
+        }
+
+        public bool IsPackInstalled(string packId)
+        {
+            return !string.IsNullOrEmpty(packId) && HasStamp($"{packId}.done");
+        }
+
+        public long GetTotalCacheBytes()
+        {
+            EnsureRoot();
+            try
+            {
+                if (!Directory.Exists(CacheRoot)) return 0;
+                long total = 0;
+                foreach (string f in Directory.EnumerateFiles(CacheRoot, "*", SearchOption.AllDirectories))
+                {
+                    try { total += new FileInfo(f).Length; } catch { }
+                }
+                return total;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        public async Task<PacksManifestDto> FetchPacksManifestAsync(bool forceRefresh = false)
+        {
+            if (!forceRefresh && LastManifest != null && LastManifest.packs != null && LastManifest.packs.Length > 0)
+                return LastManifest;
+
+            try
+            {
+                using (var req = UnityWebRequest.Get(PacksManifestUrl))
+                {
+                    req.timeout = 15;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await Task.Yield();
+                    if (req.result == UnityWebRequest.Result.Success && !string.IsNullOrEmpty(req.downloadHandler.text))
+                    {
+                        var dto = JsonUtility.FromJson<PacksManifestDto>(req.downloadHandler.text);
+                        if (dto != null && dto.packs != null && dto.packs.Length > 0)
+                        {
+                            LastManifest = dto;
+                            return dto;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AssetCacheManager] FetchPacksManifestAsync error: {ex.Message}");
+            }
+            return null;
+        }
+
+        public async Task<bool> DownloadPackAsync(
+            string packId,
+            Action<float, string> onProgress = null,
+            Func<bool> isCancelled = null)
+        {
+            EnsureRoot();
+            if (string.IsNullOrEmpty(packId) || _activePackDownloads.Contains(packId))
+                return false;
+
+            PacksManifestDto manifest = await FetchPacksManifestAsync(false);
+            PackInfoDto pack = null;
+            if (manifest != null && manifest.packs != null)
+            {
+                for (int i = 0; i < manifest.packs.Length; i++)
+                {
+                    if (manifest.packs[i] != null && string.Equals(manifest.packs[i].id, packId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        pack = manifest.packs[i];
+                        break;
+                    }
+                }
+            }
+            if (pack == null || string.IsNullOrEmpty(pack.url))
+            {
+                Debug.LogWarning($"[AssetCacheManager] Pack not found in manifest: {packId}");
+                return false;
+            }
+
+            _activePackDownloads.Add(packId);
+            string tmpZip = Path.Combine(CacheRoot, $"{packId}.zip.tmp");
+            try
+            {
+                if (!Directory.Exists(CacheRoot))
+                    Directory.CreateDirectory(CacheRoot);
+
+                float totalMb = Mathf.Max(0.1f, pack.sizeBytes / (1024f * 1024f));
+                onProgress?.Invoke(0.01f, $"Downloading {pack.name} (0.0 / {totalMb:F1} MB)...");
+
+                // Stream straight to disk (low mobile RAM even for 288 MB HD pack)
+                using (var req = new UnityWebRequest(pack.url, UnityWebRequest.kHttpVerbGET))
+                {
+                    req.downloadHandler = new DownloadHandlerFile(tmpZip) { removeFileOnAbort = true };
+                    req.timeout = PackTimeoutSeconds;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone)
+                    {
+                        if (isCancelled != null && isCancelled())
+                        {
+                            req.Abort();
+                            return false;
+                        }
+                        float dl = Mathf.Clamp01(req.downloadProgress);
+                        float gotMb = dl * totalMb;
+                        onProgress?.Invoke(dl * 0.74f, $"Downloading {pack.name}... {gotMb:F1} / {totalMb:F1} MB");
+                        await Task.Yield();
+                    }
+
+                    if (req.result != UnityWebRequest.Result.Success || req.responseCode < 200 || req.responseCode >= 300)
+                    {
+                        Debug.LogWarning($"[AssetCacheManager] Pack download failed ({req.responseCode}): {req.error}");
+                        onProgress?.Invoke(0f, $"Download failed: {req.error}");
+                        return false;
+                    }
+                }
+
+                if (isCancelled != null && isCancelled())
+                    return false;
+
+                // Extract zip off the main thread (zero UI freeze!)
+                int extractedCount = 0;
+                int totalEntries = Mathf.Max(1, pack.fileCount);
+                string extractError = null;
+                string rootFull = Path.GetFullPath(CacheRoot);
+                if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                    rootFull += Path.DirectorySeparatorChar;
+                string cacheRootCopy = CacheRoot;
+
+                Task extractTask = Task.Run(() =>
+                {
+                    try
+                    {
+                        using (var archive = ZipFile.OpenRead(tmpZip))
+                        {
+                            int count = archive.Entries.Count;
+                            if (count > 0) System.Threading.Interlocked.Exchange(ref totalEntries, count);
+
+                            for (int i = 0; i < count; i++)
+                            {
+                                var entry = archive.Entries[i];
+                                if (string.IsNullOrEmpty(entry.Name) || entry.FullName.EndsWith("/") || entry.FullName.EndsWith("\\"))
+                                    continue;
+
+                                string rel = CleanRelative(entry.FullName);
+                                if (string.IsNullOrEmpty(rel)) continue;
+
+                                string destPath = Path.Combine(cacheRootCopy, rel.Replace('/', Path.DirectorySeparatorChar));
+                                string destFull = Path.GetFullPath(destPath);
+                                if (!destFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                                    continue; // zip-slip safety check
+
+                                string dir = Path.GetDirectoryName(destFull);
+                                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                                    Directory.CreateDirectory(dir);
+
+                                entry.ExtractToFile(destFull, true);
+                                System.Threading.Interlocked.Increment(ref extractedCount);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        extractError = ex.Message;
+                    }
+                });
+
+                while (!extractTask.IsCompleted)
+                {
+                    int done = System.Threading.Volatile.Read(ref extractedCount);
+                    int tot = Mathf.Max(1, System.Threading.Volatile.Read(ref totalEntries));
+                    float ep = Mathf.Clamp01((float)done / tot);
+                    onProgress?.Invoke(0.75f + ep * 0.24f, $"Extracting {pack.name}... {done} / {tot} files");
+                    await Task.Yield();
+                }
+
+                await extractTask;
+                if (!string.IsNullOrEmpty(extractError))
+                {
+                    Debug.LogWarning($"[AssetCacheManager] Pack extract failed ({packId}): {extractError}");
+                    onProgress?.Invoke(0f, $"Extract failed: {extractError}");
+                    return false;
+                }
+
+                _knownMissing.Clear();
+                WriteStamp($"{packId}.done");
+                onProgress?.Invoke(1f, $"{pack.name} installed!");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AssetCacheManager] DownloadPackAsync exception ({packId}): {ex.Message}");
+                onProgress?.Invoke(0f, $"Error: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                _activePackDownloads.Remove(packId);
+                try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+            }
         }
 
         public void WriteStamp(string stampFileName)

@@ -1,10 +1,12 @@
 <linker>
-  <!-- Preserve Physics types so IL2CPP never strips CapsuleCollider/MeshCollider used by CreatePrimitive & terrain -->
+  <!-- Preserve Physics, Animation, Audio, Compression (ZIP patcher), UI, glTFast, and KTX for IL2CPP ARM64 -->
   <assembly fullname="UnityEngine.PhysicsModule" preserve="all"/>
   <assembly fullname="UnityEngine.AnimationModule" preserve="all"/>
   <assembly fullname="UnityEngine.AudioModule" preserve="all"/>
   <assembly fullname="UnityEngine.UnityWebRequestAudioModule" preserve="all"/>
   <assembly fullname="UnityEngine.UI" preserve="all"/>
+  <assembly fullname="System.IO.Compression" preserve="all"/>
+  <assembly fullname="System.IO.Compression.FileSystem" preserve="all"/>
   <assembly fullname="glTFast" preserve="all"/>
   <assembly fullname="Ktx" preserve="all"/>
 </linker>

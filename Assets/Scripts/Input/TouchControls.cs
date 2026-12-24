@@ -4,22 +4,32 @@ using UnityEngine.EventSystems;
 
 namespace Elsaidy.Sro.Controls
 {
+    public enum CameraMode
+    {
+        Mode2D = 0,
+        Mode3D = 1,
+        Mode3DPlus = 2
+    }
+
     /// <summary>
     /// Mobile touch + editor mouse controls:
     /// - Left floating joystick feeds MoveVector via SetJoystickInput().
-    /// - Drag anywhere else on screen for camera yaw/pitch orbit.
+    /// - Drag anywhere else on screen for camera yaw/pitch orbit (respects CameraMode).
     /// - Two-finger pinch (or mouse wheel) for zoom.
     /// - Short tap fires OnWorldTap(screenPos) for targeting entities.
     /// </summary>
     public class TouchControls : MonoBehaviour
     {
+        private const string CamModePrefKey = "elsaidy_cam_mode";
+
         public float Yaw { get; private set; } = 0f;
         public float Pitch { get; private set; } = 28f;
         public float Distance { get; private set; } = 16f;
+        public CameraMode Mode { get; private set; } = CameraMode.Mode3DPlus;
 
         [Header("Camera Orbit")]
         public float MinPitch = 12f;
-        public float MaxPitch = 75f;
+        public float MaxPitch = 65f;
         public float MinDistance = 6f;
         public float MaxDistance = 36f;
 
@@ -33,6 +43,7 @@ namespace Elsaidy.Sro.Controls
         public bool InputEnabled { get; set; }
 
         public event Action<Vector2> OnWorldTap;
+        public event Action<CameraMode> OnCameraModeChanged;
 
         private int _orbitFingerId = -1;
         private Vector2 _orbitStartPos;
@@ -50,6 +61,73 @@ namespace Elsaidy.Sro.Controls
         private const float TapMaxMovePx = 14f;
         private const float TapMaxDurationSec = 0.35f;
 
+        private void Awake()
+        {
+            int saved = PlayerPrefs.GetInt(CamModePrefKey, (int)CameraMode.Mode3DPlus);
+            Mode = (CameraMode)Mathf.Clamp(saved, 0, 2);
+            ApplyCameraMode();
+        }
+
+        public void CycleCameraMode()
+        {
+            int next = ((int)Mode + 1) % 3;
+            SetCameraMode((CameraMode)next);
+        }
+
+        public void SetCameraMode(CameraMode mode)
+        {
+            Mode = mode;
+            PlayerPrefs.SetInt(CamModePrefKey, (int)mode);
+            PlayerPrefs.Save();
+            ApplyCameraMode();
+            OnCameraModeChanged?.Invoke(Mode);
+        }
+
+        public string GetCameraModeLabel()
+        {
+            switch (Mode)
+            {
+                case CameraMode.Mode2D: return "2D";
+                case CameraMode.Mode3D: return "3D";
+                default: return "3D+";
+            }
+        }
+
+        private void ApplyCameraMode()
+        {
+            if (Mode == CameraMode.Mode2D)
+            {
+                Pitch = 42f;
+            }
+            else if (Mode == CameraMode.Mode3D)
+            {
+                Pitch = 32f;
+            }
+            else
+            {
+                Pitch = Mathf.Clamp(Pitch, MinPitch, MaxPitch);
+            }
+        }
+
+        private void ApplyOrbitDelta(float deltaX, float deltaY, float sensitivity)
+        {
+            if (Mode == CameraMode.Mode2D)
+            {
+                Pitch = 42f;
+                return;
+            }
+
+            Yaw += deltaX * sensitivity;
+            if (Mode == CameraMode.Mode3D)
+            {
+                Pitch = 32f;
+            }
+            else
+            {
+                Pitch = Mathf.Clamp(Pitch - deltaY * sensitivity, MinPitch, MaxPitch);
+            }
+        }
+
         public void SetJoystickInput(Vector2 normalizedMove, bool active)
         {
             MoveVector = Vector2.ClampMagnitude(normalizedMove, 1f);
@@ -61,6 +139,7 @@ namespace Elsaidy.Sro.Controls
             Yaw = yaw;
             Pitch = Mathf.Clamp(pitch, MinPitch, MaxPitch);
             Distance = Mathf.Clamp(distance, MinDistance, MaxDistance);
+            ApplyCameraMode();
         }
 
         private void Update()
@@ -141,8 +220,7 @@ namespace Elsaidy.Sro.Controls
 
                         if (_orbitDragged)
                         {
-                            Yaw += delta.x * TouchOrbitSensitivity;
-                            Pitch = Mathf.Clamp(Pitch - delta.y * TouchOrbitSensitivity, MinPitch, MaxPitch);
+                            ApplyOrbitDelta(delta.x, delta.y, TouchOrbitSensitivity);
                         }
                     }
                     else if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
@@ -185,8 +263,7 @@ namespace Elsaidy.Sro.Controls
 
                 if (_mouseDragged)
                 {
-                    Yaw += delta.x * MouseOrbitSensitivity;
-                    Pitch = Mathf.Clamp(Pitch - delta.y * MouseOrbitSensitivity, MinPitch, MaxPitch);
+                    ApplyOrbitDelta(delta.x, delta.y, MouseOrbitSensitivity);
                 }
             }
             else if (_mouseActive && UnityEngine.Input.GetMouseButtonUp(0))

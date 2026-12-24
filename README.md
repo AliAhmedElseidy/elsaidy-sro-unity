@@ -34,13 +34,21 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Live 3D rotating Character + Weapon preview (`RenderTexture` → `RawImage`) in Create Character (`CharacterPreview3D.cs`)
   - Working Skills & Masteries modal (`SKL`), F10 Item Mall (`F10`), and NPC Shop/Teleport/Dialog modal (`npcshops.json` / `teleporters.json` / `mall.buy` / `mastery.raise` / `skill.learn` / `skill.cast`)
   - Terrain chunk texture flash fix (neutral olive/earth base initialization)
+- [x] **Performance Overhaul, ZIP Resource Packs & SROM Arabia UX Master Pass (Run #15)**
+  - Versioned ZIP packs hosted on `/assets/packs/` (`jangan_core_v1.zip`, `jangan_full_v1.zip`, `packs.json`) with Nginx `immutable` cache headers for Cloudflare CDN (`no-cache, must-revalidate` on `packs.json`)
+  - Streaming disk-to-disk ZIP pack downloader (`DownloadHandlerFile`) + background `Task.Run` extraction (`System.IO.Compression`, zip-slip guarded, preserved in `Assets/link.xml`) + `Settings -> Download Packs`
+  - 3-Canvas UI split (`StaticHudCanvas`, `DynamicHudCanvas` with zero `GraphicRaycaster`, `ModalCanvas`), `raycastTarget = false` on all non-interactive elements, `0.18s` throttled dynamic updates & change-checked string caching
+  - Time-sliced `.glb` decoding/instantiation (max 2 models/frame) + `"ENTERING JANGAN..."` fade overlay (up to `2.5s` or until center terrain chunk splat texture applies)
+  - Right-side Hamburger Menu Drawer (`≡`: `GROWTH` / `WORLD & AUTO` / `SYSTEM`)
+  - Clickable Top-Left Portrait -> 3D `CHAR` modal (reusing `CharacterPreview3D`) + live `STR`/`INT` stat point allocation (`stats.allocate` / `stats.update`)
+  - Auto-Hunt & Auto-Potion Config modal (`COMBAT` / `RECOVERY` tabs, persisted in `PlayerPrefs`), Camera Mode toggle (`2D / 3D / 3D+`), 2-Column Interactive Jangan Zone Map + Auto-Walk (`MONSTERS` / `NPCs` / `WORLD`), Settings modal (`AUDIO` / `GRAPHICS` / `PACKS` / `ACCOUNT`), and procedural flat 3D Target Selection Ring mesh (`Unlit/Color`, red/green)
 
 ## Project Layout
 - `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`
 - `Assets/Scripts/Net/` — `SroApiClient.cs`, `SroWsClient.cs`
 - `Assets/Scripts/World/` — `AssetCacheManager.cs`, `JanganWorldLoader.cs`, `WorldManager.cs`
 - `Assets/Scripts/Input/` — `TouchControls.cs`
-- `Assets/Scripts/UI/` — `RuntimeUI.cs`
+- `Assets/Scripts/UI/` — `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`
 - `Assets/Editor/` — `BuildScript.cs` (`BuildScript.BuildAndroid`)
 
 ## CI Build

@@ -71,6 +71,21 @@ namespace Elsaidy.Sro.World
         }
     }
 
+    public struct MapPinDef
+    {
+        public string Id;
+        public string Label;
+        public string Kind; // "monster" | "npc" | "zone"
+        public int Level;
+        public float X;
+        public float Z;
+
+        public MapPinDef(string id, string label, string kind, int level, float x, float z)
+        {
+            Id = id; Label = label; Kind = kind; Level = level; X = x; Z = z;
+        }
+    }
+
     /// <summary>
     /// Static gameplay catalogs verified directly from /opt/sro-mobile/app/server/data/.
     /// </summary>
@@ -277,6 +292,42 @@ namespace Elsaidy.Sro.World
                 new TeleportDestDef("gate_npc_ch_soldier_ea2", "Jangan East Gate", 0),
                 new TeleportDestDef("gate_npc_ch_soldier_so1", "Jangan South Gate", 0)
             }
+        };
+
+        // Verified Jangan monster spots from /opt/sro-mobile/app/server/data/spawns.json
+        public static readonly MapPinDef[] JanganMonsterPins =
+        {
+            new MapPinDef("mob_mangyang", "Mangyang", "monster", 1, 10202f, 1787f),
+            new MapPinDef("mob_bigeyeghost_clon", "Small-eyed Ghost", "monster", 2, 10063f, 808f),
+            new MapPinDef("mob_bigeyeghost", "Big-eyed Ghost", "monster", 3, 8834f, 287f),
+            new MapPinDef("mob_gyo_clon", "Old Weasel", "monster", 4, 10284f, 1499f),
+            new MapPinDef("mob_gyo", "Weasel", "monster", 5, 10129f, 2008f),
+            new MapPinDef("mob_waterghost", "Water Ghost", "monster", 7, 9939f, 728f),
+            new MapPinDef("mob_stoneghost", "Stone Ghost", "monster", 9, 10762f, 642f),
+            new MapPinDef("mob_yeoha", "Yeoha", "monster", 10, 8456f, 2128f),
+            new MapPinDef("mob_bandit_clon", "Bandit", "monster", 11, 8493f, 143f),
+            new MapPinDef("mob_tiger_clon", "Tiger", "monster", 13, 8339f, 1566f)
+        };
+
+        // Verified Jangan NPC coordinates from npcshops.json & teleporters.json
+        public static readonly MapPinDef[] JanganNpcPins =
+        {
+            new MapPinDef("gate_npc_ch_soldier_em1", "Soldier Choiyoung [TP]", "npc", 0, 9655f, 1725f),
+            new MapPinDef("npc_merchant_wang", "Herbalist Yangyun", "npc", 0, 9742f, 1651f),
+            new MapPinDef("npc_ch_smith", "Blacksmith Chulsan", "npc", 0, 9554f, 1651f),
+            new MapPinDef("npc_ch_armor", "Armor Trader Mrs Jang", "npc", 0, 9554f, 1603f),
+            new MapPinDef("npc_ch_accessory", "Accessory Jinjin", "npc", 0, 9753f, 1602f),
+            new MapPinDef("npc_ch_warehouse", "Storage-Keeper Wan", "npc", 0, 9651f, 1588f),
+            new MapPinDef("gate_ch", "Jangan Gate [TP]", "npc", 0, 9693f, 1646f)
+        };
+
+        // Cap 80 World Zones overview
+        public static readonly MapPinDef[] WorldZones =
+        {
+            new MapPinDef("jangan_province", "Jangan (Lv.1-20)", "zone", 1, 9650f, 1520f),
+            new MapPinDef("donwhang_province", "Donwhang (Lv.21-42)", "zone", 21, 5000f, 1600f),
+            new MapPinDef("hotan_province", "Hotan (Lv.43-60)", "zone", 43, -1000f, 900f),
+            new MapPinDef("samarkand_province", "Samarkand / Takla (61-80)", "zone", 61, -8500f, 2900f)
         };
 
         public static bool TryFindSkillByGroup(string groupId, out SkillDef def)

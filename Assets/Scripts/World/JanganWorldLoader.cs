@@ -133,12 +133,24 @@ namespace Elsaidy.Sro.World
         private const int TerrainUnloadRadiusChunks = 3;
         private const int ChunkTexSize = 128; // 4x4 texels per cell for crisp real ground tile detail
 
-        // Static prop streaming
+        // Static prop streaming (runtime-adjustable for Graphics Low/Medium/High)
         private const float BucketSize = 64f;
-        private const float StaticLoadRadius = 110f;
-        private const float StaticUnloadRadius = 150f;
+        private float _staticLoadRadius = 110f;
+        private float _staticUnloadRadius = 150f;
         private const int MaxConcurrentStaticLoads = 4;
+        private const int MaxStaticOpsPerFrame = 2;
         private const int MaxPrototypeCache = 64;
+
+        private struct PendingStaticSpawn
+        {
+            public int Index;
+            public StaticPlacementDto Placement;
+            public GameObject Proto;
+        }
+
+        private readonly Queue<PendingStaticSpawn> _pendingStaticSpawns = new Queue<PendingStaticSpawn>();
+        private int _lastDecodeFrame = -1;
+        private int _decodesThisFrame;
 
         // Exact 102-tile palette verified from client JS for jangan_province
         private static readonly string[] JanganPalette =
@@ -216,8 +228,59 @@ namespace Elsaidy.Sro.World
         public bool IsLoaded => _isLoaded;
         public bool HasHeights => _hasHeights;
         public bool IsTerrainReady => _chunks.Count > 0;
+        public bool CenterChunkReady { get; private set; }
+        public float StaticLoadRadius => _staticLoadRadius;
         public event Action<bool, float, string> OnLoadingProgress;
         public event Action OnFirstTerrainReady;
+        public event Action OnCenterChunkReady;
+
+        public void SetStaticLoadDistance(float loadRadius)
+        {
+            _staticLoadRadius = Mathf.Clamp(loadRadius, 55f, 220f);
+            _staticUnloadRadius = _staticLoadRadius + 40f;
+        }
+
+        private void Update()
+        {
+            if (!_isLoaded || _pendingStaticSpawns.Count == 0) return;
+            int spawned = 0;
+            while (spawned < MaxStaticOpsPerFrame && _pendingStaticSpawns.Count > 0)
+            {
+                var req = _pendingStaticSpawns.Dequeue();
+                if (_activeStatics.ContainsKey(req.Index) || req.Proto == null)
+                {
+                    _loadingStaticIndices.Remove(req.Index);
+                    continue;
+                }
+                float dx = req.Placement.x - _lastStreamPos.x;
+                float dz = req.Placement.z - _lastStreamPos.z;
+                if (dx * dx + dz * dz <= _staticUnloadRadius * _staticUnloadRadius)
+                {
+                    SpawnStaticInstance(req.Index, req.Placement, req.Proto);
+                    spawned++;
+                }
+                _loadingStaticIndices.Remove(req.Index);
+            }
+        }
+
+        private async Task WaitForDecodeSlotAsync()
+        {
+            while (true)
+            {
+                int f = Time.frameCount;
+                if (f != _lastDecodeFrame)
+                {
+                    _lastDecodeFrame = f;
+                    _decodesThisFrame = 0;
+                }
+                if (_decodesThisFrame < MaxStaticOpsPerFrame)
+                {
+                    _decodesThisFrame++;
+                    return;
+                }
+                await Task.Yield();
+            }
+        }
 
         private static Shader _safeTerrainShader;
         private static Shader _safeTexturedShader;
@@ -262,8 +325,9 @@ namespace Elsaidy.Sro.World
             }
         }
 
-        public const string PatchStampName = "jangan_pack_v1.done";
-        private const float EstimatedTotalPackMb = 29.0f;
+        public const string PatchStampName = "jangan_core_v1.done";
+        private const string CorePackId = "jangan_core_v1";
+        private const float EstimatedTotalPackMb = 58.8f;
 
         public bool SupportsZone(string zoneId)
         {
@@ -271,9 +335,9 @@ namespace Elsaidy.Sro.World
         }
 
         /// <summary>
-        /// Pre-downloads core Jangan terrain, gate/dragon/city static GLBs (~250m around 9650,1520),
-        /// starter NPCs/mobs, music, and core HUD icons once into persistent disk cache.
-        /// Skips instantly (0 MB) when jangan_pack_v1.done exists.
+        /// Downloads & extracts jangan_core_v1.zip from /assets/packs/packs.json in ONE request
+        /// onto a background thread (zero UI freeze). Falls back to legacy per-file download
+        /// only if packs.json is unreachable. Skips instantly when jangan_core_v1.done exists.
         /// </summary>
         public async Task RunFirstLaunchPatcherAsync(
             Action<float, string> onProgress,
@@ -283,6 +347,28 @@ namespace Elsaidy.Sro.World
             {
                 onProgress?.Invoke(1f, "Game data ready.");
                 return;
+            }
+
+            // Primary path: single versioned ZIP pack via Cloudflare CDN
+            var manifest = await _cache.FetchPacksManifestAsync(false);
+            if (manifest != null && manifest.packs != null)
+            {
+                bool hasCore = false;
+                for (int i = 0; i < manifest.packs.Length; i++)
+                {
+                    if (manifest.packs[i] != null && string.Equals(manifest.packs[i].id, CorePackId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasCore = true;
+                        break;
+                    }
+                }
+                if (hasCore)
+                {
+                    bool ok = await _cache.DownloadPackAsync(CorePackId, onProgress, isCancelled);
+                    if (ok || (isCancelled != null && isCancelled()))
+                        return;
+                    Debug.LogWarning("[JanganWorldLoader] ZIP pack failed, falling back to per-file cache.");
+                }
             }
 
             // 1. Download core compressed zone files first
@@ -469,11 +555,13 @@ namespace Elsaidy.Sro.World
         public void Unload()
         {
             _isLoaded = false;
+            CenterChunkReady = false;
             _hasHeights = false;
             _heights = null;
             _splatBytes = null;
             _placements = null;
             _buckets.Clear();
+            _pendingStaticSpawns.Clear();
             _loadingStaticIndices.Clear();
             _lastStreamPos = new Vector3(float.MinValue, 0f, float.MinValue);
 
@@ -792,7 +880,15 @@ namespace Elsaidy.Sro.World
 
         private async Task WarmPaletteColorsNearAsync(Vector3 pos)
         {
-            if (_splatBytes == null || !_hasHeights) return;
+            if (_splatBytes == null || !_hasHeights)
+            {
+                if (!CenterChunkReady && _isLoaded)
+                {
+                    CenterChunkReady = true;
+                    OnCenterChunkReady?.Invoke();
+                }
+                return;
+            }
 
             var usedTiles = new HashSet<int>();
             int cx = Mathf.Clamp(Mathf.FloorToInt((pos.x - _originX) / _cellSizeU), 0, _cols);
@@ -874,6 +970,12 @@ namespace Elsaidy.Sro.World
                     if (oldTex != null) Destroy(oldTex);
                 }
             }
+
+            if (!CenterChunkReady && _isLoaded)
+            {
+                CenterChunkReady = true;
+                OnCenterChunkReady?.Invoke();
+            }
         }
 
         #endregion
@@ -884,13 +986,13 @@ namespace Elsaidy.Sro.World
         {
             if (_placements == null || _placements.Length == 0) return;
 
-            int minBx = Mathf.FloorToInt((pos.x - StaticLoadRadius) / BucketSize);
-            int maxBx = Mathf.FloorToInt((pos.x + StaticLoadRadius) / BucketSize);
-            int minBz = Mathf.FloorToInt((pos.z - StaticLoadRadius) / BucketSize);
-            int maxBz = Mathf.FloorToInt((pos.z + StaticLoadRadius) / BucketSize);
+            int minBx = Mathf.FloorToInt((pos.x - _staticLoadRadius) / BucketSize);
+            int maxBx = Mathf.FloorToInt((pos.x + _staticLoadRadius) / BucketSize);
+            int minBz = Mathf.FloorToInt((pos.z - _staticLoadRadius) / BucketSize);
+            int maxBz = Mathf.FloorToInt((pos.z + _staticLoadRadius) / BucketSize);
 
-            float loadSq = StaticLoadRadius * StaticLoadRadius;
-            float unloadSq = StaticUnloadRadius * StaticUnloadRadius;
+            float loadSq = _staticLoadRadius * _staticLoadRadius;
+            float unloadSq = _staticUnloadRadius * _staticUnloadRadius;
 
             // Unload far active statics first
             var toUnload = new List<int>();
@@ -908,7 +1010,7 @@ namespace Elsaidy.Sro.World
             for (int i = 0; i < toUnload.Count; i++)
                 _activeStatics.Remove(toUnload[i]);
 
-            // Spawn nearby statics (capped concurrency)
+            // Spawn nearby statics (time-sliced to max 2 instantiations/decodes per frame)
             for (int bz = minBz; bz <= maxBz; bz++)
             {
                 for (int bx = minBx; bx <= maxBx; bx++)
@@ -926,7 +1028,8 @@ namespace Elsaidy.Sro.World
 
                         if (_staticPrototypes.TryGetValue(p.modelKey, out var proto) && proto != null)
                         {
-                            SpawnStaticInstance(idx, p, proto);
+                            _loadingStaticIndices.Add(idx);
+                            _pendingStaticSpawns.Enqueue(new PendingStaticSpawn { Index = idx, Placement = p, Proto = proto });
                         }
                         else if (_activeLoadCount < MaxConcurrentStaticLoads)
                         {
@@ -946,19 +1049,19 @@ namespace Elsaidy.Sro.World
                 var proto = await GetOrLoadStaticPrototypeAsync(p.modelKey);
                 if (proto != null && _isLoaded && !_activeStatics.ContainsKey(index))
                 {
-                    // Skip if player moved far away while downloading
                     float dx = p.x - _lastStreamPos.x;
                     float dz = p.z - _lastStreamPos.z;
-                    if (dx * dx + dz * dz <= StaticUnloadRadius * StaticUnloadRadius)
+                    if (dx * dx + dz * dz <= _staticUnloadRadius * _staticUnloadRadius)
                     {
-                        SpawnStaticInstance(index, p, proto);
+                        _pendingStaticSpawns.Enqueue(new PendingStaticSpawn { Index = index, Placement = p, Proto = proto });
+                        return;
                     }
                 }
+                _loadingStaticIndices.Remove(index);
             }
             finally
             {
                 _activeLoadCount--;
-                _loadingStaticIndices.Remove(index);
             }
         }
 
@@ -984,6 +1087,7 @@ namespace Elsaidy.Sro.World
                 if (string.IsNullOrEmpty(localPath))
                     return null;
 
+                await WaitForDecodeSlotAsync();
                 var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
                 string fileUri = new Uri(localPath).AbsoluteUri;
                 bool ok = await gltf.Load(fileUri);
@@ -993,6 +1097,7 @@ namespace Elsaidy.Sro.World
                     return null;
                 }
 
+                await WaitForDecodeSlotAsync();
                 var proto = new GameObject($"Proto_{modelKey}");
                 proto.transform.SetParent(_protoRoot, false);
                 bool instOk = await gltf.InstantiateMainSceneAsync(proto.transform);

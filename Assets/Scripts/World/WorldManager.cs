@@ -120,6 +120,7 @@ namespace Elsaidy.Sro.World
         private Transform _zoneGeoContainer;
         private GameObject _groundPlane;
         private GameObject _targetRing;
+        private Material _targetRingMat;
         private Camera _mainCam;
         private AudioSource _bgmSource;
         private string _loadedMusicPath;
@@ -128,7 +129,12 @@ namespace Elsaidy.Sro.World
 
         private float _autoHuntTimer;
         private float _autoPotCooldown;
+        private float _autoMpPotCooldown;
         private float _autoLootCooldown;
+        private float _autoWalkSendTimer;
+        private int _entityDecodeFrame = -1;
+        private int _entityDecodesThisFrame;
+        private const int MaxEntityDecodesPerFrame = 2;
 
         private float _moveSendTimer;
         private bool _wasSteering;
@@ -156,6 +162,7 @@ namespace Elsaidy.Sro.World
         public long SelfXp { get; private set; }
         public long SelfXpToNext { get; private set; } = 1;
         public int SelfSp { get; private set; }
+        public int SelfStatPoints { get; private set; }
         public int SelfStr { get; private set; }
         public int SelfInt { get; private set; }
         public long SelfGold { get; private set; }
@@ -173,7 +180,22 @@ namespace Elsaidy.Sro.World
         public Camera MainCamera => _mainCam;
 
         public bool AutoHuntEnabled { get; private set; }
-        public bool IsMuted { get; private set; }
+        public bool AutoLootEnabled { get; private set; } = true;
+        public bool AutoZerkEnabled { get; private set; } = true;
+        public float AutoHuntRadius { get; private set; } = 30f;
+        public bool AutoHpPotEnabled { get; private set; } = true;
+        public int AutoHpThreshold { get; private set; } = 50;
+        public bool AutoMpPotEnabled { get; private set; } = true;
+        public int AutoMpThreshold { get; private set; } = 50;
+
+        public bool AutoWalkActive { get; private set; }
+        public Vector3 AutoWalkTarget { get; private set; }
+        public string AutoWalkLabel { get; private set; } = string.Empty;
+
+        public bool MusicEnabled { get; private set; } = true;
+        public bool SfxEnabled { get; private set; } = true;
+        public bool IsMuted => !MusicEnabled && !SfxEnabled;
+        public int GraphicsQuality { get; private set; } = 1; // 0=Low, 1=Medium, 2=High
 
         public int SelectedTargetId { get; private set; }
         public WorldEntity SelectedTarget =>
@@ -193,10 +215,12 @@ namespace Elsaidy.Sro.World
             _cache = cache;
             _janganLoader = janganLoader;
 
+            LoadClientPrefs();
             EnsureContainers();
             EnsureLightingAndCamera();
             EnsureFallbackGround();
             EnsureTargetRing();
+            ApplyGraphicsQuality();
 
             if (_janganLoader != null)
             {
@@ -217,6 +241,7 @@ namespace Elsaidy.Sro.World
             _ws.OnBuffsUpdate += HandleBuffsUpdate;
             _ws.OnSkillFire += HandleSkillFire;
             _ws.OnEntityTeleport += HandleEntityTeleport;
+            _ws.OnStatsUpdate += HandleStatsUpdate;
             _ws.OnServerError += HandleServerError;
             _ws.OnKick += HandleKick;
             _ws.OnDisconnected += HandleDisconnected;
@@ -287,6 +312,7 @@ namespace Elsaidy.Sro.World
                 _ws.OnBuffsUpdate -= HandleBuffsUpdate;
                 _ws.OnSkillFire -= HandleSkillFire;
                 _ws.OnEntityTeleport -= HandleEntityTeleport;
+                _ws.OnStatsUpdate -= HandleStatsUpdate;
                 _ws.OnServerError -= HandleServerError;
                 _ws.OnKick -= HandleKick;
                 _ws.OnDisconnected -= HandleDisconnected;
@@ -309,6 +335,7 @@ namespace Elsaidy.Sro.World
             TickCooldownsAndZerk(dt);
             StepEntityMovement(dt);
             StepJoystickMovement(dt);
+            StepAutoWalk(dt);
             UpdateTargetRing();
             StepAutoHunt(dt);
             _janganLoader?.UpdateStreaming(SelfPosition);
@@ -486,6 +513,188 @@ namespace Elsaidy.Sro.World
                 PlayEntityAnim(src, new[] { "attack01", "attack01_unarmed", "attack02" }, false);
         }
 
+        private void HandleStatsUpdate(StatsUpdateDto dto)
+        {
+            if (dto == null) return;
+            if (dto.@base != null)
+            {
+                SelfStr = dto.@base.str;
+                SelfInt = dto.@base.@int;
+                SelfStatPoints = dto.@base.unspent;
+            }
+            if (dto.derived != null)
+            {
+                if (dto.derived.maxHp > 0) SelfMaxHp = dto.derived.maxHp;
+                if (dto.derived.maxMp > 0) SelfMaxMp = dto.derived.maxMp;
+            }
+            if (dto.hp > 0) SelfHp = dto.hp;
+            if (dto.mp > 0) SelfMp = dto.mp;
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void AllocateStats(int addStr, int addInt)
+        {
+            if (_ws == null || !_ws.IsConnected)
+            {
+                OnStatusMessage?.Invoke("Not connected to server");
+                return;
+            }
+            if (addStr <= 0 && addInt <= 0) return;
+            if (addStr + addInt > SelfStatPoints)
+            {
+                OnStatusMessage?.Invoke($"Only {SelfStatPoints} point(s) available");
+                return;
+            }
+            _ws.SendStatsAllocate(addStr, addInt);
+            OnStatusMessage?.Invoke($"Allocating +{addStr} STR, +{addInt} INT...");
+        }
+
+        public void SwitchCharacter()
+        {
+            _ws?.Disconnect();
+            ClearWorld();
+        }
+
+        private void LoadClientPrefs()
+        {
+            AutoLootEnabled = PlayerPrefs.GetInt("elsaidy_auto_loot", 1) != 0;
+            AutoZerkEnabled = PlayerPrefs.GetInt("elsaidy_auto_zerk", 1) != 0;
+            AutoHuntRadius = PlayerPrefs.GetFloat("elsaidy_auto_radius", 30f);
+            AutoHpPotEnabled = PlayerPrefs.GetInt("elsaidy_auto_hp", 1) != 0;
+            AutoHpThreshold = PlayerPrefs.GetInt("elsaidy_auto_hp_pct", 50);
+            AutoMpPotEnabled = PlayerPrefs.GetInt("elsaidy_auto_mp", 1) != 0;
+            AutoMpThreshold = PlayerPrefs.GetInt("elsaidy_auto_mp_pct", 50);
+            MusicEnabled = PlayerPrefs.GetInt("elsaidy_music_on", 1) != 0;
+            SfxEnabled = PlayerPrefs.GetInt("elsaidy_sfx_on", 1) != 0;
+            GraphicsQuality = Mathf.Clamp(PlayerPrefs.GetInt("elsaidy_gfx_q", 1), 0, 2);
+        }
+
+        public void SetAutoConfig(bool loot, bool zerk, float radius, bool hpPot, int hpPct, bool mpPot, int mpPct)
+        {
+            AutoLootEnabled = loot;
+            AutoZerkEnabled = zerk;
+            AutoHuntRadius = Mathf.Clamp(radius, 10f, 60f);
+            AutoHpPotEnabled = hpPot;
+            AutoHpThreshold = Mathf.Clamp(hpPct, 10, 95);
+            AutoMpPotEnabled = mpPot;
+            AutoMpThreshold = Mathf.Clamp(mpPct, 10, 95);
+
+            PlayerPrefs.SetInt("elsaidy_auto_loot", loot ? 1 : 0);
+            PlayerPrefs.SetInt("elsaidy_auto_zerk", zerk ? 1 : 0);
+            PlayerPrefs.SetFloat("elsaidy_auto_radius", AutoHuntRadius);
+            PlayerPrefs.SetInt("elsaidy_auto_hp", hpPot ? 1 : 0);
+            PlayerPrefs.SetInt("elsaidy_auto_hp_pct", AutoHpThreshold);
+            PlayerPrefs.SetInt("elsaidy_auto_mp", mpPot ? 1 : 0);
+            PlayerPrefs.SetInt("elsaidy_auto_mp_pct", AutoMpThreshold);
+            PlayerPrefs.Save();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void SetMusicEnabled(bool enabled)
+        {
+            MusicEnabled = enabled;
+            PlayerPrefs.SetInt("elsaidy_music_on", enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            if (_bgmSource != null) _bgmSource.mute = !MusicEnabled;
+            OnStatusMessage?.Invoke(enabled ? "Music ON" : "Music OFF");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void SetSfxEnabled(bool enabled)
+        {
+            SfxEnabled = enabled;
+            PlayerPrefs.SetInt("elsaidy_sfx_on", enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            OnStatusMessage?.Invoke(enabled ? "SFX ON" : "SFX OFF");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void SetGraphicsQuality(int level)
+        {
+            GraphicsQuality = Mathf.Clamp(level, 0, 2);
+            PlayerPrefs.SetInt("elsaidy_gfx_q", GraphicsQuality);
+            PlayerPrefs.Save();
+            ApplyGraphicsQuality();
+            string lbl = GraphicsQuality == 0 ? "Low (30 FPS)" : GraphicsQuality == 1 ? "Medium (45 FPS)" : "High (60 FPS)";
+            OnStatusMessage?.Invoke($"Graphics: {lbl}");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void ApplyGraphicsQuality()
+        {
+            int fps = GraphicsQuality == 0 ? 30 : GraphicsQuality == 1 ? 45 : 60;
+            float drawDist = GraphicsQuality == 0 ? 75f : GraphicsQuality == 1 ? 110f : 150f;
+            Application.targetFrameRate = fps;
+            _janganLoader?.SetStaticLoadDistance(drawDist);
+        }
+
+        public void StartAutoWalk(float worldX, float worldZ, string label)
+        {
+            if (!InWorld || SelfDead || _ws == null || !_ws.IsConnected) return;
+            float y = ResolveGroundY(worldX, worldZ, SelfPosition.y);
+            AutoWalkTarget = new Vector3(worldX, y, worldZ);
+            AutoWalkLabel = string.IsNullOrEmpty(label) ? $"({worldX:F0}, {worldZ:F0})" : label;
+            AutoWalkActive = true;
+            _autoWalkSendTimer = 0f;
+            _ws.SendMoveClick(worldX, worldZ);
+            OnStatusMessage?.Invoke($"Auto-walking to {AutoWalkLabel}...");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void CancelAutoWalk(bool silent = false)
+        {
+            if (!AutoWalkActive) return;
+            AutoWalkActive = false;
+            AutoWalkLabel = string.Empty;
+            if (!silent) OnStatusMessage?.Invoke("Auto-walk stopped");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public WorldEntity FindNearestNpc(float maxRange = 45f)
+        {
+            WorldEntity best = null;
+            float bestSq = maxRange * maxRange;
+            foreach (var kv in _entities)
+            {
+                var e = kv.Value;
+                if (e == null || e.Kind != "npc") continue;
+                float dSq = (e.Position - SelfPosition).sqrMagnitude;
+                if (dSq < bestSq)
+                {
+                    bestSq = dSq;
+                    best = e;
+                }
+            }
+            return best;
+        }
+
+        private void StepAutoWalk(float dt)
+        {
+            if (!AutoWalkActive || !InWorld || SelfDead || _ws == null || !_ws.IsConnected) return;
+            if (_controls != null && _controls.IsJoystickActive)
+            {
+                CancelAutoWalk(false);
+                return;
+            }
+            float dx = AutoWalkTarget.x - SelfPosition.x;
+            float dz = AutoWalkTarget.z - SelfPosition.z;
+            if (dx * dx + dz * dz <= 3f * 3f)
+            {
+                string arrived = AutoWalkLabel;
+                CancelAutoWalk(true);
+                _ws.SendMoveStop();
+                OnStatusMessage?.Invoke($"Arrived at {arrived}");
+                return;
+            }
+
+            _autoWalkSendTimer -= dt;
+            if (_autoWalkSendTimer <= 0f)
+            {
+                _autoWalkSendTimer = 1.6f;
+                _ws.SendMoveClick(AutoWalkTarget.x, AutoWalkTarget.z);
+            }
+        }
+
         private void HandleEntityTeleport(EntityTeleportDto dto)
         {
             if (dto == null || !_entities.TryGetValue(dto.id, out var e)) return;
@@ -529,6 +738,8 @@ namespace Elsaidy.Sro.World
                 _groundPlane.SetActive(true);
 
             AutoHuntEnabled = false;
+            AutoWalkActive = false;
+            AutoWalkLabel = string.Empty;
             _equippedWeaponId = null;
             _equippedWeaponGo = null;
 
@@ -546,10 +757,15 @@ namespace Elsaidy.Sro.World
 
         public void ToggleMute()
         {
-            IsMuted = !IsMuted;
+            bool enable = IsMuted;
+            MusicEnabled = enable;
+            SfxEnabled = enable;
+            PlayerPrefs.SetInt("elsaidy_music_on", enable ? 1 : 0);
+            PlayerPrefs.SetInt("elsaidy_sfx_on", enable ? 1 : 0);
+            PlayerPrefs.Save();
             if (_bgmSource != null)
-                _bgmSource.mute = IsMuted;
-            OnStatusMessage?.Invoke(IsMuted ? "Audio muted" : "Audio unmuted");
+                _bgmSource.mute = !MusicEnabled;
+            OnStatusMessage?.Invoke(enable ? "Audio ON" : "Audio MUTED");
             OnWorldStateChanged?.Invoke();
         }
 
@@ -602,26 +818,40 @@ namespace Elsaidy.Sro.World
         {
             if (!AutoHuntEnabled || !InWorld || SelfDead || _ws == null || !_ws.IsConnected) return;
             if (_autoPotCooldown > 0f) _autoPotCooldown -= dt;
+            if (_autoMpPotCooldown > 0f) _autoMpPotCooldown -= dt;
             if (_autoLootCooldown > 0f) _autoLootCooldown -= dt;
 
             _autoHuntTimer -= dt;
             if (_autoHuntTimer > 0f) return;
             _autoHuntTimer = 0.48f;
 
-            // Auto HP potion below 55%
-            if (_autoPotCooldown <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) < 0.55f)
+            // Auto HP potion using configured threshold
+            if (AutoHpPotEnabled && _autoPotCooldown <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) * 100f < AutoHpThreshold)
             {
                 _autoPotCooldown = 2.0f;
                 UseQuickHpPotion();
             }
 
+            // Auto MP potion using configured threshold
+            if (AutoMpPotEnabled && _autoMpPotCooldown <= 0f && SelfMaxMp > 0 && ((float)SelfMp / SelfMaxMp) * 100f < AutoMpThreshold)
+            {
+                _autoMpPotCooldown = 2.0f;
+                UseQuickMpPotion();
+            }
+
+            // Auto Berserk when 5 orbs full
+            if (AutoZerkEnabled && !ZerkActive && SelfZerkOrbs >= 5)
+            {
+                ActivateZerk();
+            }
+
             // Auto loot nearby ground drops
-            if (_autoLootCooldown <= 0f)
+            if (AutoLootEnabled && _autoLootCooldown <= 0f)
             {
                 foreach (var kv in _entities)
                 {
                     var e = kv.Value;
-                    if (e.Kind == "ground_item" && (e.Position - SelfPosition).sqrMagnitude <= 8f * 8f)
+                    if (e.Kind == "ground_item" && (e.Position - SelfPosition).sqrMagnitude <= 10f * 10f)
                     {
                         _autoLootCooldown = 1.0f;
                         _ws.SendLootPickup(e.Id);
@@ -630,13 +860,14 @@ namespace Elsaidy.Sro.World
                 }
             }
 
-            // Pause auto-move while player actively steers joystick
-            if (_controls != null && _controls.IsJoystickActive) return;
+            // Pause auto-move while player actively steers joystick or auto-walking to a destination
+            if (AutoWalkActive || (_controls != null && _controls.IsJoystickActive)) return;
 
             WorldEntity target = SelectedTarget;
-            if (target == null || target.Dead || target.Kind != "monster")
+            if (target == null || target.Dead || target.Kind != "monster" ||
+                (target.Position - SelfPosition).sqrMagnitude > AutoHuntRadius * AutoHuntRadius)
             {
-                target = FindNearestMonster(35f);
+                target = FindNearestMonster(AutoHuntRadius);
                 if (target != null) SelectTarget(target.Id);
             }
             if (target == null) return;
@@ -738,7 +969,7 @@ namespace Elsaidy.Sro.World
             _bgmSource.clip = clip;
             _bgmSource.loop = true;
             _bgmSource.volume = 0.35f;
-            _bgmSource.mute = IsMuted;
+            _bgmSource.mute = !MusicEnabled;
             _bgmSource.Play();
         }
 
@@ -867,6 +1098,7 @@ namespace Elsaidy.Sro.World
                 SelfXp = dto.self.xp;
                 SelfXpToNext = dto.self.xpToNext > 0 ? dto.self.xpToNext : 1;
                 SelfSp = dto.self.sp;
+                SelfStatPoints = dto.self.statPoints;
                 SelfStr = dto.self.str;
                 SelfInt = dto.self.@int;
                 SelfJade = dto.self.jade;
@@ -1282,9 +1514,10 @@ namespace Elsaidy.Sro.World
                     return;
                 }
 
-                // Ground or Jangan terrain tap -> click-to-move
+                // Ground or Jangan terrain tap -> click-to-move (cancels auto-walk)
                 if (!SelfDead && (hit.collider.gameObject == _groundPlane || hit.collider.gameObject.name.StartsWith("Terrain_")))
                 {
+                    CancelAutoWalk(true);
                     _ws.SendMoveClick(hit.point.x, hit.point.z);
                 }
             }
@@ -1436,6 +1669,25 @@ namespace Elsaidy.Sro.World
             return task;
         }
 
+        private async Task WaitForEntityDecodeSlotAsync()
+        {
+            while (true)
+            {
+                int f = Time.frameCount;
+                if (f != _entityDecodeFrame)
+                {
+                    _entityDecodeFrame = f;
+                    _entityDecodesThisFrame = 0;
+                }
+                if (_entityDecodesThisFrame < MaxEntityDecodesPerFrame)
+                {
+                    _entityDecodesThisFrame++;
+                    return;
+                }
+                await Task.Yield();
+            }
+        }
+
         private async Task<GameObject> LoadEntityPrototypeInternalAsync(string relPath)
         {
             try
@@ -1443,6 +1695,7 @@ namespace Elsaidy.Sro.World
                 string localPath = await _cache.EnsureFileAsync(relPath);
                 if (string.IsNullOrEmpty(localPath)) return null;
 
+                await WaitForEntityDecodeSlotAsync();
                 var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
                 string fileUri = new Uri(localPath).AbsoluteUri;
                 bool ok = await gltf.Load(fileUri);
@@ -1452,6 +1705,7 @@ namespace Elsaidy.Sro.World
                     return null;
                 }
 
+                await WaitForEntityDecodeSlotAsync();
                 var proto = new GameObject($"EntProto_{System.IO.Path.GetFileNameWithoutExtension(relPath)}");
                 proto.transform.SetParent(_entityProtoRoot, false);
                 bool instOk = await gltf.InstantiateMainSceneAsync(proto.transform);
@@ -1701,15 +1955,52 @@ namespace Elsaidy.Sro.World
         private void EnsureTargetRing()
         {
             if (_targetRing != null) return;
-            _targetRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _targetRing.name = "TargetRing";
+            _targetRing = new GameObject("TargetRing");
             _targetRing.transform.SetParent(transform, false);
-            _targetRing.transform.localScale = new Vector3(2.2f, 0.04f, 2.2f);
-            var col = _targetRing.GetComponent<Collider>();
-            if (col != null) Destroy(col);
-            var r = _targetRing.GetComponent<Renderer>();
-            if (r != null) r.material = CreateSafeMaterial(new Color(0.72f, 0.60f, 0.35f));
+
+            var mf = _targetRing.AddComponent<MeshFilter>();
+            mf.sharedMesh = BuildFlatRingMesh(32, 0.92f, 1.18f);
+
+            var mr = _targetRing.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _targetRingMat = CreateSafeMaterial(new Color(0.95f, 0.18f, 0.16f, 1f));
+            mr.sharedMaterial = _targetRingMat;
+
             _targetRing.SetActive(false);
+        }
+
+        private static Mesh BuildFlatRingMesh(int segments, float innerRadius, float outerRadius)
+        {
+            var mesh = new Mesh { name = "TargetRingMesh" };
+            var verts = new Vector3[segments * 2];
+            var tris = new int[segments * 6];
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (i / (float)segments) * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                verts[i * 2] = new Vector3(c * innerRadius, 0f, s * innerRadius);
+                verts[i * 2 + 1] = new Vector3(c * outerRadius, 0f, s * outerRadius);
+
+                int next = (i + 1) % segments;
+                int v0 = i * 2;
+                int v1 = v0 + 1;
+                int v2 = next * 2;
+                int v3 = v2 + 1;
+                int t = i * 6;
+                // Upward (+Y) winding in Unity left-handed coords
+                tris[t] = v0;
+                tris[t + 1] = v3;
+                tris[t + 2] = v1;
+                tris[t + 3] = v0;
+                tris[t + 4] = v2;
+                tris[t + 5] = v3;
+            }
+            mesh.vertices = verts;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void UpdateTargetRing()
@@ -1723,7 +2014,18 @@ namespace Elsaidy.Sro.World
             }
 
             if (!_targetRing.activeSelf) _targetRing.SetActive(true);
-            _targetRing.transform.position = new Vector3(target.Position.x, target.Position.y + 0.06f, target.Position.z);
+            float scale = target.Rarity == "unique" ? 1.85f : target.Rarity == "giant" ? 1.45f : 1.0f;
+            _targetRing.transform.position = new Vector3(target.Position.x, target.Position.y + 0.08f, target.Position.z);
+            _targetRing.transform.localScale = new Vector3(scale, 1f, scale);
+            if (_targetRingMat != null && _targetRingMat.HasProperty("_Color"))
+            {
+                Color c = target.Kind == "npc"
+                    ? new Color(0.22f, 0.92f, 0.42f, 1f)
+                    : target.Kind == "player"
+                        ? new Color(0.32f, 0.68f, 1f, 1f)
+                        : new Color(0.95f, 0.18f, 0.16f, 1f);
+                _targetRingMat.color = c;
+            }
         }
 
         private void UpdateCamera()

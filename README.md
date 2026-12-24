@@ -2,6 +2,8 @@
 
 Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, API 24+) connecting to the live server at `https://hag.elsaidy.org` (`wss://hag.elsaidy.org/ws`, `proto: 10`).
 
+> **New developers:** start with **[HANDOFF.md](HANDOFF.md)** for the complete architecture map, VPS/backend details, critical do-not-break guardrails, keystore setup, and operational runbooks.
+
 ## Progress Checklist
 - [x] **Phase 1 — Bootable Online MVP**
   - Headless GitHub Actions build (`RageAgainstThePixel/unity-setup@v3` + `activate-unity-license@v3` Personal license)
@@ -55,15 +57,25 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Guarded `WorldManager.CastSkillGroup()` with `HasLearnedSkillGroup()` so unlearned skills show `"Learn this skill first in SKL"` instead of `Server: ERR_UNKNOWN_SKILL`
   - Upgraded DB character `"Elsaidy"` to **Lv.80** (`STR 260`, `INT 140`, `50` stat pts, `500k` SP, `50M` Gold, `50,000` Silk / `5M` Jade, Bicheon/Cold/Lightning/Fire Lv.80, 51 skills, `sword08_c +7`, `shield08_c +5`, `heavy08_*_c +5`, full Admiral Avatar set + Devil/Angel Wing dresses in bag, 500× HP & MP pots)
 
+- [x] **In-App Auto-Update, Signing, Auto-Release & Handoff (Run #18)**
+  - GitHub Actions auto-versioning (`github.run_number` → `BuildInfo.cs` + `bundleVersionCode`/`bundleVersion`), optional permanent release keystore signing (graceful debug fallback), `permissions: contents: write`, and rolling `latest` GitHub Release (`Elsaidy.apk` + `app-version.json`)
+  - New `Assets/Scripts/Core/AppUpdater.cs` checking GitHub Releases (with VPS fallback at `https://hag.elsaidy.org/assets/downloads/app-version.json`), streaming via `DownloadHandlerFile`, handling Android 8+ unknown-apps prompt, and installing via dependency-free `UpdateFileProvider.java` + `ElsaidyUpdate.androidlib`
+  - Wired into Login screen (`v{BuildInfo.VersionName}` badge, silent check, glowing gold `UPDATE AVAILABLE` button + progress bar) and Settings → `ACCOUNT` (`CHECK FOR UPDATE` + progress bar)
+  - Full developer handoff guide at [HANDOFF.md](HANDOFF.md)
+
 ## Project Layout
-- `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`
+- `HANDOFF.md` — Full architecture, guardrails, and operational runbooks
+- `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `BuildInfo.cs`, `AppUpdater.cs`, `GameBootstrap.cs`
 - `Assets/Scripts/Net/` — `SroApiClient.cs`, `SroWsClient.cs`
 - `Assets/Scripts/World/` — `AssetCacheManager.cs`, `JanganWorldLoader.cs`, `CharacterPreview3D.cs`, `CharacterVisualComposer.cs`, `GameCatalogs.cs`, `WorldManager.cs`
 - `Assets/Scripts/Input/` — `TouchControls.cs`
 - `Assets/Scripts/UI/` — `SilkroadTheme.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`
+- `Assets/Plugins/Android/` — `ElsaidyUpdate.androidlib/`, `UpdateFileProvider.java`
 - `Assets/Editor/` — `BuildScript.cs` (`BuildScript.BuildAndroid`)
 
 ## CI Build
 GitHub Actions workflow: `.github/workflows/build-unity-apk.yml`
 Required repository secrets: `UNITY_EMAIL`, `UNITY_PASSWORD`
+Optional signing secrets (recommended — see [HANDOFF.md](HANDOFF.md)): `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASS`
 Artifact: `Elsaidy-Unity-APK` (`Builds/Android/Elsaidy-Unity.apk`)
+Rolling Release: `latest` (`Elsaidy.apk`, `app-version.json`)

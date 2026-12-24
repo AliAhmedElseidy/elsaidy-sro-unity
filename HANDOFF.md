@@ -1,0 +1,218 @@
+# Elsaidy Silkroad Mobile — Developer Handoff Guide
+
+> Last updated: **Run #18** (`2026-12-25`)
+> Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
+
+---
+
+## 1. Executive Overview & Live URLs
+
+**Elsaidy Silkroad Mobile** is a native Android 3D MMORPG client built in **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, `Gamma`, `minSdkVersion 24`) that connects directly to the live **vSRO 1.188-based Silkroad Web Game** backend running on the VPS.
+
+| Resource | Value |
+| --- | --- |
+| Live HTTPS Base URL | `https://hag.elsaidy.org` |
+| Live WebSocket URL | `wss://hag.elsaidy.org/ws` (`proto: 10`, `worldId: "world1"`) |
+| Assets CDN Base URL | `https://hag.elsaidy.org/assets/` |
+| Asset Pack Index | `https://hag.elsaidy.org/assets/packs/packs.json` (`no-cache`) |
+| GitHub Repository | `https://github.com/AliAhmedElseidy/elsaidy-sro-unity` (**Public**, HTTP 200) |
+| Git SSH Remote | `git@github.com:AliAhmedElseidy/elsaidy-sro-unity.git` (`branch: main`) |
+| Primary Update Feed | `https://github.com/AliAhmedElseidy/elsaidy-sro-unity/releases/download/latest/app-version.json` |
+| VPS Mirror Update Feed | `https://hag.elsaidy.org/assets/downloads/app-version.json` (`no-cache`) |
+| Unity Version | **`2022.3.62f3` LTS** (revision `96770f904ca7`) |
+| Android Package ID | `org.elsaidy.sro.unity` |
+| FileProvider Authority | `com.elsaidy.sromobile.fileprovider` |
+| Product Name | `Elsaidy` |
+| Unity Project Path | `/opt/sro-mobile/unity-app/` |
+| Backend App Path | `/opt/sro-mobile/app/` (**do not modify gameplay source from Unity tasks**) |
+
+### Coordinate Conversion (`ProtocolConfig.cs` ↔ `server/db.js`)
+- `Scale = 0.15f`, `OffX = -38880f`, `OffZ = -26496f`, `RegionSize = 1920f`, sector width `288` units.
+- `gameX = 0.15 * (regionX * 1920 + localX) - 38880`
+- `gameZ = 0.15 * (regionZ * 1920 + localZ) - 26496`
+- `gx = (x + 38880) / 288`, `gz = (z + 26496) / 288`
+
+---
+
+## 2. VPS & Backend Architecture
+
+### Services
+- **MSSQL Database (Docker)**: container `sro-mssql` (`mcr.microsoft.com/mssql/server:2022-latest`).
+  - `SRO_VT_ACCOUNT`: `TB_User`, `SK_Silk` (`silk_own`).
+  - `SRO_VT_SHARD`: `_Char`, `_User`, `_CharSkillMastery`, `_CharSkill`, `_Inventory`, `_Items`, `_RefObjCommon`, `_RefObjItem` (`MaxStack`), `_RefSkill`.
+  - `SRO_WEB_GAME`: `WebWallet` (`jadeUnits`: `1 Silk = 100 Jade`, `1 Jade = 100 jadeUnits`), `WebCharInventory` (`Kap='equip'`, slots `8/9/10` hold `avatarDress`/`avatarHat`/`avatarAttach`), `WebCharInventoryEk`, `WebCharStyle`, `WebCharZone`.
+- **Node.js Game Server (PM2)**: process `sro-mobile` listening on `127.0.0.1:3000`.
+  - Config: `/opt/sro-mobile/app/server/config.json` (note: `db.js` expects `new Db(cfg.sql)`, not `cfg`).
+  - Key server files: `server.js`, `gameloop.js`, `combat.js`, `kalicilik.js`, `charcreate.js`, `admin_mall.js`, `routes_auth.js`, `schemas.json`, `db.js`, `data/{items,skills,modelmap,npcshops,teleporters}.json`.
+  - Reference formulas: `maxHp = floor(STR * 10 * 1.02^(L-1))`, `maxMp = floor(INT * 10 * 1.02^(L-1))`.
+  - Stat allocation WS: C2S `stats.allocate` (`op=32`, `{str, int}` delta) → S2C `stats.update` (`op=146`, `{base:{str, int, unspent}, derived, hp, mp}`).
+- **Nginx + Cloudflare CDN**: `/etc/nginx/sites-available/hag.elsaidy.org`
+  - `/assets/packs/packs.json` and `/assets/downloads/app-version.json`: `Cache-Control: no-cache, must-revalidate` (`always`) so updates are immediate.
+  - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
+  - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
+- **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
+  - `jangan_core_v2.zip`: **1,766 files, `63,475,209` bytes (`60.53 MB`)**, `required: true` — Jangan terrain/splat/statics, priority town/gate/dragon GLBs (~250m around `9650,1520`), north-up `map_unity/` JPGs, `ui/{equip,underbar,cursors,markers}/`, `map/ui/`, starter mobs/NPCs, weapons, icons, `jangan_town.ogg`, `jangan_field.ogg`.
+  - `jangan_full_v1.zip`: **2,493 files, `301,208,688` bytes (`287.25 MB`)**, `required: false` — ALL Jangan statics, ALL mobs/NPCs, ALL 16 character styles, ALL `ground/tiles/*.png`, weapons, icons, and music.
+  - `packs.json`: `version: 2`, lists both packs with `{id, name, description, url, sizeBytes, fileCount, version, required}`.
+  - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
+- **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
+  - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).
+  - Files: `world_parchment.jpg` (`1024×341`), `jangan_town.jpg` (`1024×1024`, `X: 8064..11232, Z: -288..2880`), `jangan_minimap.jpg` (`1024×1024`, `X: 8928..10368, Z: 864..2304`), `jangan_province.jpg`, `jangan_parchment.jpg`, `donwhang.jpg`, `hotan.jpg`, `samarkand.jpg`.
+- **VPS APK Downloads Directory**: `/opt/sro-mobile/app/client/assets/downloads/` (served at `https://hag.elsaidy.org/assets/downloads/`).
+- **Raw PC Client Reference**: `/opt/sro-mobile/pc-client/VSRO_Client/` (`3.7G`) — original vSRO 1.188 client assets for future zone/UI/audio extraction.
+
+---
+
+## 3. Unity Client Architecture (`/opt/sro-mobile/unity-app/`)
+
+### Key Packages (`Packages/manifest.json`)
+- `com.unity.cloud.gltfast`: `6.10.1` (`.glb` runtime loader)
+- `com.unity.cloud.ktx`: `3.5.0` (KTX2/BasisU texture decoding inside `.glb`s)
+- `com.endel.nativewebsocket`: UPM Git (`wss://` client)
+- `com.unity.ugui`: `1.0.0` + built-in Physics, Animation, Audio, ImageConversion, JSONSerialize, UnityWebRequest modules.
+
+### File-by-File Map (`Assets/`)
+
+#### `Assets/Editor/`
+- **`BuildScript.cs`** (global namespace): Headless CI entry point `BuildScript.BuildAndroid()`. Reads `APP_VERSION_CODE` / `APP_VERSION_NAME`, syncs `BuildInfo.cs`, configures `org.elsaidy.sro.unity` (`IL2CPP`, `ARM64`, `OptimizeSize`, API 24+, landscape), optionally applies permanent keystore from env vars (gracefully falls back to debug keystore), enforces the 6 lightweight always-included shaders (actively stripping `Standard` & `Legacy Shaders/Diffuse`), writes `Assets/Scenes/Main.unity`, builds `Builds/Android/Elsaidy-Unity.apk`.
+
+#### `Assets/Scripts/Core/`
+- **`ProtocolConfig.cs`**: Server endpoints, `proto: 10`, `Scale/OffX/OffZ`, REST path constants, WS opcode name constants, `VsroToGame` / `GameToVsro`.
+- **`BuildInfo.cs`**: Auto-generated `VersionCode` & `VersionName` updated by CI (`github.run_number` / `0.1.<run_number>`) and `BuildScript.cs`.
+- **`AppUpdater.cs`**: In-app APK auto-updater. Checks GitHub Releases `latest/app-version.json?t=<ticks>` with fallback to `hag.elsaidy.org/assets/downloads/app-version.json`. Streams APK via `DownloadHandlerFile` to `Application.persistentDataPath/update/Elsaidy.apk.part`, atomically renames, checks Android 8+ `canRequestPackageInstalls()`, and triggers native package installer via dependency-free `UpdateFileProvider` (with `Application.OpenURL` fallback).
+- **`GameBootstrap.cs`**: `[RuntimeInitializeOnLoadMethod(AfterSceneLoad)]` entry point (`[ElsaidyApp]`, `DontDestroyOnLoad`). Creates `EventSystem` + wires `SroApiClient`, `SroWsClient`, `AssetCacheManager`, `JanganWorldLoader`, `CharacterPreview3D`, `TouchControls`, `WorldManager`, and `RuntimeUI` inside defensive `try/catch` blocks.
+
+#### `Assets/Scripts/Net/`
+- **`SroApiClient.cs`**: REST client (`server-info`, `status`, `security-questions`, `register`, `login`, `session`, `logout`, `me`, `characters` list/create/delete, `enter` → WS ticket). Stores saved session in `PlayerPrefs`.
+- **`SroWsClient.cs`**: `NativeWebSocket` `{t, d, q}` JSON framing covering `hello → auth → auth.ok → zone.init → zone.ready`, `move.click`/`stop`, `target.set`/`clear`, `combat.attack`/`stop`, `entity.*`, `inventory`/`equip`, `chat.*`, `mastery.raise`, `skill.learn`/`skill.cast`, `mall.*`, `npc.*`/`teleport`, `stats.allocate`/`stats.update`, `buffs.update`, `respawn`.
+
+#### `Assets/Scripts/Input/`
+- **`TouchControls.cs`**: Floating joystick vector, single-finger orbit yaw/pitch, 2-finger pinch zoom, tap raycast selection, and `CameraMode` (`2D` fixed 42°, `3D` horizontal orbit 32°, `3D+` free 12°..65°).
+
+#### `Assets/Scripts/World/`
+- **`AssetCacheManager.cs`**: Persistent disk cache at `Application.persistentDataPath/sro_cache/`. Fetches `packs.json`, streams ZIP packs via `DownloadHandlerFile`, extracts on background `Task.Run` (`System.IO.Compression`, zip-slip guarded), tracks `<packId>.done` stamps, supports single-file HTTP fallback + cached `Sprite` icon/map loading (`GetTotalCacheBytes`, `ClearAllCache`).
+- **`JanganWorldLoader.cs`**: Parses binary `MMHF` v1 `heights.bin` + `splat/jangan_province.bin`, builds chunked terrain meshes with `ground/tiles/*.png` palette sampling on `Mobile/Diffuse` (neutral earth/olive init — zero white flash), distance-streams `statics.json` `.glb`s with prototype caching, exposes `CenterChunkReady` for smooth fade-in.
+- **`CharacterVisualComposer.cs`**: Retargets equipped Avatar & Armor `SkinnedMeshRenderer`s onto the animated 43-joint `Bip01` skeleton of `base.glb` (`updateWhenOffscreen = true`), hides covered naked body meshes (never `face`), attaches weapons (`Bip01 R HandMid` / `R Hand`), shields (`Bip01 L Hand` / `L Forearm`), and wings (`wing.glb`). Used in BOTH live world and `CharacterPreview3D`.
+- **`CharacterPreview3D.cs`**: Dedicated preview `Camera` + `RenderTexture` with bright 360° spotlight lighting for live rotating character + weapon/avatar preview in Create Character and 3D Character Profile (`ShowEquipped`).
+- **`GameCatalogs.cs`**: Client catalogs (skills, masteries, starter gear, Jangan mobs/NPCs, teleport points) + tier-stripping `ResolveWeaponGlb`, `ResolveGearGlb`, and gender-aware `ResolveItemIconPath`.
+- **`WorldManager.cs`**: Entity spawning/updates, `AndroidSafeMaterialGenerator` (glTFast PBR/KTX2 → `Mobile/Diffuse` with zero magenta/white models), 2/frame `.glb` time-slicing, 360° dual directional + `AmbientMode.Trilight` lighting, daytime sky/fog, procedural flat 3D Target Selection Ring (`Unlit/Color`, red/green), music/SFX, auto-hunt/potion/loot/walk loops, `HasLearnedSkillGroup()` guard before `skill.cast`.
+
+#### `Assets/Scripts/UI/`
+- **`SilkroadTheme.cs`**: Startup procedural sprite generator (cached statically, zero external shaders): 9-sliced obsidian/antique-gold bevel panels with corner diamonds, bronze-gold metallic headers, gold/dark/red buttons, tab sprites, glossy vertical HP/MP/EXP bars, 256×256 metallic circle medallions, recessed slots, ruby-gold Zerk orbs, chat fade gradient, directional chevron arrow, spotlight backdrop.
+- **`RuntimeUI.cs`** (`partial`): 3-Canvas architecture (`StaticHudCanvas` sort 10, `DynamicHudCanvas` sort 11 with **no** `GraphicRaycaster`, `ModalCanvas` sort 15) inside `SafeAreaFitter` + `CanvasScaler(1280×720 Expand)`. Houses Login (with version badge, auto-update button/progress bar, lobby art/music), Patcher, Char Select, Create Character (live 3D preview), floating top-left medallion HUD, real-time `128×128` CPU circular scrolling Jangan minimap (zero `Mask`), borderless chat, `F1–F4` × 8 combat cluster, `0.18s` throttled updates with string caching, `"ENTERING JANGAN..."` fade, sleep overlay, error overlay.
+- **`RuntimeModals.cs`** (`partial`): `SKL` (Skills & Masteries + slot assign), `INV` (real vSRO `ui/equip/slot_*.png` silhouettes + bag grid), `F10` (Item Mall + Silk balance), `NPC` (Shop Buy/Sell, Teleporter, Dialog), Chat Drawer.
+- **`RuntimeSromPanels.cs`** (`partial`): Right-side Hamburger Menu Drawer (`≡`), 3D `CHAR` Profile + `STR`/`INT` stat allocator, Auto-Hunt & Auto-Potion Config (`COMBAT`/`RECOVERY`), 2-Column real parchment Jangan/World Map + Auto-Walk (`24×24` player arrow), Settings (`AUDIO`/`GRAPHICS`/`PACKS`/`ACCOUNT` incl. `CHECK FOR UPDATE` / `UPDATE`).
+
+#### `Assets/Plugins/Android/`
+- **`ElsaidyUpdate.androidlib/`** (`project.properties`, `AndroidManifest.xml`, `res/xml/file_paths.xml`): Unity 2022.3-compliant Android Library plugin declaring `REQUEST_INSTALL_PACKAGES` and `UpdateFileProvider` (loose `Assets/Plugins/Android/res/` is **obsolete and throws an exception** in Unity 2022.3 LTS!).
+- **`UpdateFileProvider.java`**: Zero-dependency read-only `ContentProvider` serving APKs strictly from `<externalFilesDir>/update/` or `<filesDir>/update/` with canonical path validation (zero AndroidX Gradle dependency required).
+
+#### `Assets/link.xml`
+Preserves `UnityEngine.PhysicsModule`, `UnityEngine.AnimationModule`, `UnityEngine.AudioModule`, `UnityEngine.UnityWebRequestAudioModule`, `UnityEngine.UI`, `System.IO.Compression`, `System.IO.Compression.FileSystem`, `glTFast`, and `Ktx` against IL2CPP stripping.
+
+---
+
+## 4. CRITICAL DO-NOT-BREAK GUARDRAILS
+
+1. **NEVER add `"Standard"` or `"Legacy Shaders/Diffuse"` to `m_AlwaysIncludedShaders`:** It explodes shader variants and hangs GitHub Actions CI for 39+ minutes. Keep ONLY the 6 lightweight shaders in `BuildScript.cs`: `UI/Default`, `Sprites/Default`, `Unlit/Color`, `Unlit/Texture`, `Unlit/Transparent Cutout`, `Mobile/Diffuse`.
+2. **NEVER use `VerticalLayoutGroup`, `HorizontalLayoutGroup`, `GridLayoutGroup`, `ContentSizeFitter`, `ScrollRect`, or `Mask` in programmatic UI:** Causes Run #8-style blank screens / clipping / GC spikes on Android. Always use normalized `anchorMin`/`anchorMax` inside `SafeAreaFitter`.
+3. **Preserve `Assets/link.xml`:** Removing `PhysicsModule` breaks `CapsuleCollider`; removing `System.IO.Compression*` breaks ZIP pack extraction; removing `glTFast`/`Ktx` breaks `.glb`/KTX2 models on IL2CPP.
+4. **Keep `raycastTarget = false` on non-interactive UI & keep `DynamicHudCanvas` without a `GraphicRaycaster`:** Critical for mobile touch FPS.
+5. **Never place `[Header(...)]` on C# auto-properties:** Causes `CS0592` compile error (only valid on fields).
+6. **Never use loose `Assets/Plugins/Android/res/`:** Unity 2022.3 throws `OBSOLETE - Providing Android resources in Assets/Plugins/Android/res was removed`. Keep resources inside `*.androidlib/`.
+7. **Never commit `*.keystore`, `*.jks`, or passwords:** Already ignored in `.gitignore`. Permanent keystore lives ONLY on VPS at `/root/elsaidy-keystore/elsaidy-release.keystore` (`chmod 600`) and in GitHub Secrets.
+8. **Never double-decompress HTTP `Content-Encoding: gzip`:** `UnityWebRequest` auto-decompresses gzip responses when the server sends `Content-Encoding: gzip`.
+9. **Keep `m_ColorSpace: 0` (Gamma) and `IL2CPP` + `ARM64` + `OptimizeSize`:** Required for fast CI (~5–6 min), proper UI/shader colors, and modern 64-bit Android compatibility.
+10. **Keep `AndroidManifest.xml` authority & `AppUpdater.FileProviderAuthority` identical:** Both must equal `"com.elsaidy.sromobile.fileprovider"`.
+11. **Do NOT modify `/opt/sro-mobile/app/server/` or `/opt/sro-mobile/app/client/src/`** during Unity client tasks.
+
+---
+
+## 5. Operational Runbooks
+
+### A. Build & Push Unity Client Changes
+```bash
+cd /opt/sro-mobile/unity-app
+git status
+git add -A
+git commit -m "Describe change"
+GIT_TERMINAL_PROMPT=0 git push origin main
+```
+SSH deploy key (`/root/.ssh/id_ed25519`) is already configured for `origin`. Every push to `main` automatically triggers `.github/workflows/build-unity-apk.yml`, increments `versionCode = github.run_number` (`0.1.<run_number>`), uploads artifact `Elsaidy-Unity-APK`, and updates the rolling GitHub Release `latest` (`Elsaidy.apk` + `app-version.json`).
+
+### B. Add Permanent Android Keystore Secrets to GitHub
+The permanent release keystore has already been generated at `/root/elsaidy-keystore/elsaidy-release.keystore` (`chmod 600`). Until these secrets are added, CI gracefully falls back to Unity's default debug keystore (meaning in-place APK upgrades across CI runs require matching signatures once you add the secrets!).
+
+1. Print secrets privately in Termius:
+   ```bash
+   cat /root/elsaidy-keystore/SECRETS_TO_ADD_TO_GITHUB.txt
+   ```
+2. Open GitHub → `AliAhmedElseidy/elsaidy-sro-unity` → **Settings → Secrets and variables → Actions → New repository secret**.
+3. Add all 4 secrets exactly as named:
+   - `ANDROID_KEYSTORE_B64`
+   - `ANDROID_KEYSTORE_PASS`
+   - `ANDROID_KEY_ALIAS` (`elsaidy`)
+   - `ANDROID_KEY_PASS`
+4. Keep an offline encrypted backup of `/root/elsaidy-keystore/elsaidy-release.keystore` — **losing it prevents in-place upgrades of installed APKs.**
+5. Verify on the next CI run log: `[BuildScript] Using permanent release keystore (alias: elsaidy).`
+
+*(Required existing Unity secrets: `UNITY_EMAIL`, `UNITY_PASSWORD`.)*
+
+### C. Rebuild & Publish ZIP Resource Packs
+1. Place any new Unity-compatible assets under `/opt/sro-mobile/app/client/assets/` (e.g., `map_unity/*.jpg` converted via Pillow from `.webp` since Unity doesn't natively decode WebP cleanly via `ImageConversion.LoadImage`).
+2. Package into a **new versioned filename** (e.g., `jangan_core_v3.zip`) using Python `zipfile.ZIP_DEFLATED` with paths relative to `/opt/sro-mobile/app/client/assets/` so extraction into `sro_cache/` matches `AssetCacheManager` paths verbatim.
+3. Update `/opt/sro-mobile/app/client/assets/packs/packs.json` (`id`, `url`, `sizeBytes`, `fileCount`, `version`). Never overwrite an old immutable `.zip` filename in place — Cloudflare caches `.zip` with `max-age=31536000, immutable`!
+4. Update the pack ID string in `RuntimeUI.cs` (patcher) & `RuntimeSromPanels.cs` (Settings → `PACKS`) when bumping `jangan_core_v*`.
+5. No Nginx restart needed for new pack files (only if editing `/etc/nginx/sites-available/hag.elsaidy.org`, then run `nginx -t && systemctl reload nginx`).
+
+### D. Backup & Edit Characters in MSSQL (`sro-mssql`)
+Always back up the character row(s) first before writing! Run a quick Node script using the server's own driver (`/opt/sro-mobile/app/server/db.js`):
+```bash
+node -e '
+const fs = require("fs");
+const { Db } = require("/opt/sro-mobile/app/server/db.js");
+const cfg = JSON.parse(fs.readFileSync("/opt/sro-mobile/app/server/config.json", "utf8"));
+(async () => {
+  const db = new Db(cfg.sql); // IMPORTANT: pass cfg.sql, NOT cfg!
+  const rows = await db.query("SELECT CharID, CharName16, CurLevel, Strength, Intellect, RemainStatPoint, RemainSkillPoint, RemainGold FROM SRO_VT_SHARD.._Char WHERE CharName16 = @n", { n: "Elsaidy" });
+  console.log(rows);
+  process.exit(0);
+})();
+'
+```
+- Remember `_RefObjItem` (not `_RefObjCommon`) stores `MaxStack`.
+- `items.json['items']` is an **array**, not a dict.
+- Restart `pm2 restart sro-mobile` after offline DB edits if the character or wallet might be cached in memory.
+
+### E. Trigger & Verify In-App Auto-Updates
+1. Push a commit to `main` (or manually trigger **Actions → Build Unity Android APK → Run workflow**).
+2. Confirm the **Release `latest`** at `https://github.com/AliAhmedElseidy/elsaidy-sro-unity/releases/tag/latest` contains both `Elsaidy.apk` and `app-version.json` with incremented `versionCode`.
+3. Optionally mirror `app-version.json` to `/opt/sro-mobile/app/client/assets/downloads/app-version.json` as backup (`Cache-Control: no-cache, must-revalidate` already configured).
+4. On Android device with an older APK (`BuildInfo.VersionCode < release.versionCode`):
+   - Launch → Login screen silently checks feed → glowing gold **`UPDATE AVAILABLE (v0.1.X)`** button appears top-right.
+   - Or open **Menu (`≡`) → Settings → `ACCOUNT` → `CHECK FOR UPDATE`**.
+   - On first update (Android 8+), user may be prompted once to enable **Install unknown apps** for Elsaidy; tap `UPDATE` again to install immediately without re-downloading.
+   - Note: `UpdateFileProvider` eliminates any `androidx.core` Gradle dependency; if an older device blocks direct intent, `AppUpdater` falls back to `Application.OpenURL(apkUrl)`.
+
+---
+
+## 6. Project Status & Next Roadmap
+
+### Completed Milestones (Runs #1–#18)
+- **Runs #1–#9**: Unity `2022.3.62f3` LTS scaffold, GitHub Actions Personal license activation, `IL2CPP ARM64 OptimizeSize`, Gamma color space, stripped `Standard`/`Legacy Shaders/Diffuse` (5–6 min CI builds), fixed `CS0592`, live REST/WS login & combat MVP.
+- **Run #10**: `heights.bin` (`MMHF` v1) + `splat/jangan_province.bin` chunked terrain, `statics.json` distance streaming, `AssetCacheManager`, responsive `SafeAreaFitter` + `Expand` CanvasScaler.
+- **Run #11**: `Assets/link.xml`, `com.unity.cloud.ktx`, `AndroidSafeMaterialGenerator` (real textures, zero white/magenta `.glb`s), daytime Silkroad sky, circular HUD.
+- **Run #12**: 360° dual-light + `AmbientMode.Trilight`, real Silkroad icons, weapon attach, radar minimap, chat drawer, `INV`/`CHAR`, nameplates, floating dmg, EXP bar, Auto-Hunt, Jangan music.
+- **Run #13**: Lobby artwork/music, full Character Create/Delete (`charcreate.js`), first-launch patcher, portrait frame, clean NPC target bar.
+- **Run #14**: JOB SRO HUD (`F1–F4` × 8 hotbar, Zerk orbs, potion counters, `SLEEP`), live 3D `CharacterPreview3D`, `SKL`/`F10`/NPC modals, terrain base-color flash fix.
+- **Run #15**: Versioned ZIP packs (`jangan_core_v1.zip`, `jangan_full_v1.zip`) + Nginx `immutable` CDN caching, background `Task.Run` unzip, 3-Canvas UI split, `0.18s` throttling, 2/frame `.glb` time-slicing, Menu Drawer, 3D `CHAR` + `STR`/`INT` allocator, Auto Config, `2D/3D/3D+` camera, 2-Column Map + Auto-Walk, Settings, 3D Target Ring.
+- **Run #16**: `SilkroadTheme.cs` ornate 9-sliced gold/obsidian UI engine, north-up `map_unity/` JPG parchment maps, `jangan_core_v2.zip` (`packs.json` v2), floating portrait medallion, CPU circular scrolling Jangan minimap (zero `Mask`), real `ui/equip/slot_*.png` silhouettes.
+- **Run #17**: `CharacterVisualComposer.cs` (43-joint `Bip01` skinned Avatar/Armor retargeting + weapons/shields/wings in world & 3D Profile), tier-stripping `GameCatalogs.cs`, fixed `24×24` map player arrow, `HasLearnedSkillGroup()` guard against `ERR_UNKNOWN_SKILL`, `"Elsaidy"` upgraded to Lv.80 + Admiral Avatar + Elysium Pegasus gear.
+- **Run #18**: Permanent VPS Android release keystore generated (never committed), GitHub Actions auto-versioning (`BuildInfo.cs`) + optional keystore signing + rolling `latest` GitHub Release (`Elsaidy.apk` + `app-version.json`), `AppUpdater.cs` + `ElsaidyUpdate.androidlib` + dependency-free `UpdateFileProvider.java`, Login & Settings → `ACCOUNT` auto-update UI, and this handoff guide.
+
+### Next Roadmap
+1. **Unique Bosses UI**: Spawn/kill announcements, boss tracker tab on Map/Menu, crown nameplate badge & drop banner for Tiger Girl / Uruchi / Isyutaru / Lord Yarkan / Demon Shaitan.
+2. **Job System (Trader / Hunter / Thief)**: Job suit visual switching via `CharacterVisualComposer`, caravan/NPC trade UI, wanted star/rank HUD badges.
+3. **Alchemy +1..+12 Weapon/Armor Glow**: Socketed/additive particle & emissive shader glow tiers matched to item `optLevel` (using lightweight particle/unlit materials — never `Standard`!).
+4. **Arabic RTL UI Support**: Full Arabic localization toggle + proper Arabic shaping/BiDi helper (no Unity built-in RTL) with Cairo/Noto font fallback.
+5. **Donwhang, Hotan & Samarkand ZIP Packs**: Expand `JanganWorldLoader` into a multi-zone loader consuming `donwhang_v1.zip`, `hotan_v1.zip`, and `samarkand_v1.zip` over the same Cloudflare CDN pipeline.

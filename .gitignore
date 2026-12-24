@@ -31,9 +31,11 @@
 *.opendb
 *.VC.db
 
-# Builds & Packages
+# Builds, Packages & Signing Secrets
 *.apk
 *.aab
+*.keystore
+*.jks
 *.unitypackage
 *.app
 crashlytics-build.properties

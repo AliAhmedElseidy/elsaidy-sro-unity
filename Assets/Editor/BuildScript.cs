@@ -19,8 +19,13 @@ public static class BuildScript
     {
         Debug.Log("[BuildScript] Preparing Android build...");
 
+        int versionCode = ResolveVersionCode();
+        string versionName = ResolveVersionName(versionCode);
+        WriteBuildInfoIfChanged(versionCode, versionName);
+
         EnsureMainScene();
-        ConfigureAndroidPlayerSettings();
+        ConfigureAndroidPlayerSettings(versionCode, versionName);
+        ConfigureAndroidSigning();
         EnsureAlwaysIncludedShaders();
         AssetDatabase.SaveAssets();
 
@@ -50,7 +55,78 @@ public static class BuildScript
             throw new Exception($"[BuildScript] Android build failed: {summary.result} (errors: {summary.totalErrors})");
         }
 
-        Debug.Log($"[BuildScript] Android build succeeded: {OutputApkPath} ({summary.totalSize} bytes)");
+        Debug.Log($"[BuildScript] Android build succeeded: {OutputApkPath} v{versionName} (code {versionCode}, {summary.totalSize} bytes)");
+    }
+
+    private const string BuildInfoPath = "Assets/Scripts/Core/BuildInfo.cs";
+
+    private static int ResolveVersionCode()
+    {
+        string raw = Environment.GetEnvironmentVariable("APP_VERSION_CODE");
+        if (!string.IsNullOrWhiteSpace(raw) && int.TryParse(raw.Trim(), out int parsed) && parsed > 0)
+            return parsed;
+        return 1;
+    }
+
+    private static string ResolveVersionName(int versionCode)
+    {
+        string raw = Environment.GetEnvironmentVariable("APP_VERSION_NAME");
+        if (!string.IsNullOrWhiteSpace(raw))
+            return raw.Trim();
+        return $"0.1.{versionCode}";
+    }
+
+    private static void WriteBuildInfoIfChanged(int versionCode, string versionName)
+    {
+        string safeName = versionName.Replace("\\", string.Empty).Replace("\"", string.Empty);
+        string content =
+            "namespace Elsaidy.Sro.Core\n" +
+            "{\n" +
+            "    /// <summary>\n" +
+            "    /// Auto-updated by CI (.github/workflows/build-unity-apk.yml) and BuildScript.BuildAndroid()\n" +
+            "    /// from github.run_number.\n" +
+            "    /// </summary>\n" +
+            "    public static class BuildInfo\n" +
+            "    {\n" +
+            $"        public const int VersionCode = {versionCode};\n" +
+            $"        public const string VersionName = \"{safeName}\";\n" +
+            "    }\n" +
+            "}\n";
+
+        string dir = Path.GetDirectoryName(BuildInfoPath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            Directory.CreateDirectory(dir);
+
+        if (File.Exists(BuildInfoPath) && File.ReadAllText(BuildInfoPath) == content)
+            return;
+
+        File.WriteAllText(BuildInfoPath, content);
+        AssetDatabase.ImportAsset(BuildInfoPath, ImportAssetOptions.ForceSynchronousImport);
+        Debug.Log($"[BuildScript] Updated {BuildInfoPath} -> v{safeName} (code {versionCode})");
+    }
+
+    private static void ConfigureAndroidSigning()
+    {
+        string ksPath = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PATH");
+        string ksPass = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PASS");
+        string keyAlias = Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS");
+        string keyPass = Environment.GetEnvironmentVariable("ANDROID_KEY_PASS");
+
+        if (!string.IsNullOrEmpty(ksPath) && File.Exists(ksPath) &&
+            !string.IsNullOrEmpty(ksPass) && !string.IsNullOrEmpty(keyAlias))
+        {
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = ksPath;
+            PlayerSettings.Android.keystorePass = ksPass;
+            PlayerSettings.Android.keyaliasName = keyAlias;
+            PlayerSettings.Android.keyaliasPass = !string.IsNullOrEmpty(keyPass) ? keyPass : ksPass;
+            Debug.Log($"[BuildScript] Using permanent release keystore (alias: {keyAlias}).");
+        }
+        else
+        {
+            PlayerSettings.Android.useCustomKeystore = false;
+            Debug.Log("[BuildScript] Keystore secrets not set — falling back to default Unity debug keystore.");
+        }
     }
 
     private static void EnsureMainScene()
@@ -89,14 +165,14 @@ public static class BuildScript
         };
     }
 
-    private static void ConfigureAndroidPlayerSettings()
+    private static void ConfigureAndroidPlayerSettings(int versionCode, string versionName)
     {
         PlayerSettings.companyName = "Elsaidy";
         PlayerSettings.productName = "Elsaidy";
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.bundleVersion = versionName;
 
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "org.elsaidy.sro.unity");
-        PlayerSettings.Android.bundleVersionCode = 1;
+        PlayerSettings.Android.bundleVersionCode = versionCode;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
 

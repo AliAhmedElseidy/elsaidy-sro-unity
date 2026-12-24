@@ -147,6 +147,18 @@ namespace Elsaidy.Sro.UI
         private Button _resumeBtn;
         private Text _serverStatusText;
         private Text _loginStatusText;
+        private Button _loginUpdateBtn;
+        private Text _loginUpdateBtnText;
+        private GameObject _loginUpdateBarRoot;
+        private Image _loginUpdateBarFill;
+        private Text _loginUpdateStatus;
+        private AppVersionDto _availableUpdate;
+        private bool _updateDownloading;
+        private bool _updateChecking;
+        private Text _settingsUpdateStatus;
+        private Image _settingsUpdateBarFill;
+        private Button _settingsUpdateBtn;
+        private Text _settingsUpdateBtnText;
         private bool _registerMode;
         private int _defaultQuestionId = 1;
 
@@ -379,6 +391,7 @@ namespace Elsaidy.Sro.UI
             _world?.StartLobbyMusic();
             ShowScreen(ScreenMode.Login);
             CheckServerStatus();
+            CheckForAppUpdateAsync(false);
         }
 
         private void OnDestroy()
@@ -551,6 +564,90 @@ namespace Elsaidy.Sro.UI
             });
         }
 
+        private async void CheckForAppUpdateAsync(bool interactive)
+        {
+            if (_updateChecking || _updateDownloading) return;
+            _updateChecking = true;
+            if (interactive && _settingsUpdateStatus != null)
+                _settingsUpdateStatus.text = "Checking for updates...";
+
+            AppVersionDto found = null;
+            try
+            {
+                found = await AppUpdater.CheckForUpdateAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RuntimeUI] Update check error: {ex.Message}");
+            }
+            finally
+            {
+                _updateChecking = false;
+            }
+
+            _availableUpdate = found;
+            RefreshUpdateUiWidgets();
+
+            if (interactive)
+            {
+                string msg = found != null
+                    ? $"Update available: v{found.versionName}"
+                    : AppUpdater.LastCheckStatus;
+                if (_settingsUpdateStatus != null) _settingsUpdateStatus.text = msg;
+                ShowToast(msg);
+            }
+        }
+
+        private async void StartAppUpdateDownloadAsync()
+        {
+            if (_updateDownloading || _availableUpdate == null) return;
+            _updateDownloading = true;
+            AppVersionDto target = _availableUpdate;
+
+            if (_loginUpdateBarRoot != null) _loginUpdateBarRoot.SetActive(true);
+            if (_loginUpdateBtn != null) _loginUpdateBtn.interactable = false;
+            if (_settingsUpdateBtn != null) _settingsUpdateBtn.interactable = false;
+            if (_loginUpdateStatus != null) _loginUpdateStatus.text = $"Preparing v{target.versionName}...";
+            if (_settingsUpdateStatus != null) _settingsUpdateStatus.text = $"Preparing v{target.versionName}...";
+
+            bool ok = await AppUpdater.DownloadAndInstallAsync(target, (pct, msg) =>
+            {
+                if (_loginUpdateBarFill != null) SetBarFill(_loginUpdateBarFill, pct);
+                if (_loginUpdateStatus != null) _loginUpdateStatus.text = msg;
+                if (_settingsUpdateBarFill != null) SetBarFill(_settingsUpdateBarFill, pct);
+                if (_settingsUpdateStatus != null) _settingsUpdateStatus.text = msg;
+            });
+
+            _updateDownloading = false;
+            if (_loginUpdateBtn != null) _loginUpdateBtn.interactable = true;
+            if (_settingsUpdateBtn != null) _settingsUpdateBtn.interactable = true;
+            RefreshUpdateUiWidgets();
+            if (!ok) ShowToast("Update fallback opened in browser");
+        }
+
+        private void RefreshUpdateUiWidgets()
+        {
+            bool hasUpdate = _availableUpdate != null && !string.IsNullOrEmpty(_availableUpdate.apkUrl);
+            if (_loginUpdateBtn != null)
+            {
+                _loginUpdateBtn.gameObject.SetActive(hasUpdate);
+                if (hasUpdate && _loginUpdateBtnText != null)
+                    _loginUpdateBtnText.text = _updateDownloading
+                        ? "DOWNLOADING..."
+                        : $"UPDATE AVAILABLE (v{_availableUpdate.versionName})";
+            }
+            if (_settingsUpdateBtn != null && _settingsUpdateBtnText != null)
+            {
+                _settingsUpdateBtnText.text = _updateDownloading
+                    ? "DOWNLOADING..."
+                    : (hasUpdate ? $"UPDATE v{_availableUpdate.versionName}" : "CHECK FOR UPDATE");
+                var img = _settingsUpdateBtn.GetComponent<Image>();
+                if (img != null)
+                    img.sprite = hasUpdate ? SilkroadTheme.GoldButtonSprite : SilkroadTheme.DarkButtonSprite;
+                _settingsUpdateBtnText.color = hasUpdate ? new Color(0.10f, 0.07f, 0.03f) : SilkroadTheme.GoldBright;
+            }
+        }
+
         #region Core Screens & HUD Builders
 
         private void BuildCanvasAndSafeArea()
@@ -617,10 +714,23 @@ namespace Elsaidy.Sro.UI
             _loginPanel = CreateNormBox("LoginPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
             _loginPanel.GetComponent<Image>().raycastTarget = false;
 
-            CreateNormText(_loginPanel.transform, "ELSAIDY — SILKROAD MOBILE", 0.03f, 0.91f, 0.55f, 0.97f,
+            CreateNormText(_loginPanel.transform, "ELSAIDY — SILKROAD MOBILE", 0.03f, 0.91f, 0.50f, 0.97f,
                 16, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 11, 20);
-            CreateNormText(_loginPanel.transform, "v0.1.0", 0.82f, 0.91f, 0.97f, 0.97f,
+            CreateNormText(_loginPanel.transform, $"v{BuildInfo.VersionName}", 0.85f, 0.91f, 0.97f, 0.97f,
                 12, SilkroadTheme.MutedText, TextAnchor.MiddleRight, FontStyle.Normal, 9, 15);
+            _loginUpdateBtn = CreateThemedButton(_loginPanel.transform, "UPDATE AVAILABLE", 0.54f, 0.905f, 0.835f, 0.975f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _loginUpdateBtnText, 12);
+            _loginUpdateBtn.onClick.AddListener(StartAppUpdateDownloadAsync);
+            _loginUpdateBtn.gameObject.SetActive(false);
+
+            _loginUpdateBarRoot = CreateOrnateSlot("LoginUpdateBar", _loginPanel.transform, 0.26f, 0.025f, 0.74f, 0.105f, true);
+            _loginUpdateStatus = CreateNormText(_loginUpdateBarRoot.transform, string.Empty, 0.03f, 0.44f, 0.97f, 0.96f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(_loginUpdateStatus, false);
+            (_loginUpdateBarFill, _) = CreateNormBar(_loginUpdateBarRoot.transform, SilkroadTheme.GoldMain, string.Empty, 0.03f, 0.10f, 0.97f, 0.40f);
+            SetBarFill(_loginUpdateBarFill, 0f);
+            _loginUpdateBarRoot.SetActive(false);
+
             var clearBtn = CreateThemedButton(_loginPanel.transform, "CLEAR CACHE", 0.80f, 0.03f, 0.97f, 0.10f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 11);
             clearBtn.onClick.AddListener(() => { _cache?.ClearAllCache(); _loginStatusText.text = "Local cache cleared."; });

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Elsaidy.Sro.Core;
 using Elsaidy.Sro.World;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -811,6 +812,10 @@ namespace Elsaidy.Sro.UI
             _settingsDynamic.Clear();
             _settingsPackBarFill = null;
             _settingsPackStatus = null;
+            _settingsUpdateStatus = null;
+            _settingsUpdateBarFill = null;
+            _settingsUpdateBtn = null;
+            _settingsUpdateBtnText = null;
             if (_world == null) return;
 
             string[] keys = { "audio", "graphics", "packs", "account" };
@@ -878,14 +883,42 @@ namespace Elsaidy.Sro.UI
             }
             else
             {
-                AddSettingsRow("Switch Character", "SWITCH", 0.58f, 0.82f, () =>
+                bool hasUpdate = _availableUpdate != null && !string.IsNullOrEmpty(_availableUpdate.apkUrl);
+                var updCard = CreateOrnateSlot("AppUpdateCard", _settingsBody, 0.04f, 0.56f, 0.96f, 0.93f, hasUpdate);
+                CreateNormText(updCard.transform, $"Elsaidy Mobile v{BuildInfo.VersionName}  (Build {BuildInfo.VersionCode})",
+                    0.04f, 0.62f, 0.66f, 0.94f, 14, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 17);
+
+                string btnLabel = _updateDownloading
+                    ? "DOWNLOADING..."
+                    : (hasUpdate ? $"UPDATE v{_availableUpdate.versionName}" : "CHECK FOR UPDATE");
+                _settingsUpdateBtn = CreateThemedButton(updCard.transform, btnLabel, 0.68f, 0.56f, 0.96f, 0.92f,
+                    hasUpdate ? SilkroadTheme.GoldButtonSprite : SilkroadTheme.DarkButtonSprite,
+                    hasUpdate ? new Color(0.10f, 0.07f, 0.03f) : SilkroadTheme.GoldBright, out _settingsUpdateBtnText, 12);
+                _settingsUpdateBtn.interactable = !_updateDownloading;
+                _settingsUpdateBtn.onClick.AddListener(() =>
+                {
+                    if (_availableUpdate != null) StartAppUpdateDownloadAsync();
+                    else CheckForAppUpdateAsync(true);
+                });
+
+                string statusText = _updateDownloading
+                    ? "Downloading update..."
+                    : (!string.IsNullOrEmpty(AppUpdater.LastCheckStatus) ? AppUpdater.LastCheckStatus : "Tap to check GitHub Releases for a newer APK.");
+                _settingsUpdateStatus = CreateNormText(updCard.transform, statusText,
+                    0.04f, 0.30f, 0.96f, 0.54f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 14);
+                var (ufill, _) = CreateNormBar(updCard.transform, SilkroadTheme.GoldMain, string.Empty, 0.04f, 0.10f, 0.96f, 0.26f);
+                _settingsUpdateBarFill = ufill;
+                SetBarFill(_settingsUpdateBarFill, 0f);
+                _settingsDynamic.Add(updCard);
+
+                AddSettingsRow("Switch Character", "SWITCH", 0.32f, 0.50f, () =>
                 {
                     _settingsModal.SetActive(false);
                     _world.SwitchCharacter();
                     ShowScreen(ScreenMode.CharSelect);
                     LoadCharacters();
                 }, true);
-                AddSettingsRow("Logout Account", "LOGOUT", 0.28f, 0.52f, () =>
+                AddSettingsRow("Logout Account", "LOGOUT", 0.10f, 0.28f, () =>
                 {
                     _settingsModal.SetActive(false);
                     OnLogoutClicked();

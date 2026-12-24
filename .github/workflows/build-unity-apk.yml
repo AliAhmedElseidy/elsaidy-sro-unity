@@ -16,7 +16,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Unity 2022.3.57f1 (Android)
+      - name: Setup Unity 2022.3.62f3 (Android)
         id: unity-setup
         uses: RageAgainstThePixel/unity-setup@v3
         with:
@@ -35,9 +35,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: Library-Android-2022.3.57f1-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
+          key: Library-Android-2022.3.62f3-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
           restore-keys: |
-            Library-Android-2022.3.57f1-
+            Library-Android-2022.3.62f3-
 
       - name: Build Android APK
         run: |

@@ -123,6 +123,7 @@ namespace Elsaidy.Sro.World
         private Vector3 _lastStreamPos = new Vector3(float.MinValue, 0f, float.MinValue);
 
         public bool IsLoaded => _isLoaded;
+        public bool HasHeights => _hasHeights;
         public bool IsTerrainReady => _chunks.Count > 0;
         public event Action<bool, float, string> OnLoadingProgress;
         public event Action OnFirstTerrainReady;
@@ -204,7 +205,8 @@ namespace Elsaidy.Sro.World
                 }
                 else
                 {
-                    Debug.LogWarning("[JanganWorldLoader] Failed loading/parsing heights.bin");
+                    Debug.LogWarning("[JanganWorldLoader] Failed loading/parsing heights.bin — invalidating cache");
+                    _cache.Invalidate("zones/jangan_province/heights.bin");
                     OnLoadingProgress?.Invoke(false, 1f, string.Empty);
                     return;
                 }

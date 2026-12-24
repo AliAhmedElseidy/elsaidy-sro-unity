@@ -50,7 +50,8 @@ namespace Elsaidy.Sro.Core
             Application.runInBackground = true;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
-            EnsureEventSystem();
+            try { EnsureEventSystem(); }
+            catch (System.Exception ex) { Debug.LogError($"[GameBootstrap] EventSystem init failed: {ex.Message}"); }
 
             Api = gameObject.AddComponent<SroApiClient>();
             Ws = gameObject.AddComponent<SroWsClient>();
@@ -60,9 +61,31 @@ namespace Elsaidy.Sro.Core
             World = gameObject.AddComponent<WorldManager>();
             UI = gameObject.AddComponent<RuntimeUI>();
 
-            JanganLoader.Initialize(Cache);
-            World.Initialize(Ws, Controls, Cache, JanganLoader);
-            UI.Initialize(Api, Ws, World, Controls, JanganLoader);
+            string startupError = null;
+            try { JanganLoader.Initialize(Cache); }
+            catch (System.Exception ex)
+            {
+                startupError = $"JanganLoader init failed: {ex.Message}";
+                Debug.LogException(ex);
+            }
+
+            try { World.Initialize(Ws, Controls, Cache, JanganLoader); }
+            catch (System.Exception ex)
+            {
+                startupError = startupError ?? $"World init failed: {ex.Message}";
+                Debug.LogException(ex);
+            }
+
+            try { UI.Initialize(Api, Ws, World, Controls, JanganLoader); }
+            catch (System.Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+
+            if (!string.IsNullOrEmpty(startupError) && UI != null)
+            {
+                UI.ShowFatalError(startupError);
+            }
         }
 
         private static void EnsureEventSystem()

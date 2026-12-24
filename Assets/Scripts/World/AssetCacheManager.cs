@@ -127,6 +127,20 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        public void Invalidate(string relativeAssetPath)
+        {
+            string local = GetLocalPath(relativeAssetPath);
+            try
+            {
+                if (File.Exists(local))
+                    File.Delete(local);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AssetCacheManager] Invalidate error for {relativeAssetPath}: {ex.Message}");
+            }
+        }
+
         private async Task<string> DownloadAndCacheAsync(
             string cleanRelative,
             string localPath,
@@ -149,6 +163,9 @@ namespace Elsaidy.Sro.World
                     using (var req = UnityWebRequest.Get(url))
                     {
                         req.timeout = TimeoutSeconds;
+                        // Prevent intermediary proxies from double-decoding or mangling raw .gz binaries
+                        if (useGz)
+                            req.SetRequestHeader("Accept-Encoding", "identity");
                         var op = req.SendWebRequest();
 
                         while (!op.isDone)

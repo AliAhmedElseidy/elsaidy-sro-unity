@@ -83,6 +83,7 @@ namespace Elsaidy.Sro.UI
         private GameObject _hudPanel;
 
         // Login widgets
+        private RectTransform _loginCardRt;
         private InputField _userInput;
         private InputField _passInput;
         private InputField _emailInput;
@@ -104,6 +105,11 @@ namespace Elsaidy.Sro.UI
         private Text _charStatusText;
         private string _selectedCharId;
         private readonly List<GameObject> _charRows = new List<GameObject>();
+
+        // Error overlay widgets (always hidden unless Error/Exception occurs)
+        private GameObject _errorOverlay;
+        private Text _errorOverlayText;
+        private string _pendingErrorMsg;
 
         // HUD widgets
         private Text _hudNameLv;
@@ -141,21 +147,30 @@ namespace Elsaidy.Sro.UI
             BuildCharSelectPanel();
             BuildHudPanel();
             BuildLoadingOverlay();
+            BuildErrorOverlay();
 
-            _world.OnWorldStateChanged += RefreshHud;
-            _world.OnStatusMessage += ShowToast;
+            Application.logMessageReceived += HandleLogMessage;
+
+            if (_world != null)
+            {
+                _world.OnWorldStateChanged += RefreshHud;
+                _world.OnStatusMessage += ShowToast;
+            }
             if (_janganLoader != null)
                 _janganLoader.OnLoadingProgress += HandleLoadingProgress;
-            _ws.OnAuthOk += _ => ShowToast("Authenticated — loading zone...");
-            _ws.OnZoneInit += _ => ShowScreen(ScreenMode.Hud);
-            _ws.OnDisconnected += reason =>
+            if (_ws != null)
             {
-                if (_hudPanel != null && _hudPanel.activeSelf)
+                _ws.OnAuthOk += _ => ShowToast("Authenticated — loading zone...");
+                _ws.OnZoneInit += _ => ShowScreen(ScreenMode.Hud);
+                _ws.OnDisconnected += reason =>
                 {
-                    ShowScreen(ScreenMode.CharSelect);
-                    SetCharStatus($"Disconnected: {reason}");
-                }
-            };
+                    if (_hudPanel != null && _hudPanel.activeSelf)
+                    {
+                        ShowScreen(ScreenMode.CharSelect);
+                        SetCharStatus($"Disconnected: {reason}");
+                    }
+                };
+            }
 
             ShowScreen(ScreenMode.Login);
             CheckServerStatus();
@@ -163,6 +178,7 @@ namespace Elsaidy.Sro.UI
 
         private void OnDestroy()
         {
+            Application.logMessageReceived -= HandleLogMessage;
             if (_world != null)
             {
                 _world.OnWorldStateChanged -= RefreshHud;
@@ -174,8 +190,42 @@ namespace Elsaidy.Sro.UI
             }
         }
 
+        public void ShowFatalError(string message)
+        {
+            _pendingErrorMsg = message;
+            ApplyPendingError();
+        }
+
+        private void HandleLogMessage(string condition, string stackTrace, LogType type)
+        {
+            if (type != LogType.Exception && type != LogType.Error && type != LogType.Assert)
+                return;
+
+            string firstStack = string.Empty;
+            if (!string.IsNullOrEmpty(stackTrace))
+            {
+                int nl = stackTrace.IndexOf('\n');
+                firstStack = nl > 0 ? stackTrace.Substring(0, nl).Trim() : stackTrace.Trim();
+            }
+
+            string msg = string.IsNullOrEmpty(firstStack) ? condition : $"{condition}\n{firstStack}";
+            if (msg.Length > 260) msg = msg.Substring(0, 260) + "...";
+            _pendingErrorMsg = $"[{type}] {msg}";
+        }
+
+        private void ApplyPendingError()
+        {
+            if (string.IsNullOrEmpty(_pendingErrorMsg) || _errorOverlay == null || _errorOverlayText == null)
+                return;
+            _errorOverlayText.text = _pendingErrorMsg;
+            _errorOverlay.SetActive(true);
+            _pendingErrorMsg = null;
+        }
+
         private void Update()
         {
+            ApplyPendingError();
+
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.unscaledDeltaTime;
@@ -239,7 +289,7 @@ namespace Elsaidy.Sro.UI
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = 1f;
 
             go.AddComponent<GraphicRaycaster>();
         }
@@ -248,95 +298,94 @@ namespace Elsaidy.Sro.UI
         {
             _loginPanel = CreateFullRect("LoginPanel", _canvas.transform, ColBg);
 
-            // Centered ScrollRect viewport guarantees zero clipping on 19.5:9 / 20:9 landscape & with soft keyboard
-            var scrollGo = new GameObject("LoginScroll");
-            scrollGo.transform.SetParent(_loginPanel.transform, false);
-            var scrollRt = scrollGo.AddComponent<RectTransform>();
-            scrollRt.anchorMin = new Vector2(0.5f, 0f);
-            scrollRt.anchorMax = new Vector2(0.5f, 1f);
-            scrollRt.pivot = new Vector2(0.5f, 0.5f);
-            scrollRt.sizeDelta = new Vector2(440f, -24f);
-            scrollRt.anchoredPosition = Vector2.zero;
-
-            var viewportGo = new GameObject("Viewport");
-            viewportGo.transform.SetParent(scrollGo.transform, false);
-            var vpImg = viewportGo.AddComponent<Image>();
-            vpImg.color = Color.clear;
-            var vpMask = viewportGo.AddComponent<Mask>();
-            vpMask.showMaskGraphic = false;
-            StretchFill(viewportGo.GetComponent<RectTransform>());
-
-            var card = new GameObject("Card");
-            card.transform.SetParent(viewportGo.transform, false);
-            var cardImg = card.AddComponent<Image>();
-            cardImg.color = ColPanel;
+            // Simple, proven centered RectTransform card (NO ScrollRect/Mask/ContentSizeFitter)
+            var card = CreatePanel("Card", _loginPanel.transform, new Vector2(460f, 390f), ColPanel);
+            _loginCardRt = card.GetComponent<RectTransform>();
             AddOutline(card, ColGold, 1.5f);
-            var cardRt = card.GetComponent<RectTransform>();
-            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
-            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRt.pivot = new Vector2(0.5f, 0.5f);
-            cardRt.sizeDelta = new Vector2(420f, 0f);
-            cardRt.anchoredPosition = Vector2.zero;
 
             var layout = card.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(22, 22, 16, 14);
-            layout.spacing = 7f;
+            layout.padding = new RectOffset(24, 24, 18, 16);
+            layout.spacing = 8f;
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.childControlWidth = true;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = true;
 
-            var cardFitter = card.AddComponent<ContentSizeFitter>();
-            cardFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var title = CreateText(card.transform, "ELSAIDY", 28, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SetHeight(title.gameObject, 36f);
 
-            var scrollRect = scrollGo.AddComponent<ScrollRect>();
-            scrollRect.viewport = viewportGo.GetComponent<RectTransform>();
-            scrollRect.content = cardRt;
-            scrollRect.horizontal = false;
-            scrollRect.vertical = true;
-            scrollRect.movementType = ScrollRect.MovementType.Clamped;
-
-            var title = CreateText(card.transform, "ELSAIDY", 25, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(title.gameObject, 32f);
-
-            _serverStatusText = CreateText(card.transform, "https://hag.elsaidy.org", 12, ColMuted, TextAnchor.MiddleCenter);
-            SetHeight(_serverStatusText.gameObject, 18f);
+            _serverStatusText = CreateText(card.transform, "https://hag.elsaidy.org", 13, ColMuted, TextAnchor.MiddleCenter);
+            SetHeight(_serverStatusText.gameObject, 20f);
 
             _userInput = CreateInputField(card.transform, "User ID", false);
-            SetHeight(_userInput.gameObject, 36f);
+            SetHeight(_userInput.gameObject, 44f);
             _passInput = CreateInputField(card.transform, "Password", true);
-            SetHeight(_passInput.gameObject, 36f);
+            SetHeight(_passInput.gameObject, 44f);
 
             _registerFields = new GameObject("RegisterFields");
             _registerFields.transform.SetParent(card.transform, false);
             var regLayout = _registerFields.AddComponent<VerticalLayoutGroup>();
-            regLayout.spacing = 7f;
+            regLayout.spacing = 8f;
             regLayout.childControlWidth = true;
             regLayout.childControlHeight = false;
             regLayout.childForceExpandWidth = true;
-            var regFitter = _registerFields.AddComponent<LayoutElement>();
-            regFitter.preferredHeight = 79f;
+            SetHeight(_registerFields, 96f);
             _emailInput = CreateInputField(_registerFields.transform, "Email", false);
-            SetHeight(_emailInput.gameObject, 36f);
+            SetHeight(_emailInput.gameObject, 44f);
             _answerInput = CreateInputField(_registerFields.transform, "Security Answer", false);
-            SetHeight(_answerInput.gameObject, 36f);
+            SetHeight(_answerInput.gameObject, 44f);
             _registerFields.SetActive(false);
 
             _rememberToggle = CreateToggle(card.transform, "Remember me", true);
-            SetHeight(_rememberToggle.gameObject, 22f);
+            SetHeight(_rememberToggle.gameObject, 28f);
 
-            _submitBtn = CreateButton(card.transform, "LOGIN", ColGold, new Color(0.08f, 0.09f, 0.11f), 40f, out _submitText);
+            // Side-by-side Login + Register buttons
+            var btnRow = new GameObject("AuthButtons");
+            btnRow.transform.SetParent(card.transform, false);
+            var rowLayout = btnRow.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 10f;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = true;
+            SetHeight(btnRow, 46f);
+
+            _submitBtn = CreateButton(btnRow.transform, "LOGIN", ColGold, new Color(0.08f, 0.09f, 0.11f), 46f, out _submitText);
             _submitBtn.onClick.AddListener(OnSubmitAuthClicked);
 
-            _resumeBtn = CreateButton(card.transform, "RESUME SAVED SESSION", ColInput, ColGold, 32f, out _);
-            _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
-            _resumeBtn.gameObject.SetActive(_api.HasSavedSession);
-
-            _modeToggleBtn = CreateButton(card.transform, "Need an account? Register", Color.clear, ColMuted, 26f, out _modeToggleText);
+            _modeToggleBtn = CreateButton(btnRow.transform, "REGISTER", ColInput, ColGold, 46f, out _modeToggleText);
             _modeToggleBtn.onClick.AddListener(ToggleAuthMode);
 
+            _resumeBtn = CreateButton(card.transform, "RESUME SAVED SESSION", ColInput, ColGold, 34f, out _);
+            _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
+            _resumeBtn.gameObject.SetActive(_api != null && _api.HasSavedSession);
+
             _loginStatusText = CreateText(card.transform, string.Empty, 12, new Color(0.95f, 0.72f, 0.42f), TextAnchor.MiddleCenter);
-            SetHeight(_loginStatusText.gameObject, 20f);
+            SetHeight(_loginStatusText.gameObject, 24f);
+        }
+
+        private void BuildErrorOverlay()
+        {
+            _errorOverlay = CreateAnchoredBox("ErrorOverlay", _canvas.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -14f), new Vector2(720f, 118f), new Color(0.18f, 0.07f, 0.08f, 0.96f));
+            AddOutline(_errorOverlay, new Color(0.90f, 0.35f, 0.32f, 1f), 1.5f);
+
+            var layout = _errorOverlay.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(14, 14, 8, 8);
+            layout.spacing = 6f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = true;
+
+            _errorOverlayText = CreateText(_errorOverlay.transform, string.Empty, 12, new Color(1f, 0.85f, 0.82f), TextAnchor.UpperLeft);
+            _errorOverlayText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _errorOverlayText.verticalOverflow = VerticalWrapMode.Truncate;
+            SetHeight(_errorOverlayText.gameObject, 66f);
+
+            var dismissBtn = CreateButton(_errorOverlay.transform, "DISMISS", new Color(0.35f, 0.14f, 0.14f), ColText, 28f, out _);
+            dismissBtn.onClick.AddListener(() => _errorOverlay.SetActive(false));
+
+            _errorOverlay.SetActive(false);
         }
 
         private void BuildLoadingOverlay()
@@ -375,50 +424,33 @@ namespace Elsaidy.Sro.UI
         {
             _charPanel = CreateFullRect("CharSelectPanel", _canvas.transform, ColBg);
 
-            var card = CreatePanel("Card", _charPanel.transform, new Vector2(540f, 500f), ColPanel);
+            // Simple, proven centered RectTransform card (NO ScrollRect/Mask/ContentSizeFitter)
+            var card = CreatePanel("Card", _charPanel.transform, new Vector2(520f, 400f), ColPanel);
             AddOutline(card, ColGold, 1.5f);
 
             var layout = card.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(24, 24, 22, 22);
-            layout.spacing = 12f;
+            layout.padding = new RectOffset(22, 22, 18, 16);
+            layout.spacing = 10f;
             layout.childControlWidth = true;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = true;
 
-            var title = CreateText(card.transform, "SELECT CHARACTER", 24, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetHeight(title.gameObject, 36f);
+            var title = CreateText(card.transform, "SELECT CHARACTER", 22, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SetHeight(title.gameObject, 32f);
 
-            var scrollGo = new GameObject("ListBox");
-            scrollGo.transform.SetParent(card.transform, false);
-            var scrollBg = scrollGo.AddComponent<Image>();
-            scrollBg.color = ColInput;
-            var scrollLe = scrollGo.AddComponent<LayoutElement>();
-            scrollLe.preferredHeight = 270f;
-            var mask = scrollGo.AddComponent<Mask>();
-            mask.showMaskGraphic = true;
+            var listBox = new GameObject("ListBox");
+            listBox.transform.SetParent(card.transform, false);
+            var listBg = listBox.AddComponent<Image>();
+            listBg.color = ColInput;
+            SetHeight(listBox, 226f);
 
-            var contentGo = new GameObject("Content");
-            contentGo.transform.SetParent(scrollGo.transform, false);
-            var contentRt = contentGo.AddComponent<RectTransform>();
-            contentRt.anchorMin = new Vector2(0f, 1f);
-            contentRt.anchorMax = new Vector2(1f, 1f);
-            contentRt.pivot = new Vector2(0.5f, 1f);
-            contentRt.offsetMin = Vector2.zero;
-            contentRt.offsetMax = Vector2.zero;
-            var cLayout = contentGo.AddComponent<VerticalLayoutGroup>();
+            var cLayout = listBox.AddComponent<VerticalLayoutGroup>();
             cLayout.padding = new RectOffset(8, 8, 8, 8);
-            cLayout.spacing = 8f;
+            cLayout.spacing = 6f;
             cLayout.childControlWidth = true;
             cLayout.childControlHeight = false;
             cLayout.childForceExpandWidth = true;
-            var csf = contentGo.AddComponent<ContentSizeFitter>();
-            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            _charListContent = contentGo.transform;
-
-            var sr = scrollGo.AddComponent<ScrollRect>();
-            sr.content = contentRt;
-            sr.horizontal = false;
-            sr.vertical = true;
+            _charListContent = listBox.transform;
 
             var rowBtns = new GameObject("Buttons");
             rowBtns.transform.SetParent(card.transform, false);
@@ -551,8 +583,10 @@ namespace Elsaidy.Sro.UI
         {
             _registerMode = !_registerMode;
             _registerFields.SetActive(_registerMode);
-            _submitText.text = _registerMode ? "CREATE ACCOUNT" : "LOGIN";
-            _modeToggleText.text = _registerMode ? "Already have an account? Login" : "Need an account? Register";
+            if (_loginCardRt != null)
+                _loginCardRt.sizeDelta = new Vector2(460f, _registerMode ? 494f : 390f);
+            _submitText.text = _registerMode ? "CREATE" : "LOGIN";
+            _modeToggleText.text = _registerMode ? "BACK" : "REGISTER";
             _loginStatusText.text = string.Empty;
         }
 
@@ -588,8 +622,10 @@ namespace Elsaidy.Sro.UI
                     _loginStatusText.text = "Account created! Signing in...";
                     _registerMode = false;
                     _registerFields.SetActive(false);
+                    if (_loginCardRt != null)
+                        _loginCardRt.sizeDelta = new Vector2(460f, 390f);
                     _submitText.text = "LOGIN";
-                    _modeToggleText.text = "Need an account? Register";
+                    _modeToggleText.text = "REGISTER";
                     DoLogin(userId, pass);
                 });
             }
@@ -656,13 +692,16 @@ namespace Elsaidy.Sro.UI
                 if (string.IsNullOrEmpty(_selectedCharId) || !chars.Exists(c => c.id == _selectedCharId))
                     _selectedCharId = chars[0].id;
 
+                float rowH = chars.Count <= 4
+                    ? 46f
+                    : Mathf.Max(28f, (206f - 6f * (chars.Count - 1)) / chars.Count);
                 foreach (var ch in chars)
                 {
                     bool selected = ch.id == _selectedCharId;
                     string label = $"{ch.name}   —   Lv.{ch.level}  ({ch.race} / {ch.style})";
                     var btn = CreateButton(_charListContent, label,
                         selected ? ColGoldDim : ColPanel,
-                        ColText, 46f, out _);
+                        ColText, rowH, out _);
                     string capturedId = ch.id;
                     btn.onClick.AddListener(() =>
                     {

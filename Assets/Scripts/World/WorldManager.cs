@@ -185,6 +185,44 @@ namespace Elsaidy.Sro.World
             // Keep fallback ground plane active until real terrain chunks exist
             if (_groundPlane != null)
                 _groundPlane.SetActive(false);
+
+            // Snap player & entities onto authentic Jangan terrain surface immediately
+            SnapEntitiesToTerrain();
+            SnapCameraToTarget();
+        }
+
+        private float ResolveGroundY(float x, float z, float serverY)
+        {
+            if (_janganLoader != null && _janganLoader.HasHeights)
+            {
+                return _janganLoader.SampleHeight(x, z);
+            }
+            return serverY;
+        }
+
+        private void SnapEntitiesToTerrain()
+        {
+            if (_janganLoader == null || !_janganLoader.HasHeights) return;
+            foreach (var kv in _entities)
+            {
+                var e = kv.Value;
+                if (e == null) continue;
+                float groundY = _janganLoader.SampleHeight(e.Position.x, e.Position.z);
+                e.Position = new Vector3(e.Position.x, groundY, e.Position.z);
+                if (e.Root != null)
+                    e.Root.transform.position = e.Position;
+                if (e.Id == SelfEntityId)
+                    SelfPosition = e.Position;
+            }
+        }
+
+        private void SnapCameraToTarget()
+        {
+            if (_mainCam == null) return;
+            Vector3 pivot = InWorld ? SelfPosition + Vector3.up * 1.6f : Vector3.up * 1.5f;
+            Quaternion rot = Quaternion.Euler(_controls.Pitch, _controls.Yaw, 0f);
+            _mainCam.transform.position = pivot + rot * new Vector3(0f, 0f, -_controls.Distance);
+            _mainCam.transform.LookAt(pivot);
         }
 
         private void OnDestroy()
@@ -401,6 +439,9 @@ namespace Elsaidy.Sro.World
             InWorld = true;
             _controls.InputEnabled = true;
 
+            // Snap camera immediately to player so frame 1 looks at the character instead of lerping from (0,0,0)
+            SnapCameraToTarget();
+
             // Tell server client finished loading zone state
             _ws.SendZoneReady();
             OnStatusMessage?.Invoke($"Entered {ZoneName}");
@@ -440,8 +481,10 @@ namespace Elsaidy.Sro.World
         private void HandleEntityMove(EntityMoveDto dto)
         {
             if (!_entities.TryGetValue(dto.id, out var e)) return;
-            e.Position = new Vector3(dto.fx, dto.fy, dto.fz);
-            e.MoveTarget = new Vector3(dto.tx, dto.fy, dto.tz);
+            float fy = ResolveGroundY(dto.fx, dto.fz, dto.fy);
+            float ty = ResolveGroundY(dto.tx, dto.tz, dto.fy);
+            e.Position = new Vector3(dto.fx, fy, dto.fz);
+            e.MoveTarget = new Vector3(dto.tx, ty, dto.tz);
             e.MoveSpeed = dto.speed > 0.1f ? dto.speed : 8f;
             e.IsMoving = true;
 
@@ -456,7 +499,8 @@ namespace Elsaidy.Sro.World
         private void HandleEntityStop(EntityStopDto dto)
         {
             if (!_entities.TryGetValue(dto.id, out var e)) return;
-            e.Position = new Vector3(dto.x, dto.y, dto.z);
+            float y = ResolveGroundY(dto.x, dto.z, dto.y);
+            e.Position = new Vector3(dto.x, y, dto.z);
             e.IsMoving = false;
             if (e.Root != null)
                 e.Root.transform.position = e.Position;
@@ -572,13 +616,15 @@ namespace Elsaidy.Sro.World
             e.Hp = dto.hp;
             e.MaxHp = Mathf.Max(1, dto.maxHp > 0 ? dto.maxHp : Mathf.Max(1, dto.hp));
             e.Dead = dto.dead;
-            e.Position = ProtocolConfig.GameToUnity(dto.x, dto.y, dto.z);
+            float y = ResolveGroundY(dto.x, dto.z, dto.y);
+            e.Position = ProtocolConfig.GameToUnity(dto.x, y, dto.z);
             e.RotY = dto.rotY;
 
             if (dto.moving != null && dto.moving.speed > 0.01f)
             {
                 e.IsMoving = true;
-                e.MoveTarget = new Vector3(dto.moving.tx, dto.y, dto.moving.tz);
+                float ty = ResolveGroundY(dto.moving.tx, dto.moving.tz, y);
+                e.MoveTarget = new Vector3(dto.moving.tx, ty, dto.moving.tz);
                 e.MoveSpeed = dto.moving.speed;
             }
             else
@@ -636,6 +682,8 @@ namespace Elsaidy.Sro.World
                 {
                     Vector3 target = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
                     e.Position = Vector3.MoveTowards(e.Position, target, e.MoveSpeed * dt);
+                    if (_janganLoader != null && _janganLoader.HasHeights)
+                        e.Position = new Vector3(e.Position.x, _janganLoader.SampleHeight(e.Position.x, e.Position.z), e.Position.z);
                     Vector3 delta = target - e.Position;
                     delta.y = 0f;
                     if (delta.sqrMagnitude < 0.002f)

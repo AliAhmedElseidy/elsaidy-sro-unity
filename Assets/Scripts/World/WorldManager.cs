@@ -739,7 +739,6 @@ namespace Elsaidy.Sro.World
             if (_cachedShader == null)
             {
                 _cachedShader = Shader.Find("Mobile/Diffuse")
-                    ?? Shader.Find("Standard")
                     ?? Shader.Find("Unlit/Color");
             }
             var mat = new Material(_cachedShader);

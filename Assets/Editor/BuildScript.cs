@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -99,9 +100,10 @@ public static class BuildScript
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
 
-        // Modern 64-bit Android (IL2CPP + ARM64)
+        // Modern 64-bit Android (IL2CPP + ARM64, OptimizeSize for faster CI builds & smaller APK)
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
 
         // Landscape orientation
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -117,10 +119,14 @@ public static class BuildScript
         {
             "UI/Default",
             "Sprites/Default",
-            "Standard",
             "Unlit/Color",
             "Unlit/Texture",
-            "Mobile/Diffuse",
+            "Mobile/Diffuse"
+        };
+
+        var excludedNames = new[]
+        {
+            "Standard",
             "Legacy Shaders/Diffuse"
         };
 
@@ -140,6 +146,22 @@ public static class BuildScript
         }
 
         bool changed = false;
+
+        // Actively strip heavy shaders whose variant explosion hangs CI builds
+        for (int i = arrayProp.arraySize - 1; i >= 0; i--)
+        {
+            var elem = arrayProp.GetArrayElementAtIndex(i);
+            var existingShader = elem.objectReferenceValue as Shader;
+            if (existingShader == null) continue;
+            if (Array.IndexOf(excludedNames, existingShader.name) >= 0)
+            {
+                // Unity SerializedProperty: clearing an object reference before deleting guarantees element removal
+                elem.objectReferenceValue = null;
+                arrayProp.DeleteArrayElementAtIndex(i);
+                changed = true;
+                Debug.Log($"[BuildScript] Removed heavy shader from always-included: {existingShader.name}");
+            }
+        }
         foreach (string name in shaderNames)
         {
             Shader shader = Shader.Find(name);

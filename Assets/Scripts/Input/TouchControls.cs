@@ -13,11 +13,11 @@ namespace Elsaidy.Sro.Controls
     /// </summary>
     public class TouchControls : MonoBehaviour
     {
-        [Header("Camera Orbit")]
         public float Yaw { get; private set; } = 0f;
         public float Pitch { get; private set; } = 28f;
         public float Distance { get; private set; } = 16f;
 
+        [Header("Camera Orbit")]
         public float MinPitch = 12f;
         public float MaxPitch = 75f;
         public float MinDistance = 6f;

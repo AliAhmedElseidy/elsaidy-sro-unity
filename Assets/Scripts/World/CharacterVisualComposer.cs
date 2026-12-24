@@ -1,0 +1,325 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Elsaidy.Sro.Net;
+using GLTFast;
+using UnityEngine;
+
+namespace Elsaidy.Sro.World
+{
+    /// <summary>
+    /// Composes equipped Silkroad Avatars, Armor sets, Weapons, and Shields onto a base character .glb.
+    /// Retargets SkinnedMeshRenderer bones directly onto the animated Bip01 skeleton of base.glb
+    /// so avatars and armor animate seamlessly in BOTH the live 3D world and CharacterPreview3D.
+    /// </summary>
+    public class CharacterVisualComposer
+    {
+        private readonly AssetCacheManager _cache;
+        private readonly GameObject _charModelRoot;
+        private readonly Dictionary<string, Transform> _boneMap = new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
+        private readonly List<GameObject> _attachedParts = new List<GameObject>();
+        private string _lastSignature;
+        private int _applyVersion;
+
+        public CharacterVisualComposer(AssetCacheManager cache, GameObject charModelRoot)
+        {
+            _cache = cache;
+            _charModelRoot = charModelRoot;
+            IndexSkeletonAndBody();
+        }
+
+        private void IndexSkeletonAndBody()
+        {
+            _boneMap.Clear();
+            _bodyRenderers.Clear();
+            if (_charModelRoot == null) return;
+
+            var allTransforms = _charModelRoot.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                var t = allTransforms[i];
+                if (!string.IsNullOrEmpty(t.name) && !_boneMap.ContainsKey(t.name))
+                    _boneMap[t.name] = t;
+            }
+
+            var rends = _charModelRoot.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+                _bodyRenderers.Add(rends[i]);
+        }
+
+        public void ClearAttached()
+        {
+            for (int i = 0; i < _attachedParts.Count; i++)
+            {
+                if (_attachedParts[i] != null)
+                    UnityEngine.Object.Destroy(_attachedParts[i]);
+            }
+            _attachedParts.Clear();
+            for (int i = 0; i < _bodyRenderers.Count; i++)
+            {
+                if (_bodyRenderers[i] != null)
+                    _bodyRenderers[i].enabled = true;
+            }
+        }
+
+        public async Task ApplyEquipmentAsync(string gender, EquipSlotsDto equip, bool force = false)
+        {
+            if (_cache == null || _charModelRoot == null || equip == null) return;
+
+            string sig = BuildSignature(gender, equip);
+            if (!force && sig == _lastSignature) return;
+            _lastSignature = sig;
+
+            int version = ++_applyVersion;
+
+            // Collect requested parts (avatar Dress/Hat override visual armor underneath)
+            bool hasAvatarDress = equip.avatarDress != null && !string.IsNullOrEmpty(equip.avatarDress.itemId);
+            bool hasAvatarHat = equip.avatarHat != null && !string.IsNullOrEmpty(equip.avatarHat.itemId);
+
+            var skinnedQueue = new List<(string itemId, string relPath, string[] hides)>();
+            var hiddenParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void QueueSkinned(InvItemDto item)
+            {
+                if (item == null || string.IsNullOrEmpty(item.itemId)) return;
+                if (GameCatalogs.ResolveGearGlb(item.itemId, gender, out string rel, out string[] hides))
+                {
+                    skinnedQueue.Add((item.itemId, rel, hides));
+                    if (hides != null)
+                    {
+                        for (int h = 0; h < hides.Length; h++)
+                            hiddenParts.Add(hides[h]);
+                    }
+                }
+            }
+
+            if (hasAvatarDress)
+            {
+                QueueSkinned(equip.avatarDress);
+                // Keep shoulder/gloves hidden unless avatar dress leaves hands bare
+                if (equip.avatarDress.itemId.IndexOf("devil_wing", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    equip.avatarDress.itemId.IndexOf("angel_wing", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    // Also check wing.glb companion mesh if present
+                    string wingFolder = equip.avatarDress.itemId.IndexOf("devil_wing", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? "devil_wing_dress"
+                        : "angel_wing_dress";
+                    skinnedQueue.Add((equip.avatarDress.itemId + "_wing", $"items/avatars/{wingFolder}/wing.glb", null));
+                }
+            }
+            else
+            {
+                QueueSkinned(equip.chest);
+                QueueSkinned(equip.shoulder);
+                QueueSkinned(equip.pants);
+                QueueSkinned(equip.gloves);
+                QueueSkinned(equip.boots);
+            }
+
+            if (hasAvatarHat)
+                QueueSkinned(equip.avatarHat);
+            else
+                QueueSkinned(equip.head);
+
+            if (equip.avatarAttach != null && !string.IsNullOrEmpty(equip.avatarAttach.itemId))
+                QueueSkinned(equip.avatarAttach);
+
+            // Download & instantiate all skinned parts BEFORE swapping so there is zero naked flicker
+            var newParts = new List<GameObject>();
+            bool loadedDress = false;
+
+            for (int i = 0; i < skinnedQueue.Count; i++)
+            {
+                var entry = skinnedQueue[i];
+                if (version != _applyVersion || _charModelRoot == null)
+                {
+                    DestroyList(newParts);
+                    return;
+                }
+                bool ok = await LoadAndRetargetSkinnedAsync(entry.itemId, entry.relPath, newParts);
+                if (ok && hasAvatarDress && entry.itemId == equip.avatarDress.itemId)
+                    loadedDress = true;
+            }
+
+            // Weapon attachment (Bip01 R HandMid / Bip01 R Hand)
+            if (equip.weapon != null && !string.IsNullOrEmpty(equip.weapon.itemId) &&
+                GameCatalogs.ResolveWeaponGlb(equip.weapon.itemId, out string wRel))
+            {
+                if (version != _applyVersion || _charModelRoot == null) { DestroyList(newParts); return; }
+                await LoadBoneAttachmentAsync(equip.weapon.itemId, wRel,
+                    new[] { "Bip01 R HandMid", "Bip01 R Hand" }, Vector3.zero, Quaternion.identity, newParts);
+            }
+
+            // Shield attachment (Bip01 L Hand / Bip01 L Forearm)
+            if (equip.shield != null && !string.IsNullOrEmpty(equip.shield.itemId) &&
+                GameCatalogs.ResolveWeaponGlb(equip.shield.itemId, out string shRel))
+            {
+                if (version != _applyVersion || _charModelRoot == null) { DestroyList(newParts); return; }
+                await LoadBoneAttachmentAsync(equip.shield.itemId, shRel,
+                    new[] { "Bip01 L Hand", "Bip01 L Forearm" }, Vector3.zero, Quaternion.Euler(0f, 180f, 0f), newParts);
+            }
+
+            if (version != _applyVersion || _charModelRoot == null)
+            {
+                DestroyList(newParts);
+                return;
+            }
+
+            // Swap cleanly
+            ClearAttached();
+            _attachedParts.AddRange(newParts);
+
+            // Hide covered naked base body meshes (never hide face!)
+            if (newParts.Count > 0 && (!hasAvatarDress || loadedDress))
+            {
+                for (int i = 0; i < _bodyRenderers.Count; i++)
+                {
+                    var r = _bodyRenderers[i];
+                    if (r == null) continue;
+                    string n = r.gameObject.name.ToLowerInvariant();
+                    if (n.Contains("face")) continue;
+                    foreach (string part in hiddenParts)
+                    {
+                        if (n.Contains(part))
+                        {
+                            r.enabled = false;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        private async Task<bool> LoadAndRetargetSkinnedAsync(string itemId, string relPath, List<GameObject> outParts)
+        {
+            GameObject tempRoot = null;
+            try
+            {
+                string localPath = await _cache.EnsureFileAsync(relPath);
+                if (string.IsNullOrEmpty(localPath) || _charModelRoot == null) return false;
+
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
+                if (!await gltf.Load(new Uri(localPath).AbsoluteUri))
+                {
+                    Debug.LogWarning($"[CharacterVisualComposer] glTFast load failed: {relPath}");
+                    return false;
+                }
+
+                tempRoot = new GameObject($"TempGear_{itemId}");
+                tempRoot.transform.SetParent(_charModelRoot.transform, false);
+                tempRoot.transform.localPosition = Vector3.zero;
+                tempRoot.transform.localRotation = Quaternion.identity;
+                tempRoot.transform.localScale = Vector3.one;
+
+                if (!await gltf.InstantiateMainSceneAsync(tempRoot.transform))
+                {
+                    UnityEngine.Object.Destroy(tempRoot);
+                    return false;
+                }
+
+                var smrs = tempRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                if (smrs != null && smrs.Length > 0)
+                {
+                    for (int i = 0; i < smrs.Length; i++)
+                    {
+                        var smr = smrs[i];
+                        var origBones = smr.bones;
+                        var newBones = new Transform[origBones.Length];
+                        for (int b = 0; b < origBones.Length; b++)
+                        {
+                            if (origBones[b] != null && _boneMap.TryGetValue(origBones[b].name, out var mapped))
+                                newBones[b] = mapped;
+                            else
+                                newBones[b] = origBones[b];
+                        }
+                        smr.bones = newBones;
+
+                        if (smr.rootBone != null && _boneMap.TryGetValue(smr.rootBone.name, out var mappedRoot))
+                            smr.rootBone = mappedRoot;
+                        else if (_boneMap.TryGetValue("Bip01", out var bipRoot))
+                            smr.rootBone = bipRoot;
+
+                        smr.updateWhenOffscreen = true;
+
+                        // Reparent skinned mesh directly onto player model root (keeps bindposes intact!)
+                        smr.gameObject.transform.SetParent(_charModelRoot.transform, false);
+                        smr.gameObject.transform.localPosition = Vector3.zero;
+                        smr.gameObject.transform.localRotation = Quaternion.identity;
+                        smr.gameObject.transform.localScale = Vector3.one;
+                        smr.gameObject.name = $"Gear_{itemId}_{i}";
+                        outParts.Add(smr.gameObject);
+                    }
+                    UnityEngine.Object.Destroy(tempRoot);
+                    return true;
+                }
+
+                // Fallback: non-skinned mesh inside avatar/armor GLB (e.g. wing attached to spine/root)
+                tempRoot.name = $"GearStatic_{itemId}";
+                if (itemId.EndsWith("_wing") && _boneMap.TryGetValue("Bip01 Spine1", out var spine))
+                    tempRoot.transform.SetParent(spine, false);
+                outParts.Add(tempRoot);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CharacterVisualComposer] Gear load error ({relPath}): {ex.Message}");
+                if (tempRoot != null) UnityEngine.Object.Destroy(tempRoot);
+                return false;
+            }
+        }
+
+        private async Task LoadBoneAttachmentAsync(string itemId, string relPath, string[] boneCandidates,
+            Vector3 localPos, Quaternion localRot, List<GameObject> outParts)
+        {
+            try
+            {
+                Transform targetBone = null;
+                for (int i = 0; i < boneCandidates.Length; i++)
+                {
+                    if (_boneMap.TryGetValue(boneCandidates[i], out var b))
+                    {
+                        targetBone = b;
+                        break;
+                    }
+                }
+                if (targetBone == null) return;
+
+                string localPath = await _cache.EnsureFileAsync(relPath);
+                if (string.IsNullOrEmpty(localPath) || _charModelRoot == null) return;
+
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
+                if (!await gltf.Load(new Uri(localPath).AbsoluteUri)) return;
+
+                var host = new GameObject($"Attach_{itemId}");
+                host.transform.SetParent(targetBone, false);
+                host.transform.localPosition = localPos;
+                host.transform.localRotation = localRot;
+                host.transform.localScale = Vector3.one;
+
+                if (await gltf.InstantiateMainSceneAsync(host.transform))
+                    outParts.Add(host);
+                else
+                    UnityEngine.Object.Destroy(host);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CharacterVisualComposer] Attach error ({relPath}): {ex.Message}");
+            }
+        }
+
+        private static string BuildSignature(string gender, EquipSlotsDto e)
+        {
+            return $"{gender}|{e.avatarDress?.itemId}|{e.avatarHat?.itemId}|{e.avatarAttach?.itemId}|" +
+                   $"{e.head?.itemId}|{e.shoulder?.itemId}|{e.chest?.itemId}|{e.gloves?.itemId}|" +
+                   $"{e.pants?.itemId}|{e.boots?.itemId}|{e.weapon?.itemId}|{e.shield?.itemId}";
+        }
+
+        private static void DestroyList(List<GameObject> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null) UnityEngine.Object.Destroy(list[i]);
+            list.Clear();
+        }
+    }
+}

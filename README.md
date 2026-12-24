@@ -48,11 +48,17 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Floating Top-Left Character Medallion (zero boxy rectangle!) with arcing crystal Zerk orbs, glossy crimson HP / sapphire MP bars, shadowed HUD typography, and sleek `3D+` camera pill
   - Real-time circular scrolling Jangan radar minimap (zero `Mask` component!) with `N/E/S/W` ornate compass bezel, rotating player arrow, and crisp aspect-locked circular dots; clean `≡`/`F10`/`INV`/`SKL` strip and `AUTO`/`⚙`/`SLP`/`SFX` row
   - Real vSRO empty equipment slot silhouettes (`ui/equip/slot_*.png`) in both `INV` and `3D CHAR` Profile, spotlight background behind live 3D rotating character, and exact square/3:1 parchment Silkroad Map with circular clickable pins for Auto-Walk
+- [x] **3D Avatar/Armor Composition & Map/Skill Fixes (Run #17)**
+  - New `CharacterVisualComposer.cs` retargeting equipped Silkroad Avatar & Armor `SkinnedMeshRenderer`s onto the animated `Bip01` skeleton of `base.glb` (hiding covered base body parts while preserving face) + attaching weapons (`Bip01 R HandMid`) & shields (`Bip01 L Hand`), wired in both `WorldManager.cs` and `CharacterPreview3D.cs` (`ShowEquipped`)
+  - Upgraded `GameCatalogs.cs` with tier-stripping `ResolveWeaponGlb`, `ResolveGearGlb` (avatars + heavy/light/clothes/robe sets), and gender-aware `ResolveItemIconPath`
+  - Fixed giant yellow player arrow on full-screen Jangan Zone Map (`24×24` fixed `RectTransform` without `AspectRatioFitter` stretching)
+  - Guarded `WorldManager.CastSkillGroup()` with `HasLearnedSkillGroup()` so unlearned skills show `"Learn this skill first in SKL"` instead of `Server: ERR_UNKNOWN_SKILL`
+  - Upgraded DB character `"Elsaidy"` to **Lv.80** (`STR 260`, `INT 140`, `50` stat pts, `500k` SP, `50M` Gold, `50,000` Silk / `5M` Jade, Bicheon/Cold/Lightning/Fire Lv.80, 51 skills, `sword08_c +7`, `shield08_c +5`, `heavy08_*_c +5`, full Admiral Avatar set + Devil/Angel Wing dresses in bag, 500× HP & MP pots)
 
 ## Project Layout
 - `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`
 - `Assets/Scripts/Net/` — `SroApiClient.cs`, `SroWsClient.cs`
-- `Assets/Scripts/World/` — `AssetCacheManager.cs`, `JanganWorldLoader.cs`, `WorldManager.cs`
+- `Assets/Scripts/World/` — `AssetCacheManager.cs`, `JanganWorldLoader.cs`, `CharacterPreview3D.cs`, `CharacterVisualComposer.cs`, `GameCatalogs.cs`, `WorldManager.cs`
 - `Assets/Scripts/Input/` — `TouchControls.cs`
 - `Assets/Scripts/UI/` — `SilkroadTheme.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`
 - `Assets/Editor/` — `BuildScript.cs` (`BuildScript.BuildAndroid`)

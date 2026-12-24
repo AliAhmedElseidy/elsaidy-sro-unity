@@ -300,7 +300,7 @@ namespace Elsaidy.Sro.UI
                 {
                     if (_char3dRaw != null && _char3dRaw.texture == null && _preview3D.Texture != null)
                         _char3dRaw.texture = _preview3D.Texture;
-                    _preview3D.ShowSelection(_world.SelfStyle, _world.EquippedSlots?.weapon?.itemId);
+                    _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _world.EquippedSlots);
                 }
                 RefreshChar3dModal();
             }
@@ -353,6 +353,8 @@ namespace Elsaidy.Sro.UI
         private void RefreshChar3dModal()
         {
             if (_world == null) return;
+            if (_preview3D != null && _char3dModal != null && _char3dModal.activeSelf)
+                _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _world.EquippedSlots);
             float xpPct = Mathf.Clamp01((float)_world.SelfXp / Mathf.Max(1f, _world.SelfXpToNext)) * 100f;
             if (_char3dStatsText != null)
             {
@@ -410,7 +412,7 @@ namespace Elsaidy.Sro.UI
             var ico = CreateNormBox("Ico", cell.transform, 0.14f, 0.30f, 0.86f, 0.93f, Color.clear).GetComponent<Image>();
             ico.preserveAspect = true; ico.raycastTarget = false;
             if (has)
-                ApplyIconAsync(ico, $"icons/sro_item_{item.itemId}.png", null);
+                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
             else if (!string.IsNullOrEmpty(silhouetteName))
                 ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.36f));
             _char3dDynamic.Add(cell);
@@ -556,12 +558,18 @@ namespace Elsaidy.Sro.UI
                 _world.StartAutoWalk(wx, wz, $"({wx:F0}, {wz:F0})");
             };
 
-            var markerGo = CreateNormBox("PlayerArrow", sqGo.transform, 0.47f, 0.47f, 0.53f, 0.53f, Color.white);
-            _mapPlayerMarker = markerGo.GetComponent<Image>();
+            // Crisp fixed 24x24 player arrow (NO AspectRatioFitter here — prevents stretching over entire map!)
+            var markerGo = new GameObject("PlayerArrow");
+            markerGo.transform.SetParent(sqGo.transform, false);
+            _mapPlayerMarker = markerGo.AddComponent<Image>();
             _mapPlayerMarker.sprite = SilkroadTheme.PlayerArrowSprite;
-            var mAsp = markerGo.AddComponent<AspectRatioFitter>();
-            mAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            mAsp.aspectRatio = 1f;
+            _mapPlayerMarker.raycastTarget = false;
+            var mrt = _mapPlayerMarker.rectTransform;
+            mrt.anchorMin = new Vector2(0.5f, 0.5f);
+            mrt.anchorMax = new Vector2(0.5f, 0.5f);
+            mrt.pivot = new Vector2(0.5f, 0.5f);
+            mrt.sizeDelta = new Vector2(24f, 24f);
+            mrt.anchoredPosition = Vector2.zero;
 
             _zoneMapModal.SetActive(false);
         }
@@ -730,10 +738,14 @@ namespace Elsaidy.Sro.UI
                 u = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.SelfPosition.x), 0.03f, 0.97f);
                 v = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.SelfPosition.z), 0.03f, 0.97f);
             }
-            float h = _mapTab == "world" ? 0.035f : 0.030f;
-            SetAnchors(_mapPlayerMarker.rectTransform, u - h, v - h, u + h, v + h);
+            var mrt = _mapPlayerMarker.rectTransform;
+            mrt.anchorMin = new Vector2(u, v);
+            mrt.anchorMax = new Vector2(u, v);
+            mrt.pivot = new Vector2(0.5f, 0.5f);
+            mrt.sizeDelta = new Vector2(24f, 24f);
+            mrt.anchoredPosition = Vector2.zero;
             float yaw = _controls != null ? _controls.Yaw : 0f;
-            _mapPlayerMarker.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -yaw);
+            mrt.localRotation = Quaternion.Euler(0f, 0f, -yaw);
             _mapPlayerMarker.transform.SetAsLastSibling();
         }
 

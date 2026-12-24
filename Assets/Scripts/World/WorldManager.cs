@@ -124,8 +124,7 @@ namespace Elsaidy.Sro.World
         private Camera _mainCam;
         private AudioSource _bgmSource;
         private string _loadedMusicPath;
-        private GameObject _equippedWeaponGo;
-        private string _equippedWeaponId;
+        private CharacterVisualComposer _selfVisualComposer;
 
         private float _autoHuntTimer;
         private float _autoPotCooldown;
@@ -423,9 +422,29 @@ namespace Elsaidy.Sro.World
             _ws.SendSkillLearn(skillId);
         }
 
+        public bool HasLearnedSkillGroup(string groupId)
+        {
+            if (string.IsNullOrEmpty(groupId) || KnownSkills.Count == 0) return false;
+            string prefix = groupId + "_";
+            foreach (string sk in KnownSkills)
+            {
+                if (string.IsNullOrEmpty(sk)) continue;
+                if (string.Equals(sk, groupId, StringComparison.OrdinalIgnoreCase)) return true;
+                if (sk.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                    sk.Length > prefix.Length && char.IsDigit(sk[prefix.Length]))
+                    return true;
+            }
+            return false;
+        }
+
         public void CastSkillGroup(string groupId)
         {
             if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(groupId)) return;
+            if (!HasLearnedSkillGroup(groupId))
+            {
+                OnStatusMessage?.Invoke("Learn this skill first in SKL");
+                return;
+            }
             if (SkillCooldowns.ContainsKey(groupId)) return;
 
             var target = SelectedTarget;
@@ -740,8 +759,7 @@ namespace Elsaidy.Sro.World
             AutoHuntEnabled = false;
             AutoWalkActive = false;
             AutoWalkLabel = string.Empty;
-            _equippedWeaponId = null;
-            _equippedWeaponGo = null;
+            _selfVisualComposer = null;
 
             _janganLoader?.Unload();
 
@@ -891,62 +909,18 @@ namespace Elsaidy.Sro.World
             if (dto.equip != null)
             {
                 EquippedSlots = dto.equip;
-                TryAttachSelfWeaponAsync(dto.equip.weapon?.itemId);
+                ApplySelfEquipmentVisuals(false);
             }
             OnWorldStateChanged?.Invoke();
         }
 
-        private async void TryAttachSelfWeaponAsync(string weaponId)
+        private void ApplySelfEquipmentVisuals(bool force)
         {
-            if (_cache == null || string.IsNullOrEmpty(weaponId) || weaponId == _equippedWeaponId) return;
+            if (_cache == null || EquippedSlots == null) return;
             if (!_entities.TryGetValue(SelfEntityId, out var selfEnt) || selfEnt.LoadedModel == null) return;
-
-            if (!TryMapWeaponGlb(weaponId, out string relPath)) return;
-            _equippedWeaponId = weaponId;
-
-            try
-            {
-                string localPath = await _cache.EnsureFileAsync(relPath);
-                if (string.IsNullOrEmpty(localPath) || selfEnt.LoadedModel == null) return;
-
-                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
-                if (!await gltf.Load(new Uri(localPath).AbsoluteUri)) return;
-
-                Transform handBone = FindChildByName(selfEnt.LoadedModel.transform, "Bip01 R HandMid")
-                    ?? FindChildByName(selfEnt.LoadedModel.transform, "Bip01 R Hand");
-                if (handBone == null) return;
-
-                if (_equippedWeaponGo != null) Destroy(_equippedWeaponGo);
-                _equippedWeaponGo = new GameObject($"Weapon_{weaponId}");
-                _equippedWeaponGo.transform.SetParent(handBone, false);
-                _equippedWeaponGo.transform.localPosition = Vector3.zero;
-                _equippedWeaponGo.transform.localRotation = Quaternion.identity;
-                _equippedWeaponGo.transform.localScale = Vector3.one;
-
-                await gltf.InstantiateMainSceneAsync(_equippedWeaponGo.transform);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[WorldManager] Weapon attach failed ({weaponId}): {ex.Message}");
-            }
-        }
-
-        private static bool TryMapWeaponGlb(string itemId, out string relPath)
-        {
-            return GameCatalogs.ResolveWeaponGlb(itemId, out relPath);
-        }
-
-        private static Transform FindChildByName(Transform root, string targetName)
-        {
-            if (root == null) return null;
-            if (string.Equals(root.name, targetName, StringComparison.OrdinalIgnoreCase))
-                return root;
-            for (int i = 0; i < root.childCount; i++)
-            {
-                var found = FindChildByName(root.GetChild(i), targetName);
-                if (found != null) return found;
-            }
-            return null;
+            if (_selfVisualComposer == null)
+                _selfVisualComposer = new CharacterVisualComposer(_cache, selfEnt.LoadedModel);
+            _ = _selfVisualComposer.ApplyEquipmentAsync(SelfGender, EquippedSlots, force);
         }
 
         public void StartLobbyMusic()
@@ -1576,8 +1550,12 @@ namespace Elsaidy.Sro.World
             else
                 PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
 
-            if (e.Id == SelfEntityId && EquippedSlots?.weapon != null && !string.IsNullOrEmpty(EquippedSlots.weapon.itemId))
-                TryAttachSelfWeaponAsync(EquippedSlots.weapon.itemId);
+            if (e.Id == SelfEntityId)
+            {
+                _selfVisualComposer = new CharacterVisualComposer(_cache, model);
+                if (EquippedSlots != null)
+                    ApplySelfEquipmentVisuals(true);
+            }
         }
 
         private static void PlayEntityAnim(WorldEntity e, string[] preferred, bool loop)

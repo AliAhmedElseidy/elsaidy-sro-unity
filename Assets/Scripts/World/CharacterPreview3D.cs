@@ -1,13 +1,14 @@
 using System;
 using System.Threading.Tasks;
+using Elsaidy.Sro.Net;
 using GLTFast;
 using UnityEngine;
 
 namespace Elsaidy.Sro.World
 {
     /// <summary>
-    /// Renders a live rotating 3D character + weapon preview into a RenderTexture
-    /// for the Create Character screen (completely isolated far below world origin).
+    /// Renders a live rotating 3D character + Avatar + Armor + Weapon + Shield preview into a RenderTexture
+    /// for Create Character and the 3D Character Profile modal (isolated far below world origin).
     /// </summary>
     public class CharacterPreview3D : MonoBehaviour
     {
@@ -18,9 +19,10 @@ namespace Elsaidy.Sro.World
         private RenderTexture _rt;
         private Transform _turntable;
         private GameObject _charModel;
-        private GameObject _weaponModel;
+        private CharacterVisualComposer _composer;
         private string _currentStyle;
-        private string _currentWeapon;
+        private string _currentGender = "male";
+        private EquipSlotsDto _currentEquip;
         private int _loadVersion;
         private bool _active;
 
@@ -99,18 +101,36 @@ namespace Elsaidy.Sro.World
 
         public void ShowSelection(string style, string weaponId)
         {
-            if (_cache == null || string.IsNullOrEmpty(style)) return;
-            bool styleChanged = style != _currentStyle;
-            bool weaponChanged = weaponId != _currentWeapon;
-            if (!styleChanged && !weaponChanged && _charModel != null) return;
-
-            _currentStyle = style;
-            _currentWeapon = weaponId;
-            int version = ++_loadVersion;
-            _ = LoadPreviewAsync(style, weaponId, version);
+            string gender = (!string.IsNullOrEmpty(style) && style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0)
+                ? "female"
+                : "male";
+            var eq = new EquipSlotsDto
+            {
+                weapon = string.IsNullOrEmpty(weaponId) ? null : new InvItemDto { itemId = weaponId, qty = 1 }
+            };
+            ShowEquipped(style, gender, eq);
         }
 
-        private async Task LoadPreviewAsync(string style, string weaponId, int version)
+        public void ShowEquipped(string style, string gender, EquipSlotsDto equip)
+        {
+            if (_cache == null || string.IsNullOrEmpty(style)) return;
+            _currentGender = string.IsNullOrEmpty(gender) ? "male" : gender;
+            _currentEquip = equip ?? new EquipSlotsDto();
+
+            bool styleChanged = style != _currentStyle || _charModel == null;
+            _currentStyle = style;
+
+            if (!styleChanged && _composer != null)
+            {
+                _ = _composer.ApplyEquipmentAsync(_currentGender, _currentEquip, false);
+                return;
+            }
+
+            int version = ++_loadVersion;
+            _ = LoadPreviewAsync(style, _currentGender, _currentEquip, version);
+        }
+
+        private async Task LoadPreviewAsync(string style, string gender, EquipSlotsDto equip, int version)
         {
             try
             {
@@ -123,7 +143,7 @@ namespace Elsaidy.Sro.World
                 if (version != _loadVersion) return;
 
                 if (_charModel != null) Destroy(_charModel);
-                _weaponModel = null;
+                _composer = null;
 
                 _charModel = new GameObject($"Preview_{style}");
                 _charModel.transform.SetParent(_turntable, false);
@@ -145,45 +165,14 @@ namespace Elsaidy.Sro.World
                     }
                 }
 
-                if (!string.IsNullOrEmpty(weaponId) && GameCatalogs.ResolveWeaponGlb(weaponId, out string wRel))
-                {
-                    string wLocal = await _cache.EnsureFileAsync(wRel);
-                    if (version != _loadVersion || string.IsNullOrEmpty(wLocal) || _charModel == null) return;
-
-                    var wGltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
-                    if (await wGltf.Load(new Uri(wLocal).AbsoluteUri) && version == _loadVersion && _charModel != null)
-                    {
-                        Transform bone = FindBone(_charModel.transform, "Bip01 R HandMid")
-                            ?? FindBone(_charModel.transform, "Bip01 R Hand");
-                        if (bone != null)
-                        {
-                            _weaponModel = new GameObject($"PreviewWpn_{weaponId}");
-                            _weaponModel.transform.SetParent(bone, false);
-                            _weaponModel.transform.localPosition = Vector3.zero;
-                            _weaponModel.transform.localRotation = Quaternion.identity;
-                            _weaponModel.transform.localScale = Vector3.one;
-                            await wGltf.InstantiateMainSceneAsync(_weaponModel.transform);
-                        }
-                    }
-                }
+                _composer = new CharacterVisualComposer(_cache, _charModel);
+                if (equip != null)
+                    await _composer.ApplyEquipmentAsync(gender, equip, true);
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[CharacterPreview3D] Preview load warning: {ex.Message}");
             }
-        }
-
-        private static Transform FindBone(Transform root, string targetName)
-        {
-            if (root == null) return null;
-            if (string.Equals(root.name, targetName, StringComparison.OrdinalIgnoreCase))
-                return root;
-            for (int i = 0; i < root.childCount; i++)
-            {
-                var found = FindBone(root.GetChild(i), targetName);
-                if (found != null) return found;
-            }
-            return null;
         }
     }
 }

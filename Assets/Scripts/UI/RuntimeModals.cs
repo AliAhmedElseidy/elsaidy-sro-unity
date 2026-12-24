@@ -139,7 +139,7 @@ namespace Elsaidy.Sro.UI
                 ico.preserveAspect = true; ico.raycastTarget = false;
                 if (has)
                 {
-                    ApplyIconAsync(ico, $"icons/sro_item_{slots[i].it.itemId}.png", null);
+                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(slots[i].it.itemId, _world.SelfGender), null);
                 }
                 else if (!string.IsNullOrEmpty(slots[i].sil))
                 {
@@ -164,7 +164,7 @@ namespace Elsaidy.Sro.UI
                 {
                     var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.16f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true; ico.raycastTarget = false;
-                    ApplyIconAsync(ico, $"icons/sro_item_{item.itemId}.png", null);
+                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
                     if (item.qty > 1)
                     {
                         var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.05f, 0.02f, 0.95f, 0.34f, 10, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 12);
@@ -357,7 +357,7 @@ namespace Elsaidy.Sro.UI
                 var card = CreateOrnateSlot($"Mall_{i}", _mallGridArea, x0, y1 - 0.295f, x0 + 0.305f, y1, false);
 
                 var ico = CreateNormBox("Icon", card.transform, 0.05f, 0.28f, 0.34f, 0.88f, Color.clear).GetComponent<Image>();
-                ico.preserveAspect = true; ApplyIconAsync(ico, $"icons/sro_item_{it.ItemId}.png", null);
+                ico.preserveAspect = true; ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.ItemId, _world.SelfGender), null);
 
                 CreateNormText(card.transform, it.Label, 0.37f, 0.56f, 0.96f, 0.90f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
                 CreateNormText(card.transform, $"{it.Jade} Jade", 0.37f, 0.30f, 0.96f, 0.56f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 13);

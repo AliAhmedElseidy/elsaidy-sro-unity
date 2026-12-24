@@ -357,18 +357,137 @@ namespace Elsaidy.Sro.World
                 id = id.Substring(3);
             }
 
-            // Strip trailing digits and map to *_01.glb if bare weapon class name (e.g. "sword" -> "sword_01.glb")
+            // Strip trailing tier/seal suffixes (_b, _c, _bronze, _silver, _gold, _rare)
             int digitIdx = -1;
             for (int i = 0; i < id.Length; i++)
             {
                 if (char.IsDigit(id[i])) { digitIdx = i; break; }
             }
 
-            string file = digitIdx > 0
-                ? id.Substring(0, digitIdx) + "_" + id.Substring(digitIdx)
-                : $"{id}_01";
+            string file;
+            if (digitIdx > 0)
+            {
+                string baseName = id.Substring(0, digitIdx).TrimEnd('_');
+                int numEnd = digitIdx;
+                while (numEnd < id.Length && char.IsDigit(id[numEnd])) numEnd++;
+                string deg = id.Substring(digitIdx, numEnd - digitIdx);
+                if (deg.Length == 1) deg = "0" + deg;
+                file = $"{baseName}_{deg}";
+            }
+            else
+            {
+                file = $"{id}_01";
+            }
+
             relPath = $"{folder}/{file}.glb";
             return true;
+        }
+
+        public static bool ResolveGearGlb(string itemId, string gender, out string relPath, out string[] hidesParts)
+        {
+            relPath = null;
+            hidesParts = null;
+            if (string.IsNullOrEmpty(itemId)) return false;
+
+            string id = itemId.ToLowerInvariant().Trim();
+            string g = string.Equals(gender, "female", StringComparison.OrdinalIgnoreCase) ? "w" : "m";
+
+            // 1. Avatars (items/avatars/<set>/{dress|hat|hat2|attach}_{m|w}.glb)
+            if (id.StartsWith("avatar_"))
+            {
+                string rest = id.Substring("avatar_".Length);
+                if (rest.EndsWith("_dress"))
+                {
+                    string set = rest.Substring(0, rest.Length - "_dress".Length);
+                    relPath = $"items/avatars/{set}/dress_{g}.glb";
+                    if (set == "pirate" || set == "carnival" || set == "halloween")
+                        hidesParts = new[] { "torso_upper", "torso_lower", "pelvis", "thigh", "calf", "arm_upper", "arm_lower" };
+                    else
+                        hidesParts = new[] { "torso_upper", "torso_lower", "pelvis", "thigh", "calf", "arm_upper" };
+                    return true;
+                }
+                if (rest.EndsWith("_hat2"))
+                {
+                    string set = rest.Substring(0, rest.Length - "_hat2".Length);
+                    relPath = $"items/avatars/{set}/hat2_{g}.glb";
+                    hidesParts = new[] { "hair" };
+                    return true;
+                }
+                if (rest.EndsWith("_hat"))
+                {
+                    string set = rest.Substring(0, rest.Length - "_hat".Length);
+                    relPath = $"items/avatars/{set}/hat_{g}.glb";
+                    hidesParts = new[] { "hair" };
+                    return true;
+                }
+                if (rest.EndsWith("_attach"))
+                {
+                    string set = rest.Substring(0, rest.Length - "_attach".Length);
+                    relPath = $"items/avatars/{set}/attach_{g}.glb";
+                    hidesParts = Array.Empty<string>();
+                    return true;
+                }
+                return false;
+            }
+
+            // 2. Armor sets (heavy/light/clothes 01..09)
+            string baseFolder = "items";
+            if (id.StartsWith("eu_"))
+            {
+                baseFolder = "items_eu";
+                id = id.Substring(3);
+            }
+
+            string[] classes = { "heavy", "light", "clothes", "robe" };
+            for (int c = 0; c < classes.Length; c++)
+            {
+                string cls = classes[c];
+                if (!id.StartsWith(cls)) continue;
+                int afterCls = cls.Length;
+                int degEnd = afterCls;
+                while (degEnd < id.Length && char.IsDigit(id[degEnd])) degEnd++;
+                if (degEnd == afterCls) return false;
+                string deg = id.Substring(afterCls, degEnd - afterCls);
+                if (deg.Length == 1) deg = "0" + deg;
+                string tail = id.Substring(degEnd).TrimStart('_');
+
+                string partFile = null;
+                if (tail.StartsWith("head")) { partFile = "ha"; hidesParts = new[] { "hair" }; }
+                else if (tail.StartsWith("shoulder")) { partFile = "sa"; hidesParts = Array.Empty<string>(); }
+                else if (tail.StartsWith("chest")) { partFile = "ba"; hidesParts = new[] { "torso_upper", "torso_lower", "arm_upper" }; }
+                else if (tail.StartsWith("gloves")) { partFile = "aa"; hidesParts = new[] { "arm_lower" }; }
+                else if (tail.StartsWith("pants")) { partFile = "la"; hidesParts = new[] { "pelvis", "thigh" }; }
+                else if (tail.StartsWith("boots")) { partFile = "fa"; hidesParts = new[] { "calf" }; }
+
+                if (partFile != null)
+                {
+                    relPath = $"{baseFolder}/{cls}_{deg}/{partFile}_{g}.glb";
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static string ResolveItemIconPath(string itemId, string gender)
+        {
+            if (string.IsNullOrEmpty(itemId)) return string.Empty;
+            string id = itemId.ToLowerInvariant().Trim();
+            string g = string.Equals(gender, "female", StringComparison.OrdinalIgnoreCase) ? "w" : "m";
+
+            // Strip tier/seal suffixes (_b, _c, _bronze, _silver, _gold, _rare)
+            string[] suffixes = { "_bronze", "_silver", "_gold", "_rare", "_b", "_c" };
+            for (int i = 0; i < suffixes.Length; i++)
+            {
+                if (id.EndsWith(suffixes[i]))
+                {
+                    id = id.Substring(0, id.Length - suffixes[i].Length);
+                    break;
+                }
+            }
+
+            bool isWearable = id.StartsWith("avatar_") ||
+                              id.Contains("heavy0") || id.Contains("light0") || id.Contains("clothes0") || id.Contains("robe0");
+            return isWearable ? $"icons/sro_item_{id}_{g}.png" : $"icons/sro_item_{id}.png";
         }
     }
 }

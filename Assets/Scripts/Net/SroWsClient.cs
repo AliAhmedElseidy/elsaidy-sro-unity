@@ -32,6 +32,62 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class InvItemDto
+    {
+        public string itemId;
+        public int qty;
+        public int plus;
+        public int dur;
+        public int maxDur;
+    }
+
+    [Serializable]
+    public class EquipSlotsDto
+    {
+        public InvItemDto weapon;
+        public InvItemDto shield;
+        public InvItemDto head;
+        public InvItemDto shoulder;
+        public InvItemDto chest;
+        public InvItemDto gloves;
+        public InvItemDto pants;
+        public InvItemDto boots;
+        public InvItemDto avatarDress;
+        public InvItemDto avatarHat;
+        public InvItemDto avatarAttach;
+        public InvItemDto earring;
+        public InvItemDto necklace;
+        public InvItemDto ringL;
+        public InvItemDto ringR;
+    }
+
+    [Serializable]
+    public class InvUpdateDto
+    {
+        public long gold;
+        public InvItemDto[] bag;
+        public EquipSlotsDto equip;
+    }
+
+    [Serializable]
+    public class ChatRecvDto
+    {
+        public string ch;
+        public string from;
+        public string text;
+        public string fromTier;
+    }
+
+    [Serializable]
+    public class ChatPmDto
+    {
+        public string peer;
+        public string kind;
+        public string text;
+        public string key;
+    }
+
+    [Serializable]
     public class SelfDto
     {
         public int entityId;
@@ -42,11 +98,17 @@ namespace Elsaidy.Sro.Net
         public string gender;
         public int level;
         public long xp;
+        public long xpToNext;
+        public long spExp;
         public int sp;
+        public int statPoints;
+        public int str;
+        public int @int;
         public int hp;
         public int mp;
         public bool dead;
         public DerivedStatsDto derived;
+        public InvUpdateDto inventory;
     }
 
     [Serializable]
@@ -205,6 +267,47 @@ namespace Elsaidy.Sro.Net
         public long t;
     }
 
+    [Serializable]
+    internal class ChatSendPayload
+    {
+        public string ch;
+        public string text;
+    }
+
+    [Serializable]
+    internal class ChatWhisperPayload
+    {
+        public string to;
+        public string text;
+    }
+
+    [Serializable]
+    internal class InvUsePayload
+    {
+        public int bagSlot;
+    }
+
+    [Serializable]
+    internal class InvSlotRef
+    {
+        public string c;
+        public int i;
+    }
+
+    [Serializable]
+    internal class InvMovePayload
+    {
+        public InvSlotRef from;
+        public InvSlotRef to;
+    }
+
+    [Serializable]
+    internal class SkillCastPayload
+    {
+        public string groupId;
+        public int targetId;
+    }
+
     #endregion
 
     /// <summary>
@@ -239,6 +342,9 @@ namespace Elsaidy.Sro.Net
         public event Action<EntityHpDto> OnEntityHp;
         public event Action<CombatEventDto> OnCombatEvent;
         public event Action<CombatDeathDto> OnCombatDeath;
+        public event Action<InvUpdateDto> OnInvUpdate;
+        public event Action<ChatRecvDto> OnChatRecv;
+        public event Action<ChatPmDto> OnChatPm;
         public event Action<ErrDto> OnServerError;
         public event Action<KickDto> OnKick;
 
@@ -386,6 +492,28 @@ namespace Elsaidy.Sro.Net
 
         public int SendRespawnRequest() => SendRawEmpty(ProtocolConfig.MsgRespawnRequest);
 
+        public int SendChat(string channel, string text) =>
+            SendFrame("chat.send", new ChatSendPayload { ch = channel, text = text });
+
+        public int SendWhisper(string toName, string text) =>
+            SendFrame("chat.whisper", new ChatWhisperPayload { to = toName, text = text });
+
+        public int SendInvUse(int bagSlot) =>
+            SendFrame("inv.use", new InvUsePayload { bagSlot = bagSlot });
+
+        public int SendInvMove(string fromContainer, int fromIdx, string toContainer, int toIdx) =>
+            SendFrame("inv.move", new InvMovePayload
+            {
+                from = new InvSlotRef { c = fromContainer, i = fromIdx },
+                to = new InvSlotRef { c = toContainer, i = toIdx }
+            });
+
+        public int SendLootPickup(int entityId) =>
+            SendFrame("loot.pickup", new EntityIdPayload { id = entityId });
+
+        public int SendSkillCast(string groupId, int targetId) =>
+            SendFrame("skill.cast", new SkillCastPayload { groupId = groupId, targetId = targetId });
+
         private int SendRawEmpty(string messageType) => SendEnvelope(messageType, "{}");
 
         private int SendFrame<T>(string messageType, T payload)
@@ -509,6 +637,24 @@ namespace Elsaidy.Sro.Net
                 {
                     var dto = SafeFromJson<CombatDeathDto>(dJson);
                     if (dto != null) OnCombatDeath?.Invoke(dto);
+                    break;
+                }
+                case "inv.update":
+                {
+                    var dto = SafeFromJson<InvUpdateDto>(dJson);
+                    if (dto != null) OnInvUpdate?.Invoke(dto);
+                    break;
+                }
+                case "chat.recv":
+                {
+                    var dto = SafeFromJson<ChatRecvDto>(dJson);
+                    if (dto != null) OnChatRecv?.Invoke(dto);
+                    break;
+                }
+                case "chat.pm":
+                {
+                    var dto = SafeFromJson<ChatPmDto>(dJson);
+                    if (dto != null) OnChatPm?.Invoke(dto);
                     break;
                 }
                 case ProtocolConfig.MsgError:

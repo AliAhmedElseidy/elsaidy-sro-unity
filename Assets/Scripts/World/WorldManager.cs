@@ -6,6 +6,7 @@ using Elsaidy.Sro.Core;
 using Elsaidy.Sro.Net;
 using GLTFast;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Elsaidy.Sro.World
 {
@@ -119,6 +120,14 @@ namespace Elsaidy.Sro.World
         private GameObject _groundPlane;
         private GameObject _targetRing;
         private Camera _mainCam;
+        private AudioSource _bgmSource;
+        private string _loadedMusicPath;
+        private GameObject _equippedWeaponGo;
+        private string _equippedWeaponId;
+
+        private float _autoHuntTimer;
+        private float _autoPotCooldown;
+        private float _autoLootCooldown;
 
         private float _moveSendTimer;
         private bool _wasSteering;
@@ -140,6 +149,19 @@ namespace Elsaidy.Sro.World
         public int SelfMaxMp { get; private set; } = 1;
         public bool SelfDead { get; private set; }
         public Vector3 SelfPosition { get; private set; }
+        public long SelfXp { get; private set; }
+        public long SelfXpToNext { get; private set; } = 1;
+        public int SelfSp { get; private set; }
+        public int SelfStr { get; private set; }
+        public int SelfInt { get; private set; }
+        public long SelfGold { get; private set; }
+        public InvItemDto[] InventoryBag { get; private set; }
+        public EquipSlotsDto EquippedSlots { get; private set; }
+        public IReadOnlyDictionary<int, WorldEntity> Entities => _entities;
+        public Camera MainCamera => _mainCam;
+
+        public bool AutoHuntEnabled { get; private set; }
+        public bool IsMuted { get; private set; }
 
         public int SelectedTargetId { get; private set; }
         public WorldEntity SelectedTarget =>
@@ -147,6 +169,7 @@ namespace Elsaidy.Sro.World
 
         public event Action OnWorldStateChanged;
         public event Action<string> OnStatusMessage;
+        public event Action<Vector3, string, Color> OnFloatingDamage;
 
         private Shader _cachedShader;
 
@@ -175,6 +198,7 @@ namespace Elsaidy.Sro.World
             _ws.OnEntityHp += HandleEntityHp;
             _ws.OnCombatEvent += HandleCombatEvent;
             _ws.OnCombatDeath += HandleCombatDeath;
+            _ws.OnInvUpdate += HandleInvUpdate;
             _ws.OnServerError += HandleServerError;
             _ws.OnKick += HandleKick;
             _ws.OnDisconnected += HandleDisconnected;
@@ -239,6 +263,7 @@ namespace Elsaidy.Sro.World
                 _ws.OnEntityHp -= HandleEntityHp;
                 _ws.OnCombatEvent -= HandleCombatEvent;
                 _ws.OnCombatDeath -= HandleCombatDeath;
+                _ws.OnInvUpdate -= HandleInvUpdate;
                 _ws.OnServerError -= HandleServerError;
                 _ws.OnKick -= HandleKick;
                 _ws.OnDisconnected -= HandleDisconnected;
@@ -261,6 +286,7 @@ namespace Elsaidy.Sro.World
             StepEntityMovement(dt);
             StepJoystickMovement(dt);
             UpdateTargetRing();
+            StepAutoHunt(dt);
             _janganLoader?.UpdateStreaming(SelfPosition);
         }
 
@@ -292,9 +318,229 @@ namespace Elsaidy.Sro.World
             if (_groundPlane != null)
                 _groundPlane.SetActive(true);
 
+            AutoHuntEnabled = false;
+            _equippedWeaponId = null;
+            _equippedWeaponGo = null;
+
             _janganLoader?.Unload();
 
             OnWorldStateChanged?.Invoke();
+        }
+
+        public void ToggleAutoHunt()
+        {
+            AutoHuntEnabled = !AutoHuntEnabled;
+            OnStatusMessage?.Invoke(AutoHuntEnabled ? "AUTO HUNT: ON" : "AUTO HUNT: OFF");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void ToggleMute()
+        {
+            IsMuted = !IsMuted;
+            if (_bgmSource != null)
+                _bgmSource.mute = IsMuted;
+            OnStatusMessage?.Invoke(IsMuted ? "Audio muted" : "Audio unmuted");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void LootNearest()
+        {
+            if (!InWorld || _ws == null || !_ws.IsConnected) return;
+            WorldEntity best = null;
+            float bestSq = 12f * 12f;
+            foreach (var kv in _entities)
+            {
+                var e = kv.Value;
+                if (e.Kind != "ground_item") continue;
+                float dSq = (e.Position - SelfPosition).sqrMagnitude;
+                if (dSq < bestSq) { bestSq = dSq; best = e; }
+            }
+            if (best != null)
+            {
+                _ws.SendLootPickup(best.Id);
+                OnStatusMessage?.Invoke($"Picking up {best.Name}");
+            }
+            else
+            {
+                OnStatusMessage?.Invoke("No drops nearby");
+            }
+        }
+
+        public void UseQuickHpPotion()
+        {
+            if (!InWorld || _ws == null || InventoryBag == null) return;
+            for (int i = 0; i < InventoryBag.Length; i++)
+            {
+                var item = InventoryBag[i];
+                if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("hp_potion", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ws.SendInvUse(i);
+                    OnStatusMessage?.Invoke("Used HP potion");
+                    return;
+                }
+            }
+            OnStatusMessage?.Invoke("No HP potion in bag");
+        }
+
+        public void UseBagSlot(int bagSlot)
+        {
+            if (!InWorld || _ws == null || bagSlot < 0) return;
+            _ws.SendInvUse(bagSlot);
+        }
+
+        private void StepAutoHunt(float dt)
+        {
+            if (!AutoHuntEnabled || !InWorld || SelfDead || _ws == null || !_ws.IsConnected) return;
+            if (_autoPotCooldown > 0f) _autoPotCooldown -= dt;
+            if (_autoLootCooldown > 0f) _autoLootCooldown -= dt;
+
+            _autoHuntTimer -= dt;
+            if (_autoHuntTimer > 0f) return;
+            _autoHuntTimer = 0.48f;
+
+            // Auto HP potion below 55%
+            if (_autoPotCooldown <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) < 0.55f)
+            {
+                _autoPotCooldown = 2.0f;
+                UseQuickHpPotion();
+            }
+
+            // Auto loot nearby ground drops
+            if (_autoLootCooldown <= 0f)
+            {
+                foreach (var kv in _entities)
+                {
+                    var e = kv.Value;
+                    if (e.Kind == "ground_item" && (e.Position - SelfPosition).sqrMagnitude <= 8f * 8f)
+                    {
+                        _autoLootCooldown = 1.0f;
+                        _ws.SendLootPickup(e.Id);
+                        break;
+                    }
+                }
+            }
+
+            // Pause auto-move while player actively steers joystick
+            if (_controls != null && _controls.IsJoystickActive) return;
+
+            WorldEntity target = SelectedTarget;
+            if (target == null || target.Dead || target.Kind != "monster")
+            {
+                target = FindNearestMonster(35f);
+                if (target != null) SelectTarget(target.Id);
+            }
+            if (target == null) return;
+
+            float dist = Vector3.Distance(SelfPosition, target.Position);
+            if (dist > 4.5f)
+            {
+                _ws.SendMoveClick(target.Position.x, target.Position.z);
+            }
+            else
+            {
+                _ws.SendCombatAttack(target.Id);
+            }
+        }
+
+        private void HandleInvUpdate(InvUpdateDto dto)
+        {
+            if (dto == null) return;
+            SelfGold = dto.gold;
+            if (dto.bag != null) InventoryBag = dto.bag;
+            if (dto.equip != null)
+            {
+                EquippedSlots = dto.equip;
+                TryAttachSelfWeaponAsync(dto.equip.weapon?.itemId);
+            }
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private async void TryAttachSelfWeaponAsync(string weaponId)
+        {
+            if (_cache == null || string.IsNullOrEmpty(weaponId) || weaponId == _equippedWeaponId) return;
+            if (!_entities.TryGetValue(SelfEntityId, out var selfEnt) || selfEnt.LoadedModel == null) return;
+
+            if (!TryMapWeaponGlb(weaponId, out string relPath)) return;
+            _equippedWeaponId = weaponId;
+
+            try
+            {
+                string localPath = await _cache.EnsureFileAsync(relPath);
+                if (string.IsNullOrEmpty(localPath) || selfEnt.LoadedModel == null) return;
+
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
+                if (!await gltf.Load(new Uri(localPath).AbsoluteUri)) return;
+
+                Transform handBone = FindChildByName(selfEnt.LoadedModel.transform, "Bip01 R HandMid")
+                    ?? FindChildByName(selfEnt.LoadedModel.transform, "Bip01 R Hand");
+                if (handBone == null) return;
+
+                if (_equippedWeaponGo != null) Destroy(_equippedWeaponGo);
+                _equippedWeaponGo = new GameObject($"Weapon_{weaponId}");
+                _equippedWeaponGo.transform.SetParent(handBone, false);
+                _equippedWeaponGo.transform.localPosition = Vector3.zero;
+                _equippedWeaponGo.transform.localRotation = Quaternion.identity;
+                _equippedWeaponGo.transform.localScale = Vector3.one;
+
+                await gltf.InstantiateMainSceneAsync(_equippedWeaponGo.transform);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[WorldManager] Weapon attach failed ({weaponId}): {ex.Message}");
+            }
+        }
+
+        private static bool TryMapWeaponGlb(string itemId, out string relPath)
+        {
+            relPath = null;
+            if (string.IsNullOrEmpty(itemId)) return false;
+            string id = itemId.ToLowerInvariant();
+            string folder = "items/weapons";
+            if (id.StartsWith("eu_"))
+            {
+                folder = "items_eu/weapons";
+                id = id.Substring(3);
+            }
+            // Insert underscore before trailing digits: sword01 -> sword_01
+            int digitIdx = -1;
+            for (int i = 0; i < id.Length; i++)
+            {
+                if (char.IsDigit(id[i])) { digitIdx = i; break; }
+            }
+            string file = digitIdx > 0 ? id.Substring(0, digitIdx) + "_" + id.Substring(digitIdx) : id;
+            relPath = $"{folder}/{file}.glb";
+            return true;
+        }
+
+        private static Transform FindChildByName(Transform root, string targetName)
+        {
+            if (root == null) return null;
+            if (string.Equals(root.name, targetName, StringComparison.OrdinalIgnoreCase))
+                return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var found = FindChildByName(root.GetChild(i), targetName);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private async void LoadZoneMusicAsync(string zoneId, string zoneKind)
+        {
+            if (_cache == null || _bgmSource == null) return;
+            string track = string.Equals(zoneKind, "safe", StringComparison.OrdinalIgnoreCase)
+                ? "music/jangan_town.ogg"
+                : "music/jangan_field.ogg";
+            if (_loadedMusicPath == track && _bgmSource.isPlaying) return;
+
+            var clip = await _cache.LoadAudioClipAsync(track, AudioType.OGGVORBIS);
+            if (clip == null || _bgmSource == null) return;
+            _loadedMusicPath = track;
+            _bgmSource.clip = clip;
+            _bgmSource.loop = true;
+            _bgmSource.volume = 0.35f;
+            _bgmSource.mute = IsMuted;
+            _bgmSource.Play();
         }
 
         public void SelectNearestMonster()
@@ -416,6 +662,17 @@ namespace Elsaidy.Sro.World
                 SelfMp = dto.self.mp;
                 SelfMaxMp = Mathf.Max(1, dto.self.derived != null && dto.self.derived.maxMp > 0 ? dto.self.derived.maxMp : Mathf.Max(1, dto.self.mp));
                 SelfDead = dto.self.dead;
+                SelfXp = dto.self.xp;
+                SelfXpToNext = dto.self.xpToNext > 0 ? dto.self.xpToNext : 1;
+                SelfSp = dto.self.sp;
+                SelfStr = dto.self.str;
+                SelfInt = dto.self.@int;
+                if (dto.self.inventory != null)
+                {
+                    SelfGold = dto.self.inventory.gold;
+                    InventoryBag = dto.self.inventory.bag;
+                    EquippedSlots = dto.self.inventory.equip;
+                }
             }
 
             if (dto.entities != null)
@@ -466,6 +723,7 @@ namespace Elsaidy.Sro.World
             if (_janganLoader != null && _janganLoader.SupportsZone(ZoneId))
             {
                 _ = _janganLoader.LoadZoneAsync(ZoneId, SelfPosition);
+                LoadZoneMusicAsync(ZoneId, ZoneKind);
             }
         }
 
@@ -563,6 +821,16 @@ namespace Elsaidy.Sro.World
                             : dto.dmg.ToString();
                 string dir = dto.src == SelfEntityId ? "Hit" : "Took";
                 OnStatusMessage?.Invoke($"{dir}: {hitText}");
+
+                if (_entities.TryGetValue(dto.dst, out var hitTarget))
+                {
+                    Color dmgCol = dto.dst == SelfEntityId
+                        ? new Color(1f, 0.34f, 0.30f)
+                        : dto.crit
+                            ? new Color(1f, 0.86f, 0.20f)
+                            : new Color(1f, 0.96f, 0.72f);
+                    OnFloatingDamage?.Invoke(hitTarget.Position + Vector3.up * 2.6f, hitText, dmgCol);
+                }
             }
             if (_entities.TryGetValue(dto.src, out var srcEnt) && !srcEnt.Dead)
                 PlayEntityAnim(srcEnt, new[] { "attack01", "attack01_unarmed", "attack02", "attack" }, false);
@@ -840,6 +1108,9 @@ namespace Elsaidy.Sro.World
                 PlayEntityAnim(e, new[] { "run", "walk" }, true);
             else
                 PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+
+            if (e.Id == SelfEntityId && EquippedSlots?.weapon != null && !string.IsNullOrEmpty(EquippedSlots.weapon.itemId))
+                TryAttachSelfWeaponAsync(EquippedSlots.weapon.itemId);
         }
 
         private static void PlayEntityAnim(WorldEntity e, string[] preferred, bool loop)
@@ -1086,6 +1357,12 @@ namespace Elsaidy.Sro.World
             // Explicit type references so IL2CPP linker preserves colliders used by CreatePrimitive & terrain
             _ = typeof(CapsuleCollider);
             _ = typeof(MeshCollider);
+            if (_bgmSource == null)
+            {
+                _bgmSource = gameObject.AddComponent<AudioSource>();
+                _bgmSource.playOnAwake = false;
+                _bgmSource.spatialBlend = 0f;
+            }
             if (_entityContainer == null)
             {
                 var go = new GameObject("[Entities]");
@@ -1125,6 +1402,7 @@ namespace Elsaidy.Sro.World
             _mainCam.transform.position = new Vector3(0f, 10f, -16f);
             _mainCam.transform.LookAt(Vector3.zero);
 
+            // Primary warm sunlight
             var sun = FindObjectOfType<Light>();
             if (sun == null)
             {
@@ -1136,7 +1414,23 @@ namespace Elsaidy.Sro.World
             sun.intensity = 1.25f;
             sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
 
-            RenderSettings.ambientLight = new Color(0.58f, 0.59f, 0.55f);
+            // Second opposite-azimuth soft fill directional light so back sides are never pitch black
+            if (GameObject.Find("FillLight") == null)
+            {
+                var fillGo = new GameObject("FillLight");
+                var fill = fillGo.AddComponent<Light>();
+                fill.type = LightType.Directional;
+                fill.color = new Color(0.85f, 0.90f, 1f);
+                fill.intensity = 0.65f;
+                fill.shadows = LightShadows.None;
+                fillGo.transform.rotation = Quaternion.Euler(25f, -135f, 0f);
+            }
+
+            // 360-degree Trilight ambient lighting (bright sky, warm equator, soft ground bounce)
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.75f, 0.80f, 0.88f);
+            RenderSettings.ambientEquatorColor = new Color(0.68f, 0.68f, 0.65f);
+            RenderSettings.ambientGroundColor = new Color(0.52f, 0.50f, 0.46f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.64f, 0.76f, 0.88f);

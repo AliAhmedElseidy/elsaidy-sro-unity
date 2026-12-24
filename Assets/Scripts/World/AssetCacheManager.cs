@@ -23,6 +23,8 @@ namespace Elsaidy.Sro.World
 
         private readonly Dictionary<string, Task<string>> _inFlight = new Dictionary<string, Task<string>>();
         private readonly HashSet<string> _knownMissing = new HashSet<string>();
+        private readonly Dictionary<string, Sprite> _spriteCache = new Dictionary<string, Sprite>();
+        private readonly Dictionary<string, Task<Sprite>> _spriteLoads = new Dictionary<string, Task<Sprite>>();
 
         private void Awake()
         {
@@ -123,6 +125,79 @@ namespace Elsaidy.Sro.World
             catch (Exception ex)
             {
                 Debug.LogWarning($"[AssetCacheManager] ReadText failed for {relativeAssetPath}: {ex.Message}");
+                return null;
+            }
+        }
+
+        public Task<Sprite> LoadSpriteAsync(string relativeAssetPath)
+        {
+            string clean = CleanRelative(relativeAssetPath);
+            if (string.IsNullOrEmpty(clean))
+                return Task.FromResult<Sprite>(null);
+
+            if (_spriteCache.TryGetValue(clean, out var cached) && cached != null)
+                return Task.FromResult(cached);
+
+            if (_spriteLoads.TryGetValue(clean, out var existing))
+                return existing;
+
+            var task = LoadSpriteInternalAsync(clean);
+            _spriteLoads[clean] = task;
+            return task;
+        }
+
+        private async Task<Sprite> LoadSpriteInternalAsync(string cleanRelative)
+        {
+            try
+            {
+                byte[] bytes = await LoadBytesAsync(cleanRelative);
+                if (bytes == null || bytes.Length == 0)
+                    return null;
+
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+                if (!tex.LoadImage(bytes, false))
+                {
+                    Destroy(tex);
+                    return null;
+                }
+
+                var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+                _spriteCache[cleanRelative] = sprite;
+                return sprite;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AssetCacheManager] Sprite load error ({cleanRelative}): {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                _spriteLoads.Remove(cleanRelative);
+            }
+        }
+
+        public async Task<AudioClip> LoadAudioClipAsync(string relativeAssetPath, AudioType audioType = AudioType.OGGVORBIS)
+        {
+            string localPath = await EnsureFileAsync(relativeAssetPath);
+            if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath))
+                return null;
+
+            string uri = new Uri(localPath).AbsoluteUri;
+            using (var req = UnityWebRequestMultimedia.GetAudioClip(uri, audioType))
+            {
+                req.timeout = TimeoutSeconds;
+                var op = req.SendWebRequest();
+                while (!op.isDone)
+                    await Task.Yield();
+
+                if (req.result == UnityWebRequest.Result.Success)
+                {
+                    return DownloadHandlerAudioClip.GetContent(req);
+                }
+
+                Debug.LogWarning($"[AssetCacheManager] AudioClip error ({relativeAssetPath}): {req.error}");
                 return null;
             }
         }

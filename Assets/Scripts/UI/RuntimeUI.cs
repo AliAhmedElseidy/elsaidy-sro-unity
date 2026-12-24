@@ -112,6 +112,7 @@ namespace Elsaidy.Sro.UI
         private WorldManager _world;
         private TouchControls _controls;
         private JanganWorldLoader _janganLoader;
+        private AssetCacheManager _cache;
 
         private Font _font;
         private Sprite _circleSprite;
@@ -155,6 +156,8 @@ namespace Elsaidy.Sro.UI
         private Text _hudHpText;
         private Image _hudMpFill;
         private Text _hudMpText;
+        private Image _hudExpFill;
+        private Text _hudExpText;
         private Text _hudCoords;
         private Text _hudConn;
         private GameObject _targetBar;
@@ -162,6 +165,60 @@ namespace Elsaidy.Sro.UI
         private Image _targetHpFill;
         private Text _toastText;
         private float _toastTimer;
+        private Image _autoBtnRing;
+        private Text _sfxBtnText;
+
+        // Circular Minimap widgets
+        private RectTransform _minimapArea;
+        private readonly List<Image> _minimapDots = new List<Image>();
+        private const int MaxMinimapDots = 28;
+        private const float MinimapRangeMeters = 90f;
+
+        // World Nameplates & Floating Combat Damage
+        private RectTransform _worldUiLayer;
+        private readonly List<NameplateEntry> _nameplates = new List<NameplateEntry>();
+        private const int MaxNameplates = 14;
+        private readonly List<FloatingDmgEntry> _floatingDmgs = new List<FloatingDmgEntry>();
+        private const int MaxFloatingDmgs = 12;
+
+        // Chat log + drawer
+        private Text _chatMiniLog;
+        private GameObject _chatDrawer;
+        private Text _chatDrawerLog;
+        private InputField _chatInput;
+        private InputField _whisperToInput;
+        private string _chatChannel = "global";
+        private readonly List<string> _chatHistory = new List<string>();
+        private readonly List<string> _chatSystemHistory = new List<string>();
+        private readonly List<string> _chatWhisperHistory = new List<string>();
+        private string _chatActiveTab = "world";
+
+        // Inventory / Character modal
+        private GameObject _invModal;
+        private Text _invStatsText;
+        private RectTransform _invEquipArea;
+        private RectTransform _invBagArea;
+        private readonly List<GameObject> _invDynamicItems = new List<GameObject>();
+
+        private class NameplateEntry
+        {
+            public GameObject Root;
+            public RectTransform Rt;
+            public Text Label;
+            public GameObject HpBg;
+            public Image HpFill;
+        }
+
+        private class FloatingDmgEntry
+        {
+            public Text Label;
+            public RectTransform Rt;
+            public Vector3 WorldPos;
+            public float Age;
+            public float Duration;
+            public Color BaseColor;
+            public bool Active;
+        }
 
         // Loading overlay widgets
         private GameObject _loadingOverlay;
@@ -175,13 +232,14 @@ namespace Elsaidy.Sro.UI
 
         private float _coordRefreshTimer;
 
-        public void Initialize(SroApiClient api, SroWsClient ws, WorldManager world, TouchControls controls, JanganWorldLoader janganLoader = null)
+        public void Initialize(SroApiClient api, SroWsClient ws, WorldManager world, TouchControls controls, JanganWorldLoader janganLoader = null, AssetCacheManager cache = null)
         {
             _api = api;
             _ws = ws;
             _world = world;
             _controls = controls;
             _janganLoader = janganLoader;
+            _cache = cache;
 
             _font = LoadSafeFont();
             _circleSprite = CreateCircleSprite(128);
@@ -199,6 +257,7 @@ namespace Elsaidy.Sro.UI
             {
                 _world.OnWorldStateChanged += RefreshHud;
                 _world.OnStatusMessage += ShowToast;
+                _world.OnFloatingDamage += SpawnFloatingDamage;
             }
             if (_janganLoader != null)
                 _janganLoader.OnLoadingProgress += HandleLoadingProgress;
@@ -206,6 +265,8 @@ namespace Elsaidy.Sro.UI
             {
                 _ws.OnAuthOk += _ => ShowToast("Authenticated — loading zone...");
                 _ws.OnZoneInit += _ => ShowScreen(ScreenMode.Hud);
+                _ws.OnChatRecv += HandleChatRecv;
+                _ws.OnChatPm += HandleChatPm;
                 _ws.OnDisconnected += reason =>
                 {
                     if (_hudPanel != null && _hudPanel.activeSelf)
@@ -227,6 +288,12 @@ namespace Elsaidy.Sro.UI
             {
                 _world.OnWorldStateChanged -= RefreshHud;
                 _world.OnStatusMessage -= ShowToast;
+                _world.OnFloatingDamage -= SpawnFloatingDamage;
+            }
+            if (_ws != null)
+            {
+                _ws.OnChatRecv -= HandleChatRecv;
+                _ws.OnChatPm -= HandleChatPm;
             }
             if (_janganLoader != null)
             {
@@ -279,11 +346,14 @@ namespace Elsaidy.Sro.UI
 
             if (_hudPanel != null && _hudPanel.activeSelf)
             {
+                UpdateNameplatesAndDamage(Time.unscaledDeltaTime);
+
                 _coordRefreshTimer += Time.unscaledDeltaTime;
                 if (_coordRefreshTimer >= 0.12f)
                 {
                     _coordRefreshTimer = 0f;
                     RefreshHudCoords();
+                    UpdateMinimapDots();
                 }
             }
         }
@@ -483,8 +553,14 @@ namespace Elsaidy.Sro.UI
             var bgImg = _hudPanel.GetComponent<Image>();
             if (bgImg != null) bgImg.raycastTarget = false;
 
-            // TOP-LEFT: Player Name/Lv + HP/MP bars + Zone (widened + padded so text never clips)
-            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.79f, 0.285f, 0.98f, ColPanel);
+            // World-projected layer sits behind all HUD panels/buttons
+            var wLayerGo = CreateNormBox("WorldUiLayer", _hudPanel.transform, 0f, 0f, 1f, 1f, Color.clear);
+            wLayerGo.GetComponent<Image>().raycastTarget = false;
+            _worldUiLayer = wLayerGo.GetComponent<RectTransform>();
+            BuildNameplateAndDamagePools();
+
+            // TOP-LEFT: Player Name/Lv + HP/MP bars + Zone
+            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.80f, 0.275f, 0.98f, ColPanel);
             AddOutline(topLeft, ColGoldDim, 1.2f);
             _hudNameLv = CreateNormText(topLeft.transform, "Player  Lv.1", 0.06f, 0.72f, 0.94f, 0.95f,
                 15, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 20);
@@ -501,22 +577,65 @@ namespace Elsaidy.Sro.UI
             (_targetHpFill, _) = CreateNormBar(_targetBar.transform, ColHp, string.Empty, 0.06f, 0.12f, 0.94f, 0.42f);
             _targetBar.SetActive(false);
 
-            // TOP-RIGHT: Coordinates + Connection dot (widened + padded so "X:" never clips)
-            var topRight = CreateNormBox("TopRight", _hudPanel.transform, 0.725f, 0.845f, 0.985f, 0.98f, ColPanel);
-            AddOutline(topRight, ColGoldDim, 1.2f);
-            _hudConn = CreateNormText(topRight.transform, "● Online", 0.06f, 0.64f, 0.94f, 0.94f,
-                12, ColGold, TextAnchor.MiddleRight, FontStyle.Normal, 9, 15);
-            _hudCoords = CreateNormText(topRight.transform, "X:0 Z:0\nY:0 R:0,0", 0.06f, 0.06f, 0.94f, 0.62f,
-                12, ColText, TextAnchor.MiddleRight, FontStyle.Normal, 8, 16);
+            // TOP-RIGHT: Zone Coords Header + Circular Gold-Rimmed Radar Minimap
+            var coordBox = CreateNormBox("TopRightCoords", _hudPanel.transform, 0.76f, 0.91f, 0.985f, 0.985f, ColPanel);
+            AddOutline(coordBox, ColGoldDim, 1f);
+            _hudConn = CreateNormText(coordBox.transform, "● Online", 0.05f, 0.52f, 0.95f, 0.96f,
+                10, ColGold, TextAnchor.MiddleRight, FontStyle.Bold, 8, 13);
+            _hudCoords = CreateNormText(coordBox.transform, "X:0 Z:0", 0.05f, 0.04f, 0.95f, 0.54f,
+                10, ColText, TextAnchor.MiddleRight, FontStyle.Normal, 8, 13);
+
+            var mapZone = CreateNormBox("MinimapZone", _hudPanel.transform, 0.825f, 0.64f, 0.945f, 0.90f, Color.clear);
+            mapZone.GetComponent<Image>().raycastTarget = false;
+            var mapCircle = CreateNormBox("Minimap", mapZone.transform, 0f, 0f, 1f, 1f, new Color(0.06f, 0.10f, 0.13f, 0.88f));
+            var mapImg = mapCircle.GetComponent<Image>();
+            mapImg.sprite = _circleSprite;
+            mapImg.raycastTarget = false;
+            var mapAspect = mapCircle.AddComponent<AspectRatioFitter>();
+            mapAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            mapAspect.aspectRatio = 1f;
+            _minimapArea = mapCircle.GetComponent<RectTransform>();
+
+            var mapRing = CreateNormBox("MinimapRing", mapCircle.transform, 0f, 0f, 1f, 1f, ColGold);
+            var mapRingImg = mapRing.GetComponent<Image>();
+            mapRingImg.sprite = _ringSprite;
+            mapRingImg.raycastTarget = false;
+
+            // Center player indicator dot
+            var selfDot = CreateNormBox("SelfDot", mapCircle.transform, 0.44f, 0.44f, 0.56f, 0.56f, ColGold);
+            var selfDotImg = selfDot.GetComponent<Image>();
+            selfDotImg.sprite = _circleSprite;
+            selfDotImg.raycastTarget = false;
+
+            // Pre-allocate pooled minimap radar dots
+            for (int i = 0; i < MaxMinimapDots; i++)
+            {
+                var d = CreateNormBox($"Dot_{i}", mapCircle.transform, 0.47f, 0.47f, 0.53f, 0.53f, Color.red);
+                var di = d.GetComponent<Image>();
+                di.sprite = _circleSprite;
+                di.raycastTarget = false;
+                d.SetActive(false);
+                _minimapDots.Add(di);
+            }
+
+            // Right-edge compact circular utility buttons: INV, CHAR, AUTO, SFX
+            CreateCircularIconButton(_hudPanel.transform, "BtnINV", "INV", 0.946f, 0.825f, 0.990f, 0.895f,
+                ColPanel, ColGoldDim, ColGold, 9, "icons/sro_item_clothes01_chest_m.png", ToggleInvModal, out _);
+            CreateCircularIconButton(_hudPanel.transform, "BtnCHAR", "CHAR", 0.946f, 0.742f, 0.990f, 0.812f,
+                ColPanel, ColGoldDim, ColText, 9, "icons/sro_item_blade01.png", ToggleInvModal, out _);
+            var autoBtn = CreateCircularIconButton(_hudPanel.transform, "BtnAUTO", "AUTO", 0.946f, 0.659f, 0.990f, 0.729f,
+                ColPanel, ColGoldDim, ColText, 9, "icons/act_autopotion.png", () => _world.ToggleAutoHunt(), out _);
+            _autoBtnRing = autoBtn.transform.Find("Ring")?.GetComponent<Image>();
+            var sfxBtn = CreateCircularIconButton(_hudPanel.transform, "BtnSFX", "SFX", 0.946f, 0.576f, 0.990f, 0.646f,
+                ColPanel, ColGoldDim, ColMuted, 9, null, () => _world.ToggleMute(), out _);
+            _sfxBtnText = sfxBtn.GetComponentInChildren<Text>();
 
             // BOTTOM-LEFT: Sleek Circular Gold-Trimmed Virtual Joystick
-            var joyZone = CreateNormBox("JoystickZone", _hudPanel.transform, 0.02f, 0.03f, 0.19f, 0.33f, Color.clear);
-            var joyZoneImg = joyZone.GetComponent<Image>();
-            if (joyZoneImg != null) joyZoneImg.raycastTarget = false;
+            var joyZone = CreateNormBox("JoystickZone", _hudPanel.transform, 0.02f, 0.045f, 0.19f, 0.34f, Color.clear);
+            joyZone.GetComponent<Image>().raycastTarget = false;
 
             var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.08f, 0.11f, 0.16f, 0.56f));
-            var joyBgImg = joyBg.GetComponent<Image>();
-            joyBgImg.sprite = _circleSprite;
+            joyBg.GetComponent<Image>().sprite = _circleSprite;
             joyBg.GetComponent<RectTransform>().pivot = new Vector2(0f, 0f);
             var joyAspect = joyBg.AddComponent<AspectRatioFitter>();
             joyAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
@@ -538,41 +657,153 @@ namespace Elsaidy.Sro.UI
             joyHandler.MaxRadiusFraction = 0.34f;
             joyHandler.OnInputChanged = (vec, active) => _controls.SetJoystickInput(vec, active);
 
-            // BOTTOM-RIGHT: Large Circular Attack Button + Circular Arc (Skills 1-4, TGT, LOOT, POT)
-            var atkBtn = CreateCircularButton(_hudPanel.transform, "AttackButton", "ATK",
-                0.855f, 0.04f, 0.980f, 0.27f, new Color(0.10f, 0.13f, 0.18f, 0.86f), ColGold, ColGold, 20,
-                () => _world.AttackCurrentOrNearest());
+            // BOTTOM-RIGHT: Large Circular Attack Button + Real Icon Arc (Skills 1-4, TGT, LOOT, POT)
+            var atkBtn = CreateCircularIconButton(_hudPanel.transform, "AttackButton", "ATK",
+                0.855f, 0.055f, 0.980f, 0.285f, new Color(0.10f, 0.13f, 0.18f, 0.88f), ColGold, ColGold, 18,
+                "icons/sro_item_sword01.png", () => _world.AttackCurrentOrNearest(), out _);
             atkBtn.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
 
-            // Skill slots 1-4 in clean curved arc around Attack
-            CreateCircularButton(_hudPanel.transform, "Skill1", "1", 0.765f, 0.055f, 0.835f, 0.18f, ColPanel, ColGoldDim, ColText, 16,
-                () => ShowToast("Skill 1 ready"));
-            CreateCircularButton(_hudPanel.transform, "Skill2", "2", 0.775f, 0.195f, 0.845f, 0.32f, ColPanel, ColGoldDim, ColText, 16,
-                () => ShowToast("Skill 2 ready"));
-            CreateCircularButton(_hudPanel.transform, "Skill3", "3", 0.825f, 0.305f, 0.895f, 0.43f, ColPanel, ColGoldDim, ColText, 16,
-                () => ShowToast("Skill 3 ready"));
-            CreateCircularButton(_hudPanel.transform, "Skill4", "4", 0.905f, 0.315f, 0.975f, 0.44f, ColPanel, ColGoldDim, ColText, 16,
-                () => ShowToast("Skill 4 ready"));
+            CreateCircularIconButton(_hudPanel.transform, "Skill1", "1", 0.765f, 0.065f, 0.835f, 0.19f, ColPanel, ColGoldDim, ColText, 14,
+                "icons/sro_sword_chain_a.png", () => _world.AttackCurrentOrNearest(), out _);
+            CreateCircularIconButton(_hudPanel.transform, "Skill2", "2", 0.775f, 0.205f, 0.845f, 0.33f, ColPanel, ColGoldDim, ColText, 14,
+                "icons/sro_sword_geomgi_a.png", () => _world.AttackCurrentOrNearest(), out _);
+            CreateCircularIconButton(_hudPanel.transform, "Skill3", "3", 0.825f, 0.315f, 0.895f, 0.44f, ColPanel, ColGoldDim, ColText, 14,
+                "icons/sro_fire_descry_a.png", () => _world.AttackCurrentOrNearest(), out _);
+            CreateCircularIconButton(_hudPanel.transform, "Skill4", "4", 0.905f, 0.325f, 0.975f, 0.45f, ColPanel, ColGoldDim, ColText, 14,
+                "icons/sro_lightning_chundung_a.png", () => _world.AttackCurrentOrNearest(), out _);
 
-            // Utility buttons: TGT (nearest monster), LOOT (hook), POT (hook)
-            CreateCircularButton(_hudPanel.transform, "BtnTGT", "TGT", 0.688f, 0.055f, 0.752f, 0.165f, ColInput, ColGold, ColGold, 11,
-                () => _world.SelectNearestMonster());
-            CreateCircularButton(_hudPanel.transform, "BtnLOOT", "LOOT", 0.696f, 0.185f, 0.760f, 0.295f, ColInput, ColGoldDim, ColMuted, 10,
-                () => ShowToast("Loot scan"));
-            CreateCircularButton(_hudPanel.transform, "BtnPOT", "POT", 0.908f, 0.460f, 0.972f, 0.570f, new Color(0.28f, 0.12f, 0.14f, 0.90f), ColGoldDim, ColText, 11,
-                () => ShowToast("Potion slot"));
+            CreateCircularIconButton(_hudPanel.transform, "BtnTGT", "TGT", 0.688f, 0.065f, 0.752f, 0.175f, ColInput, ColGold, ColGold, 10,
+                null, () => _world.SelectNearestMonster(), out _);
+            CreateCircularIconButton(_hudPanel.transform, "BtnLOOT", "LOOT", 0.696f, 0.195f, 0.760f, 0.305f, ColInput, ColGoldDim, ColMuted, 9,
+                "ui/cursors/pick.png", () => _world.LootNearest(), out _);
+            CreateCircularIconButton(_hudPanel.transform, "BtnPOT", "POT", 0.908f, 0.470f, 0.972f, 0.568f, new Color(0.28f, 0.12f, 0.14f, 0.90f), ColGoldDim, ColText, 10,
+                "icons/sro_item_hp_potion_02.png", () => _world.UseQuickHpPotion(), out _);
 
-            // BOTTOM-CENTER: Toast feedback
-            var toastGo = CreateNormBox("Toast", _hudPanel.transform, 0.26f, 0.02f, 0.67f, 0.085f, Color.clear);
-            var toastBg = toastGo.GetComponent<Image>();
-            if (toastBg != null) toastBg.raycastTarget = false;
+            // BOTTOM-CENTER: Slim 3-line translucent Chat log + Chat icon toggle
+            CreateCircularIconButton(_hudPanel.transform, "BtnChat", "CHAT", 0.215f, 0.042f, 0.268f, 0.132f,
+                ColPanel, ColGold, ColGold, 9, "icons/act_party.png", ToggleChatDrawer, out _);
+
+            var chatBg = CreateNormBox("ChatMiniLog", _hudPanel.transform, 0.275f, 0.036f, 0.675f, 0.145f, new Color(0.05f, 0.07f, 0.10f, 0.58f));
+            AddOutline(chatBg, new Color(0.722f, 0.596f, 0.345f, 0.38f), 1f);
+            _chatMiniLog = CreateNormText(chatBg.transform, "Welcome to Elsaidy.", 0.025f, 0.06f, 0.975f, 0.94f,
+                12, ColText, TextAnchor.LowerLeft, FontStyle.Normal, 9, 14);
+            _chatMiniLog.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _chatMiniLog.verticalOverflow = VerticalWrapMode.Truncate;
+
+            // TOAST feedback above chat bar
+            var toastGo = CreateNormBox("Toast", _hudPanel.transform, 0.28f, 0.155f, 0.66f, 0.205f, Color.clear);
+            toastGo.GetComponent<Image>().raycastTarget = false;
             _toastText = CreateNormText(toastGo.transform, string.Empty, 0f, 0f, 1f, 1f,
                 15, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 22);
+
+            // BOTTOM FULL-WIDTH EXP BAR
+            var expBg = CreateNormBox("ExpBar", _hudPanel.transform, 0f, 0f, 1f, 0.028f, new Color(0.04f, 0.05f, 0.07f, 0.95f));
+            _hudExpFill = CreateNormBox("Fill", expBg.transform, 0f, 0.08f, 0f, 0.92f, new Color(0.32f, 0.72f, 0.32f, 0.95f)).GetComponent<Image>();
+            _hudExpFill.raycastTarget = false;
+            _hudExpText = CreateNormText(expBg.transform, "EXP 0.0%", 0.02f, 0f, 0.98f, 1f,
+                10, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 12);
+
+            BuildChatDrawer();
+            BuildInvModal();
+        }
+
+        private void BuildNameplateAndDamagePools()
+        {
+            for (int i = 0; i < MaxNameplates; i++)
+            {
+                var root = new GameObject($"NP_{i}");
+                root.transform.SetParent(_worldUiLayer, false);
+                var rt = root.AddComponent<RectTransform>();
+                rt.sizeDelta = new Vector2(128f, 28f);
+
+                var lbl = CreateNormText(root.transform, string.Empty, 0f, 0.36f, 1f, 1f,
+                    11, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+                var hpBg = CreateNormBox("HpBg", root.transform, 0.14f, 0.08f, 0.86f, 0.32f, new Color(0.06f, 0.06f, 0.08f, 0.85f));
+                hpBg.GetComponent<Image>().raycastTarget = false;
+                var hpFill = CreateNormBox("Fill", hpBg.transform, 0.02f, 0.12f, 0.98f, 0.88f, ColHp).GetComponent<Image>();
+                hpFill.raycastTarget = false;
+
+                root.SetActive(false);
+                _nameplates.Add(new NameplateEntry { Root = root, Rt = rt, Label = lbl, HpBg = hpBg, HpFill = hpFill });
+            }
+
+            for (int i = 0; i < MaxFloatingDmgs; i++)
+            {
+                var go = new GameObject($"Dmg_{i}");
+                go.transform.SetParent(_worldUiLayer, false);
+                var rt = go.AddComponent<RectTransform>();
+                rt.sizeDelta = new Vector2(120f, 34f);
+                var txt = go.AddComponent<Text>();
+                txt.font = _font;
+                txt.fontSize = 22;
+                txt.fontStyle = FontStyle.Bold;
+                txt.alignment = TextAnchor.MiddleCenter;
+                txt.raycastTarget = false;
+                go.SetActive(false);
+                _floatingDmgs.Add(new FloatingDmgEntry { Label = txt, Rt = rt });
+            }
+        }
+
+        private void BuildChatDrawer()
+        {
+            _chatDrawer = CreateNormBox("ChatDrawer", _hudPanel.transform, 0.04f, 0.16f, 0.44f, 0.62f, ColPanel);
+            AddOutline(_chatDrawer, ColGold, 1.4f);
+
+            var tWorld = CreateNormButton(_chatDrawer.transform, "WORLD", 0.03f, 0.87f, 0.31f, 0.97f, ColGoldDim, ColText, out _);
+            tWorld.onClick.AddListener(() => { _chatActiveTab = "world"; _chatChannel = "global"; RefreshChatViews(); });
+            var tPm = CreateNormButton(_chatDrawer.transform, "WHISPER", 0.33f, 0.87f, 0.61f, 0.97f, ColInput, ColText, out _);
+            tPm.onClick.AddListener(() => { _chatActiveTab = "whisper"; RefreshChatViews(); });
+            var tSys = CreateNormButton(_chatDrawer.transform, "SYSTEM", 0.63f, 0.87f, 0.86f, 0.97f, ColInput, ColText, out _);
+            tSys.onClick.AddListener(() => { _chatActiveTab = "system"; RefreshChatViews(); });
+            var tClose = CreateNormButton(_chatDrawer.transform, "X", 0.88f, 0.87f, 0.97f, 0.97f, new Color(0.32f, 0.14f, 0.14f), ColText, out _);
+            tClose.onClick.AddListener(() => _chatDrawer.SetActive(false));
+
+            var logBg = CreateNormBox("Log", _chatDrawer.transform, 0.03f, 0.24f, 0.97f, 0.84f, ColInput);
+            _chatDrawerLog = CreateNormText(logBg.transform, string.Empty, 0.03f, 0.04f, 0.97f, 0.96f,
+                12, ColText, TextAnchor.LowerLeft, FontStyle.Normal, 9, 14);
+            _chatDrawerLog.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _chatDrawerLog.verticalOverflow = VerticalWrapMode.Truncate;
+
+            _whisperToInput = CreateNormInputField(_chatDrawer.transform, "To", false, 0.03f, 0.04f, 0.25f, 0.20f);
+            _chatInput = CreateNormInputField(_chatDrawer.transform, "Message...", false, 0.27f, 0.04f, 0.78f, 0.20f);
+            var sendBtn = CreateNormButton(_chatDrawer.transform, "SEND", 0.80f, 0.04f, 0.97f, 0.20f, ColGold, new Color(0.08f, 0.09f, 0.11f), out _);
+            sendBtn.onClick.AddListener(OnSendChatClicked);
+
+            _chatDrawer.SetActive(false);
+        }
+
+        private void BuildInvModal()
+        {
+            _invModal = CreateNormBox("InvCharModal", _hudPanel.transform, 0.14f, 0.12f, 0.86f, 0.88f, ColPanel);
+            AddOutline(_invModal, ColGold, 1.8f);
+
+            CreateNormText(_invModal.transform, "CHARACTER & INVENTORY", 0.03f, 0.89f, 0.88f, 0.97f,
+                20, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 12, 24);
+            var closeBtn = CreateNormButton(_invModal.transform, "X", 0.91f, 0.89f, 0.97f, 0.97f,
+                new Color(0.32f, 0.14f, 0.14f), ColText, out _);
+            closeBtn.onClick.AddListener(() => _invModal.SetActive(false));
+
+            var statsBox = CreateNormBox("StatsBox", _invModal.transform, 0.03f, 0.61f, 0.44f, 0.87f, ColInput);
+            AddOutline(statsBox, ColGoldDim, 1f);
+            _invStatsText = CreateNormText(statsBox.transform, "Stats", 0.05f, 0.06f, 0.95f, 0.94f,
+                13, ColText, TextAnchor.MiddleLeft, FontStyle.Normal, 9, 15);
+            _invStatsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            var equipBox = CreateNormBox("EquipBox", _invModal.transform, 0.03f, 0.05f, 0.44f, 0.59f, ColInput);
+            AddOutline(equipBox, ColGoldDim, 1f);
+            _invEquipArea = equipBox.GetComponent<RectTransform>();
+
+            var bagBox = CreateNormBox("BagBox", _invModal.transform, 0.46f, 0.05f, 0.97f, 0.87f, ColInput);
+            AddOutline(bagBox, ColGoldDim, 1f);
+            _invBagArea = bagBox.GetComponent<RectTransform>();
+
+            _invModal.SetActive(false);
         }
 
         private void BuildLoadingOverlay()
         {
-            _loadingOverlay = CreateNormBox("LoadingOverlay", _safeRoot, 0.30f, 0.10f, 0.70f, 0.19f, ColPanel);
+            // Raised to y 0.19..0.27 so it never overlaps the TGT button
+            _loadingOverlay = CreateNormBox("LoadingOverlay", _safeRoot, 0.30f, 0.19f, 0.70f, 0.27f, ColPanel);
             AddOutline(_loadingOverlay, ColGold, 1.2f);
             _loadingText = CreateNormText(_loadingOverlay.transform, "Loading Jangan...", 0.04f, 0.48f, 0.96f, 0.92f,
                 13, ColGold, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 18);
@@ -806,6 +1037,18 @@ namespace Elsaidy.Sro.UI
             SetBarFill(_hudMpFill, mpPct);
             _hudMpText.text = $"MP {_world.SelfMp}/{_world.SelfMaxMp}";
 
+            if (_hudExpFill != null && _hudExpText != null)
+            {
+                float xpPct = Mathf.Clamp01((float)_world.SelfXp / Mathf.Max(1f, _world.SelfXpToNext));
+                _hudExpFill.rectTransform.anchorMax = new Vector2(xpPct, 0.92f);
+                _hudExpText.text = $"EXP {xpPct * 100f:F1}%";
+            }
+
+            if (_autoBtnRing != null)
+                _autoBtnRing.color = _world.AutoHuntEnabled ? new Color(0.32f, 0.92f, 0.42f, 1f) : ColGoldDim;
+            if (_sfxBtnText != null)
+                _sfxBtnText.text = _world.IsMuted ? "MUTE" : "SFX";
+
             var target = _world.SelectedTarget;
             if (target != null && !target.Dead)
             {
@@ -817,6 +1060,329 @@ namespace Elsaidy.Sro.UI
             {
                 _targetBar.SetActive(false);
             }
+
+            if (_invModal != null && _invModal.activeSelf)
+                RefreshInvModal();
+        }
+
+        private void ToggleChatDrawer()
+        {
+            if (_chatDrawer == null) return;
+            _chatDrawer.SetActive(!_chatDrawer.activeSelf);
+            if (_chatDrawer.activeSelf) RefreshChatViews();
+        }
+
+        private void HandleChatRecv(ChatRecvDto dto)
+        {
+            if (dto == null) return;
+            string line = $"[{dto.ch}] {dto.from}: {dto.text}";
+            if (string.Equals(dto.ch, "system", StringComparison.OrdinalIgnoreCase))
+            {
+                _chatSystemHistory.Add(line);
+                if (_chatSystemHistory.Count > 30) _chatSystemHistory.RemoveAt(0);
+            }
+            _chatHistory.Add(line);
+            if (_chatHistory.Count > 30) _chatHistory.RemoveAt(0);
+            RefreshChatViews();
+        }
+
+        private void HandleChatPm(ChatPmDto dto)
+        {
+            if (dto == null) return;
+            string prefix = dto.kind == "out" ? $"To {dto.peer}" : $"From {dto.peer}";
+            string line = $"[PM] {prefix}: {dto.text}";
+            _chatWhisperHistory.Add(line);
+            if (_chatWhisperHistory.Count > 30) _chatWhisperHistory.RemoveAt(0);
+            _chatHistory.Add(line);
+            if (_chatHistory.Count > 30) _chatHistory.RemoveAt(0);
+            RefreshChatViews();
+        }
+
+        private void RefreshChatViews()
+        {
+            if (_chatMiniLog != null)
+            {
+                int start = Mathf.Max(0, _chatHistory.Count - 3);
+                _chatMiniLog.text = string.Join("\n", _chatHistory.GetRange(start, _chatHistory.Count - start));
+            }
+            if (_chatDrawerLog != null)
+            {
+                var src = _chatActiveTab == "whisper" ? _chatWhisperHistory
+                    : _chatActiveTab == "system" ? _chatSystemHistory
+                    : _chatHistory;
+                int start = Mathf.Max(0, src.Count - 12);
+                _chatDrawerLog.text = string.Join("\n", src.GetRange(start, src.Count - start));
+            }
+        }
+
+        private void OnSendChatClicked()
+        {
+            if (_ws == null || !_ws.IsConnected || _chatInput == null) return;
+            string txt = _chatInput.text?.Trim();
+            if (string.IsNullOrEmpty(txt)) return;
+
+            if (_chatActiveTab == "whisper" && _whisperToInput != null && !string.IsNullOrEmpty(_whisperToInput.text?.Trim()))
+            {
+                _ws.SendWhisper(_whisperToInput.text.Trim(), txt);
+            }
+            else
+            {
+                _ws.SendChat(_chatChannel, txt);
+            }
+            _chatInput.text = string.Empty;
+        }
+
+        private void ToggleInvModal()
+        {
+            if (_invModal == null) return;
+            _invModal.SetActive(!_invModal.activeSelf);
+            if (_invModal.activeSelf) RefreshInvModal();
+        }
+
+        private void RefreshInvModal()
+        {
+            if (_invStatsText != null)
+            {
+                _invStatsText.text =
+                    $"{_world.SelfName}  Lv.{_world.SelfLevel}\n" +
+                    $"HP: {_world.SelfHp}/{_world.SelfMaxHp}   MP: {_world.SelfMp}/{_world.SelfMaxMp}\n" +
+                    $"STR: {_world.SelfStr}   INT: {_world.SelfInt}   SP: {_world.SelfSp}\n" +
+                    $"Gold: {_world.SelfGold:N0}";
+            }
+
+            foreach (var go in _invDynamicItems) Destroy(go);
+            _invDynamicItems.Clear();
+
+            // 15 fixed equipment slots (3x5 normalized grid)
+            var eq = _world.EquippedSlots;
+            (string label, InvItemDto item)[] slots =
+            {
+                ("WPN", eq?.weapon), ("SHD", eq?.shield), ("HEAD", eq?.head),
+                ("SHLD", eq?.shoulder), ("CHST", eq?.chest), ("GLOV", eq?.gloves),
+                ("PANT", eq?.pants), ("BOOT", eq?.boots), ("EAR", eq?.earring),
+                ("NECK", eq?.necklace), ("RINGL", eq?.ringL), ("RINGR", eq?.ringR),
+                ("AVDR", eq?.avatarDress), ("AVHT", eq?.avatarHat), ("AVAT", eq?.avatarAttach)
+            };
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                int col = i % 3;
+                int row = i / 3;
+                float x0 = 0.03f + col * 0.32f;
+                float y1 = 0.96f - row * 0.188f;
+                var cell = CreateNormBox($"Eq_{slots[i].label}", _invEquipArea, x0, y1 - 0.165f, x0 + 0.29f, y1, ColPanel);
+                AddOutline(cell, slots[i].item != null && !string.IsNullOrEmpty(slots[i].item.itemId) ? ColGold : ColGoldDim, 1f);
+                CreateNormText(cell.transform, slots[i].label, 0.06f, 0.05f, 0.94f, 0.38f, 9, ColMuted, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
+                if (slots[i].item != null && !string.IsNullOrEmpty(slots[i].item.itemId))
+                {
+                    var icoGo = CreateNormBox("Icon", cell.transform, 0.16f, 0.36f, 0.84f, 0.94f, Color.clear);
+                    var icoImg = icoGo.GetComponent<Image>();
+                    icoImg.preserveAspect = true;
+                    icoImg.raycastTarget = false;
+                    ApplyIconAsync(icoImg, $"icons/sro_item_{slots[i].item.itemId}.png", null);
+                }
+                _invDynamicItems.Add(cell);
+            }
+
+            // 32-slot bag grid (8x4 normalized)
+            var bag = _world.InventoryBag;
+            int maxSlots = bag != null ? Mathf.Min(32, bag.Length) : 32;
+            for (int i = 0; i < maxSlots; i++)
+            {
+                int col = i % 8;
+                int row = i / 8;
+                float x0 = 0.02f + col * 0.121f;
+                float y1 = 0.96f - row * 0.23f;
+                var item = (bag != null && i < bag.Length) ? bag[i] : null;
+                var cell = CreateNormBox($"Bag_{i}", _invBagArea, x0, y1 - 0.20f, x0 + 0.11f, y1, ColPanel);
+                AddOutline(cell, item != null && !string.IsNullOrEmpty(item.itemId) ? ColGold : ColGoldDim, 0.8f);
+                int capturedSlot = i;
+                var btn = cell.AddComponent<Button>();
+                btn.onClick.AddListener(() =>
+                {
+                    if (item != null && !string.IsNullOrEmpty(item.itemId))
+                    {
+                        _world.UseBagSlot(capturedSlot);
+                        ShowToast($"Using {item.itemId}");
+                    }
+                });
+                if (item != null && !string.IsNullOrEmpty(item.itemId))
+                {
+                    var icoGo = CreateNormBox("Icon", cell.transform, 0.10f, 0.16f, 0.90f, 0.90f, Color.clear);
+                    var icoImg = icoGo.GetComponent<Image>();
+                    icoImg.preserveAspect = true;
+                    icoImg.raycastTarget = false;
+                    ApplyIconAsync(icoImg, $"icons/sro_item_{item.itemId}.png", null);
+                    if (item.qty > 1)
+                        CreateNormText(cell.transform, item.qty.ToString(), 0.05f, 0.02f, 0.95f, 0.34f, 10, ColGold, TextAnchor.LowerRight, FontStyle.Bold, 7, 12);
+                }
+                _invDynamicItems.Add(cell);
+            }
+        }
+
+        private void UpdateMinimapDots()
+        {
+            if (_minimapArea == null || _world == null || !_world.InWorld) return;
+            Vector3 self = _world.SelfPosition;
+            float yawRad = (_controls != null ? _controls.Yaw : 0f) * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(yawRad);
+            float sin = Mathf.Sin(yawRad);
+
+            int used = 0;
+            foreach (var kv in _world.Entities)
+            {
+                if (used >= _minimapDots.Count) break;
+                var e = kv.Value;
+                if (e == null || e.Dead || e.Id == _world.SelfEntityId) continue;
+                float dx = e.Position.x - self.x;
+                float dz = e.Position.z - self.z;
+                if (dx * dx + dz * dz > MinimapRangeMeters * MinimapRangeMeters) continue;
+
+                // Rotate relative to camera yaw so forward is UP on radar
+                float rx = (dx * cos - dz * sin) / MinimapRangeMeters;
+                float ry = (dx * sin + dz * cos) / MinimapRangeMeters;
+                float u = 0.5f + rx * 0.42f;
+                float v = 0.5f + ry * 0.42f;
+
+                var dot = _minimapDots[used++];
+                dot.color = e.Kind == "npc" ? new Color(0.25f, 0.90f, 0.45f)
+                    : e.Kind == "player" ? new Color(0.32f, 0.62f, 1f)
+                    : new Color(0.95f, 0.25f, 0.22f);
+                SetAnchors(dot.rectTransform, u - 0.032f, v - 0.032f, u + 0.032f, v + 0.032f);
+                dot.gameObject.SetActive(true);
+            }
+
+            for (int i = used; i < _minimapDots.Count; i++)
+                _minimapDots[i].gameObject.SetActive(false);
+        }
+
+        private void SpawnFloatingDamage(Vector3 worldPos, string text, Color color)
+        {
+            for (int i = 0; i < _floatingDmgs.Count; i++)
+            {
+                var f = _floatingDmgs[i];
+                if (f.Active) continue;
+                f.Active = true;
+                f.Age = 0f;
+                f.Duration = 1.1f;
+                f.WorldPos = worldPos;
+                f.BaseColor = color;
+                f.Label.text = text;
+                f.Label.color = color;
+                f.Label.gameObject.SetActive(true);
+                return;
+            }
+        }
+
+        private void UpdateNameplatesAndDamage(float dt)
+        {
+            Camera cam = _world != null ? _world.MainCamera : null;
+            if (cam == null || _worldUiLayer == null) return;
+
+            Vector3 self = _world.SelfPosition;
+            int npUsed = 0;
+            foreach (var kv in _world.Entities)
+            {
+                if (npUsed >= _nameplates.Count) break;
+                var e = kv.Value;
+                if (e == null || e.Dead || e.Id == _world.SelfEntityId || e.Kind == "ground_item") continue;
+                if ((e.Position - self).sqrMagnitude > 42f * 42f) continue;
+
+                Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * 2.9f);
+                if (sp.z <= 0.1f) continue;
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_worldUiLayer, sp, null, out Vector2 lp))
+                    continue;
+
+                var np = _nameplates[npUsed++];
+                np.Rt.anchoredPosition = lp;
+                np.Label.text = e.Name;
+                np.Label.color = e.Kind == "npc" ? new Color(0.55f, 0.98f, 0.72f)
+                    : e.Kind == "player" ? new Color(0.65f, 0.85f, 1f)
+                    : new Color(1f, 0.86f, 0.72f);
+                bool showHp = e.Kind == "monster" && e.MaxHp > 0;
+                np.HpBg.SetActive(showHp);
+                if (showHp)
+                    SetBarFill(np.HpFill, Mathf.Clamp01((float)e.Hp / Mathf.Max(1, e.MaxHp)));
+                np.Root.SetActive(true);
+            }
+            for (int i = npUsed; i < _nameplates.Count; i++)
+                _nameplates[i].Root.SetActive(false);
+
+            for (int i = 0; i < _floatingDmgs.Count; i++)
+            {
+                var f = _floatingDmgs[i];
+                if (!f.Active) continue;
+                f.Age += dt;
+                if (f.Age >= f.Duration)
+                {
+                    f.Active = false;
+                    f.Label.gameObject.SetActive(false);
+                    continue;
+                }
+                Vector3 wp = f.WorldPos + Vector3.up * (f.Age * 2.0f);
+                Vector3 sp = cam.WorldToScreenPoint(wp);
+                if (sp.z > 0.1f && RectTransformUtility.ScreenPointToLocalPointInRectangle(_worldUiLayer, sp, null, out Vector2 lp))
+                {
+                    f.Rt.anchoredPosition = lp;
+                    var col = f.BaseColor;
+                    col.a = Mathf.Clamp01(1f - (f.Age / f.Duration));
+                    f.Label.color = col;
+                    f.Label.gameObject.SetActive(true);
+                }
+                else
+                {
+                    f.Label.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private async void ApplyIconAsync(Image img, string relAssetPath, Text fallbackLabel)
+        {
+            if (_cache == null || img == null || string.IsNullOrEmpty(relAssetPath)) return;
+            var sprite = await _cache.LoadSpriteAsync(relAssetPath);
+            if (sprite == null || img == null) return;
+            img.sprite = sprite;
+            img.color = Color.white;
+            if (fallbackLabel != null) fallbackLabel.gameObject.SetActive(false);
+        }
+
+        private Button CreateCircularIconButton(Transform parent, string name, string label,
+            float minX, float minY, float maxX, float maxY,
+            Color bg, Color ringColor, Color fg, int fontSize, string iconRelPath, Action onClick, out Image iconImg)
+        {
+            var zone = CreateNormBox(name + "_Zone", parent, minX, minY, maxX, maxY, Color.clear);
+            zone.GetComponent<Image>().raycastTarget = false;
+
+            var go = CreateNormBox(name, zone.transform, 0f, 0f, 1f, 1f, bg);
+            var img = go.GetComponent<Image>();
+            img.sprite = _circleSprite;
+            var aspect = go.AddComponent<AspectRatioFitter>();
+            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            aspect.aspectRatio = 1f;
+
+            var ring = CreateNormBox("Ring", go.transform, 0f, 0f, 1f, 1f, ringColor);
+            var ringImg = ring.GetComponent<Image>();
+            ringImg.sprite = _ringSprite;
+            ringImg.raycastTarget = false;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            if (onClick != null)
+                btn.onClick.AddListener(() => onClick());
+
+            Text lbl = CreateNormText(go.transform, label, 0.14f, 0.16f, 0.86f, 0.84f,
+                fontSize, fg, TextAnchor.MiddleCenter, FontStyle.Bold, 7, fontSize + 4);
+
+            iconImg = null;
+            if (!string.IsNullOrEmpty(iconRelPath))
+            {
+                var icoGo = CreateNormBox("Icon", go.transform, 0.18f, 0.18f, 0.82f, 0.82f, Color.clear);
+                iconImg = icoGo.GetComponent<Image>();
+                iconImg.preserveAspect = true;
+                iconImg.raycastTarget = false;
+                ApplyIconAsync(iconImg, iconRelPath, lbl);
+            }
+            return btn;
         }
 
         private void RefreshHudCoords()

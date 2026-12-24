@@ -76,7 +76,7 @@ namespace Elsaidy.Sro.Core
                 Debug.LogException(ex);
             }
 
-            try { UI.Initialize(Api, Ws, World, Controls, JanganLoader); }
+            try { UI.Initialize(Api, Ws, World, Controls, JanganLoader, Cache); }
             catch (System.Exception ex)
             {
                 Debug.LogException(ex);

@@ -13,8 +13,17 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Persistent local downloader/cache (`Application.persistentDataPath/sro_cache/`) with `.gz` decompression, retries, and deduplication
   - Exact `MMHF` v1 `heights.bin` parser + `splat/jangan_province.bin` chunked terrain meshes using real `ground/tiles/*.png` palette sampling on `Mobile/Diffuse`
   - Spatial-bucket `statics.json` distance streaming (~110m load / ~150m unload) with prototype caching via glTFast
-  - Real `.glb` player characters (`assets/characters/<style>/base.glb`), Jangan monsters (via `modelmap.json`), and NPCs with automatic `Mobile/Diffuse`/`Unlit/Color` material sanitization
+  - Real `.glb` player characters (`assets/characters/<style>/base.glb`), Jangan monsters (via `modelmap.json`), and NPCs with `com.unity.cloud.ktx` + custom `AndroidSafeMaterialGenerator`
   - Loading progress overlay & fallback ground plane while terrain streams in
+- [x] **Phase 3 — Visual Polish + Core Mobile MMORPG Systems**
+  - 360° bright lighting: opposite-azimuth soft fill `Directional Light` + `AmbientMode.Trilight`
+  - Cached real Silkroad icons (`assets/icons/*.png`, `ui/cursors/pick.png`) & Jangan `.ogg` music with mute toggle
+  - Equipped weapon `.glb` attachment on player right hand bone (`Bip01 R HandMid` / `Bip01 R Hand`)
+  - Floating combat damage numbers, world-space entity nameplates/HP bars, and bottom full-width EXP bar
+  - Gold-rimmed circular radar minimap with live red/green/blue dots + `INV`/`CHAR`/`AUTO`/`SFX` buttons
+  - Slim 3-line chat log + expandable Chat drawer (`World`/`Whisper`/`System`)
+  - Inventory & Character modal (`INV`/`CHAR`) with stats, 15 equipment slots, and 32-slot bag grid (tap to use/equip)
+  - `AUTO` hunt toggle (auto-target, approach, attack, loot, HP potion `< 55%`)
 
 ## Project Layout
 - `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`

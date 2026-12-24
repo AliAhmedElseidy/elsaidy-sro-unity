@@ -29,6 +29,11 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - Full Character Creation (`POST /api/v1/characters`) & Deletion (`DELETE /api/v1/characters/:id`) UI matching `charcreate.js` (race, gender, 16 styles with cached portrait preview, armor class, race weapons)
   - First-launch local patcher (`jangan_pack_v1.done` stamp) caching Jangan core + ~81 town/gate/dragon `.glb`s (`~250m` around `9650,1520`) + core NPCs/mobs/music/icons for 0 MB repeat launches
   - HUD polish: circular gold-bordered Character Portrait on Top-Left frame, clean NPC target bar (no red HP bar / no `Lv.0`), bright active `AUTO` glow, and official `ui/underbar/` icons
+- [x] **Master Polish & Gameplay Build (Run #14)**
+  - Complete Silkroad Mobile / JOB SRO HUD redesign (pure normalized anchors, zero LayoutGroups/Masks): portrait + 5 Zerk orbs + buff row, `TALK / OPEN` NPC target button, `N/E/S/W` compass minimap, `SKL`/`INV`/`CHAR`/`F10` stack, `AUTO`/`SLEEP`/`SFX` toggles, double-ring joystick, 4-line color-coded chat, `F1–F4` × 8 persistent skill hotbar with cooldowns, HP/MP potion counts, `LOOT`/`TGT`/`ZERK`/`ATK`
+  - Live 3D rotating Character + Weapon preview (`RenderTexture` → `RawImage`) in Create Character (`CharacterPreview3D.cs`)
+  - Working Skills & Masteries modal (`SKL`), F10 Item Mall (`F10`), and NPC Shop/Teleport/Dialog modal (`npcshops.json` / `teleporters.json` / `mall.buy` / `mastery.raise` / `skill.learn` / `skill.cast`)
+  - Terrain chunk texture flash fix (neutral olive/earth base initialization)
 
 ## Project Layout
 - `Assets/Scripts/Core/` — `ProtocolConfig.cs`, `GameBootstrap.cs`

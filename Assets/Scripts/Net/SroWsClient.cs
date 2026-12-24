@@ -88,6 +88,63 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class MasteryEntryDto
+    {
+        public string masteryId;
+        public string id;
+        public int level;
+    }
+
+    [Serializable]
+    public class MasteryUpdateDto
+    {
+        public string masteryId;
+        public int level;
+        public int sp;
+    }
+
+    [Serializable]
+    public class SkillsUpdateDto
+    {
+        public string[] known;
+        public int sp;
+    }
+
+    [Serializable]
+    public class BuffDto
+    {
+        public string groupId;
+        public string category;
+        public double expiresAt;
+    }
+
+    [Serializable]
+    public class BuffsUpdateDto
+    {
+        public int id;
+        public BuffDto[] buffs;
+    }
+
+    [Serializable]
+    public class SkillFireDto
+    {
+        public int id;
+        public string skillId;
+        public int targetId;
+        public int flightMs;
+    }
+
+    [Serializable]
+    public class EntityTeleportDto
+    {
+        public int id;
+        public float x;
+        public float z;
+        public float y;
+        public bool blink;
+    }
+
+    [Serializable]
     public class SelfDto
     {
         public int entityId;
@@ -107,8 +164,12 @@ namespace Elsaidy.Sro.Net
         public int hp;
         public int mp;
         public bool dead;
+        public long jade;
         public DerivedStatsDto derived;
         public InvUpdateDto inventory;
+        public MasteryEntryDto[] masteries;
+        public string[] knownSkills;
+        public BuffDto[] buffs;
     }
 
     [Serializable]
@@ -308,6 +369,53 @@ namespace Elsaidy.Sro.Net
         public int targetId;
     }
 
+    [Serializable]
+    internal class MasteryRaisePayload
+    {
+        public string masteryId;
+    }
+
+    [Serializable]
+    internal class SkillLearnPayload
+    {
+        public string skillId;
+    }
+
+    [Serializable]
+    internal class MallBuyPayload
+    {
+        public string itemId;
+    }
+
+    [Serializable]
+    internal class ShopBuyPayload
+    {
+        public string npcId;
+        public string itemId;
+        public int qty;
+    }
+
+    [Serializable]
+    internal class ShopSellPayload
+    {
+        public string npcId;
+        public int bagSlot;
+        public int qty;
+    }
+
+    [Serializable]
+    internal class TeleportUsePayload
+    {
+        public string teleporterId;
+        public string destId;
+    }
+
+    [Serializable]
+    internal class GroupIdPayload
+    {
+        public string groupId;
+    }
+
     #endregion
 
     /// <summary>
@@ -343,6 +451,11 @@ namespace Elsaidy.Sro.Net
         public event Action<CombatEventDto> OnCombatEvent;
         public event Action<CombatDeathDto> OnCombatDeath;
         public event Action<InvUpdateDto> OnInvUpdate;
+        public event Action<MasteryUpdateDto> OnMasteryUpdate;
+        public event Action<SkillsUpdateDto> OnSkillsUpdate;
+        public event Action<BuffsUpdateDto> OnBuffsUpdate;
+        public event Action<SkillFireDto> OnSkillFire;
+        public event Action<EntityTeleportDto> OnEntityTeleport;
         public event Action<ChatRecvDto> OnChatRecv;
         public event Action<ChatPmDto> OnChatPm;
         public event Action<ErrDto> OnServerError;
@@ -514,6 +627,27 @@ namespace Elsaidy.Sro.Net
         public int SendSkillCast(string groupId, int targetId) =>
             SendFrame("skill.cast", new SkillCastPayload { groupId = groupId, targetId = targetId });
 
+        public int SendMasteryRaise(string masteryId) =>
+            SendFrame("mastery.raise", new MasteryRaisePayload { masteryId = masteryId });
+
+        public int SendSkillLearn(string skillId) =>
+            SendFrame("skill.learn", new SkillLearnPayload { skillId = skillId });
+
+        public int SendMallBuy(string itemId) =>
+            SendFrame("mall.buy", new MallBuyPayload { itemId = itemId });
+
+        public int SendShopBuy(string npcId, string itemId, int qty = 1) =>
+            SendFrame("shop.buy", new ShopBuyPayload { npcId = npcId, itemId = itemId, qty = Mathf.Clamp(qty, 1, 1000) });
+
+        public int SendShopSell(string npcId, int bagSlot, int qty = 1) =>
+            SendFrame("shop.sell", new ShopSellPayload { npcId = npcId, bagSlot = bagSlot, qty = Mathf.Clamp(qty, 1, 1000) });
+
+        public int SendTeleportUse(string teleporterId, string destId) =>
+            SendFrame("teleport.use", new TeleportUsePayload { teleporterId = teleporterId, destId = destId });
+
+        public int SendBuffCancel(string groupId) =>
+            SendFrame("buff.cancel", new GroupIdPayload { groupId = groupId });
+
         private int SendRawEmpty(string messageType) => SendEnvelope(messageType, "{}");
 
         private int SendFrame<T>(string messageType, T payload)
@@ -643,6 +777,36 @@ namespace Elsaidy.Sro.Net
                 {
                     var dto = SafeFromJson<InvUpdateDto>(dJson);
                     if (dto != null) OnInvUpdate?.Invoke(dto);
+                    break;
+                }
+                case "mastery.update":
+                {
+                    var dto = SafeFromJson<MasteryUpdateDto>(dJson);
+                    if (dto != null) OnMasteryUpdate?.Invoke(dto);
+                    break;
+                }
+                case "skills.update":
+                {
+                    var dto = SafeFromJson<SkillsUpdateDto>(dJson);
+                    if (dto != null) OnSkillsUpdate?.Invoke(dto);
+                    break;
+                }
+                case "buffs.update":
+                {
+                    var dto = SafeFromJson<BuffsUpdateDto>(dJson);
+                    if (dto != null) OnBuffsUpdate?.Invoke(dto);
+                    break;
+                }
+                case "skill.fire":
+                {
+                    var dto = SafeFromJson<SkillFireDto>(dJson);
+                    if (dto != null) OnSkillFire?.Invoke(dto);
+                    break;
+                }
+                case "entity.teleport":
+                {
+                    var dto = SafeFromJson<EntityTeleportDto>(dJson);
+                    if (dto != null) OnEntityTeleport?.Invoke(dto);
                     break;
                 }
                 case "chat.recv":

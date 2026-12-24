@@ -740,7 +740,10 @@ namespace Elsaidy.Sro.World
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.filterMode = FilterMode.Bilinear;
 
+            // Pre-fill with neutral earth/grass tone so chunks never flash bright white
             var pixels = new Color32[ChunkTexSize * ChunkTexSize];
+            var neutralGround = new Color32(94, 108, 66, 255);
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = neutralGround;
             for (int py = 0; py < ChunkTexSize; py++)
             {
                 float tz = (float)py / (ChunkTexSize - 1) * cellsZ;

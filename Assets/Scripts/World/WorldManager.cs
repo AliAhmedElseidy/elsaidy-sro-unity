@@ -23,6 +23,7 @@ namespace Elsaidy.Sro.World
         public string Kind;
         public string Name;
         public string ModelKey;
+        public string NpcId;
         public string Rarity;
         public int Level;
         public int Hp;
@@ -158,8 +159,16 @@ namespace Elsaidy.Sro.World
         public int SelfStr { get; private set; }
         public int SelfInt { get; private set; }
         public long SelfGold { get; private set; }
+        public long SelfJade { get; private set; }
+        public int SelfZerkOrbs { get; private set; }
+        public bool ZerkActive { get; private set; }
+        public float ZerkRemainingSec { get; private set; }
         public InvItemDto[] InventoryBag { get; private set; }
         public EquipSlotsDto EquippedSlots { get; private set; }
+        public Dictionary<string, int> SelfMasteries { get; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> KnownSkills { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public List<BuffDto> ActiveBuffs { get; } = new List<BuffDto>();
+        public Dictionary<string, float> SkillCooldowns { get; } = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         public IReadOnlyDictionary<int, WorldEntity> Entities => _entities;
         public Camera MainCamera => _mainCam;
 
@@ -173,6 +182,7 @@ namespace Elsaidy.Sro.World
         public event Action OnWorldStateChanged;
         public event Action<string> OnStatusMessage;
         public event Action<Vector3, string, Color> OnFloatingDamage;
+        public event Action<WorldEntity> OnNpcInteractRequested;
 
         private Shader _cachedShader;
 
@@ -202,6 +212,11 @@ namespace Elsaidy.Sro.World
             _ws.OnCombatEvent += HandleCombatEvent;
             _ws.OnCombatDeath += HandleCombatDeath;
             _ws.OnInvUpdate += HandleInvUpdate;
+            _ws.OnMasteryUpdate += HandleMasteryUpdate;
+            _ws.OnSkillsUpdate += HandleSkillsUpdate;
+            _ws.OnBuffsUpdate += HandleBuffsUpdate;
+            _ws.OnSkillFire += HandleSkillFire;
+            _ws.OnEntityTeleport += HandleEntityTeleport;
             _ws.OnServerError += HandleServerError;
             _ws.OnKick += HandleKick;
             _ws.OnDisconnected += HandleDisconnected;
@@ -267,6 +282,11 @@ namespace Elsaidy.Sro.World
                 _ws.OnCombatEvent -= HandleCombatEvent;
                 _ws.OnCombatDeath -= HandleCombatDeath;
                 _ws.OnInvUpdate -= HandleInvUpdate;
+                _ws.OnMasteryUpdate -= HandleMasteryUpdate;
+                _ws.OnSkillsUpdate -= HandleSkillsUpdate;
+                _ws.OnBuffsUpdate -= HandleBuffsUpdate;
+                _ws.OnSkillFire -= HandleSkillFire;
+                _ws.OnEntityTeleport -= HandleEntityTeleport;
                 _ws.OnServerError -= HandleServerError;
                 _ws.OnKick -= HandleKick;
                 _ws.OnDisconnected -= HandleDisconnected;
@@ -286,11 +306,198 @@ namespace Elsaidy.Sro.World
             if (!InWorld) return;
 
             float dt = Time.deltaTime;
+            TickCooldownsAndZerk(dt);
             StepEntityMovement(dt);
             StepJoystickMovement(dt);
             UpdateTargetRing();
             StepAutoHunt(dt);
             _janganLoader?.UpdateStreaming(SelfPosition);
+        }
+
+        private void TickCooldownsAndZerk(float dt)
+        {
+            if (SkillCooldowns.Count > 0)
+            {
+                var keys = new List<string>(SkillCooldowns.Keys);
+                for (int i = 0; i < keys.Count; i++)
+                {
+                    string k = keys[i];
+                    float rem = SkillCooldowns[k] - dt;
+                    if (rem <= 0f) SkillCooldowns.Remove(k);
+                    else SkillCooldowns[k] = rem;
+                }
+            }
+            if (ZerkActive)
+            {
+                ZerkRemainingSec -= dt;
+                if (ZerkRemainingSec <= 0f)
+                {
+                    ZerkActive = false;
+                    ZerkRemainingSec = 0f;
+                    OnStatusMessage?.Invoke("Berserk ended");
+                    OnWorldStateChanged?.Invoke();
+                }
+            }
+        }
+
+        public void ActivateZerk()
+        {
+            if (!InWorld || SelfDead) return;
+            if (SelfZerkOrbs < 5)
+            {
+                OnStatusMessage?.Invoke($"Zerk needs 5 orbs ({SelfZerkOrbs}/5)");
+                return;
+            }
+            SelfZerkOrbs = 0;
+            ZerkActive = true;
+            ZerkRemainingSec = 60f;
+            OnStatusMessage?.Invoke("BERSERK MODE!");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public int GetPotionCount(string idPrefix)
+        {
+            if (InventoryBag == null) return 0;
+            int total = 0;
+            for (int i = 0; i < InventoryBag.Length; i++)
+            {
+                var it = InventoryBag[i];
+                if (it != null && !string.IsNullOrEmpty(it.itemId) && it.itemId.StartsWith(idPrefix, StringComparison.OrdinalIgnoreCase))
+                    total += Mathf.Max(1, it.qty);
+            }
+            return total;
+        }
+
+        public void UseQuickMpPotion()
+        {
+            if (!InWorld || _ws == null || InventoryBag == null) return;
+            for (int i = 0; i < InventoryBag.Length; i++)
+            {
+                var item = InventoryBag[i];
+                if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("mp_potion", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ws.SendInvUse(i);
+                    OnStatusMessage?.Invoke("Used MP potion");
+                    return;
+                }
+            }
+            OnStatusMessage?.Invoke("No MP potion in bag");
+        }
+
+        public void RaiseMastery(string masteryId)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(masteryId)) return;
+            _ws.SendMasteryRaise(masteryId);
+        }
+
+        public void LearnSkill(string skillId)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(skillId)) return;
+            _ws.SendSkillLearn(skillId);
+        }
+
+        public void CastSkillGroup(string groupId)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(groupId)) return;
+            if (SkillCooldowns.ContainsKey(groupId)) return;
+
+            var target = SelectedTarget;
+            if (target == null || target.Dead || target.Kind != "monster")
+            {
+                target = FindNearestMonster(35f);
+                if (target != null) SelectTarget(target.Id);
+            }
+
+            _ws.SendSkillCast(groupId, target != null ? target.Id : 0);
+            float cd = GameCatalogs.TryFindSkillByGroup(groupId, out var def) && def.CooldownSec > 0f ? def.CooldownSec : 3f;
+            SkillCooldowns[groupId] = cd;
+            if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+                PlayEntityAnim(selfEnt, new[] { "attack01", "attack01_unarmed", "attack02" }, false);
+        }
+
+        public void BuyMallItem(string itemId)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(itemId)) return;
+            _ws.SendMallBuy(itemId);
+            OnStatusMessage?.Invoke($"Requesting {itemId}...");
+        }
+
+        public void ShopBuy(string npcId, string itemId, int qty = 1)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(npcId) || string.IsNullOrEmpty(itemId)) return;
+            _ws.SendShopBuy(npcId, itemId, qty);
+        }
+
+        public void ShopSell(string npcId, int bagSlot, int qty = 1)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(npcId)) return;
+            _ws.SendShopSell(npcId, bagSlot, qty);
+        }
+
+        public void UseTeleport(string teleporterId, string destId)
+        {
+            if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(teleporterId) || string.IsNullOrEmpty(destId)) return;
+            _ws.SendTeleportUse(teleporterId, destId);
+        }
+
+        public void RequestOpenNpc(WorldEntity npc)
+        {
+            if (npc == null || npc.Kind != "npc") return;
+            OnNpcInteractRequested?.Invoke(npc);
+        }
+
+        private void HandleMasteryUpdate(MasteryUpdateDto dto)
+        {
+            if (dto == null || string.IsNullOrEmpty(dto.masteryId)) return;
+            SelfMasteries[dto.masteryId] = dto.level;
+            SelfSp = dto.sp;
+            OnStatusMessage?.Invoke($"{dto.masteryId} Lv.{dto.level}");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleSkillsUpdate(SkillsUpdateDto dto)
+        {
+            if (dto == null) return;
+            KnownSkills.Clear();
+            if (dto.known != null)
+            {
+                for (int i = 0; i < dto.known.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(dto.known[i]))
+                        KnownSkills.Add(dto.known[i]);
+                }
+            }
+            SelfSp = dto.sp;
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleBuffsUpdate(BuffsUpdateDto dto)
+        {
+            if (dto == null || dto.id != SelfEntityId) return;
+            ActiveBuffs.Clear();
+            if (dto.buffs != null) ActiveBuffs.AddRange(dto.buffs);
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleSkillFire(SkillFireDto dto)
+        {
+            if (dto == null) return;
+            if (_entities.TryGetValue(dto.id, out var src) && !src.Dead)
+                PlayEntityAnim(src, new[] { "attack01", "attack01_unarmed", "attack02" }, false);
+        }
+
+        private void HandleEntityTeleport(EntityTeleportDto dto)
+        {
+            if (dto == null || !_entities.TryGetValue(dto.id, out var e)) return;
+            float y = ResolveGroundY(dto.x, dto.z, dto.y);
+            e.Position = new Vector3(dto.x, y, dto.z);
+            e.IsMoving = false;
+            if (e.Root != null) e.Root.transform.position = e.Position;
+            if (e.Id == SelfEntityId)
+            {
+                SelfPosition = e.Position;
+                SnapCameraToTarget();
+            }
         }
 
         private void LateUpdate()
@@ -495,24 +702,7 @@ namespace Elsaidy.Sro.World
 
         private static bool TryMapWeaponGlb(string itemId, out string relPath)
         {
-            relPath = null;
-            if (string.IsNullOrEmpty(itemId)) return false;
-            string id = itemId.ToLowerInvariant();
-            string folder = "items/weapons";
-            if (id.StartsWith("eu_"))
-            {
-                folder = "items_eu/weapons";
-                id = id.Substring(3);
-            }
-            // Insert underscore before trailing digits: sword01 -> sword_01
-            int digitIdx = -1;
-            for (int i = 0; i < id.Length; i++)
-            {
-                if (char.IsDigit(id[i])) { digitIdx = i; break; }
-            }
-            string file = digitIdx > 0 ? id.Substring(0, digitIdx) + "_" + id.Substring(digitIdx) : id;
-            relPath = $"{folder}/{file}.glb";
-            return true;
+            return GameCatalogs.ResolveWeaponGlb(itemId, out relPath);
         }
 
         private static Transform FindChildByName(Transform root, string targetName)
@@ -679,6 +869,29 @@ namespace Elsaidy.Sro.World
                 SelfSp = dto.self.sp;
                 SelfStr = dto.self.str;
                 SelfInt = dto.self.@int;
+                SelfJade = dto.self.jade;
+                SelfMasteries.Clear();
+                if (dto.self.masteries != null)
+                {
+                    for (int i = 0; i < dto.self.masteries.Length; i++)
+                    {
+                        var m = dto.self.masteries[i];
+                        string mid = !string.IsNullOrEmpty(m.masteryId) ? m.masteryId : m.id;
+                        if (!string.IsNullOrEmpty(mid))
+                            SelfMasteries[mid] = m.level;
+                    }
+                }
+                KnownSkills.Clear();
+                if (dto.self.knownSkills != null)
+                {
+                    for (int i = 0; i < dto.self.knownSkills.Length; i++)
+                    {
+                        if (!string.IsNullOrEmpty(dto.self.knownSkills[i]))
+                            KnownSkills.Add(dto.self.knownSkills[i]);
+                    }
+                }
+                ActiveBuffs.Clear();
+                if (dto.self.buffs != null) ActiveBuffs.AddRange(dto.self.buffs);
                 if (dto.self.inventory != null)
                 {
                     SelfGold = dto.self.inventory.gold;
@@ -867,9 +1080,12 @@ namespace Elsaidy.Sro.World
                 SelfHp = 0;
                 OnStatusMessage?.Invoke("You died. Tap ATTACK to respawn.");
             }
-            else if (dto.id == SelectedTargetId)
+            else
             {
-                SelectedTargetId = 0;
+                if (dto.killerId == SelfEntityId && SelfZerkOrbs < 5)
+                    SelfZerkOrbs++;
+                if (dto.id == SelectedTargetId)
+                    SelectedTargetId = 0;
             }
             OnWorldStateChanged?.Invoke();
         }
@@ -909,6 +1125,7 @@ namespace Elsaidy.Sro.World
             e.Kind = string.IsNullOrEmpty(dto.kind) ? "monster" : dto.kind;
             e.Name = !string.IsNullOrEmpty(dto.name) ? dto.name : $"{e.Kind}_{dto.id}";
             e.ModelKey = dto.modelKey ?? string.Empty;
+            e.NpcId = dto.npcId ?? string.Empty;
             e.Rarity = dto.rarity ?? string.Empty;
             e.Level = dto.level;
             e.Hp = dto.hp;
@@ -1057,6 +1274,11 @@ namespace Elsaidy.Sro.World
                 {
                     SelectTarget(tag.EntityId);
                     OnStatusMessage?.Invoke($"Target: {tag.EntityName}");
+                    if (tag.Kind == "npc" && _entities.TryGetValue(tag.EntityId, out var npcEnt) &&
+                        Vector3.Distance(SelfPosition, npcEnt.Position) <= 14f)
+                    {
+                        RequestOpenNpc(npcEnt);
+                    }
                     return;
                 }
 

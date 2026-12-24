@@ -18,6 +18,7 @@ namespace Elsaidy.Sro.Core
         public SroWsClient Ws { get; private set; }
         public AssetCacheManager Cache { get; private set; }
         public JanganWorldLoader JanganLoader { get; private set; }
+        public CharacterPreview3D Preview3D { get; private set; }
         public WorldManager World { get; private set; }
         public TouchControls Controls { get; private set; }
         public RuntimeUI UI { get; private set; }
@@ -57,6 +58,7 @@ namespace Elsaidy.Sro.Core
             Ws = gameObject.AddComponent<SroWsClient>();
             Cache = gameObject.AddComponent<AssetCacheManager>();
             JanganLoader = gameObject.AddComponent<JanganWorldLoader>();
+            Preview3D = gameObject.AddComponent<CharacterPreview3D>();
             Controls = gameObject.AddComponent<TouchControls>();
             World = gameObject.AddComponent<WorldManager>();
             UI = gameObject.AddComponent<RuntimeUI>();
@@ -69,6 +71,9 @@ namespace Elsaidy.Sro.Core
                 Debug.LogException(ex);
             }
 
+            try { Preview3D.Initialize(Cache); }
+            catch (System.Exception ex) { Debug.LogWarning($"[GameBootstrap] Preview3D init warning: {ex.Message}"); }
+
             try { World.Initialize(Ws, Controls, Cache, JanganLoader); }
             catch (System.Exception ex)
             {
@@ -76,7 +81,7 @@ namespace Elsaidy.Sro.Core
                 Debug.LogException(ex);
             }
 
-            try { UI.Initialize(Api, Ws, World, Controls, JanganLoader, Cache); }
+            try { UI.Initialize(Api, Ws, World, Controls, JanganLoader, Cache, Preview3D); }
             catch (System.Exception ex)
             {
                 Debug.LogException(ex);

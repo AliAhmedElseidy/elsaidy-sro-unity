@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+
+namespace Elsaidy.Sro.World
+{
+    public struct MasteryDef
+    {
+        public string Id;
+        public string Name;
+        public string Race;
+        public string Icon;
+
+        public MasteryDef(string id, string name, string race, string icon)
+        {
+            Id = id; Name = name; Race = race; Icon = icon;
+        }
+    }
+
+    public struct SkillDef
+    {
+        public string SkillId;
+        public string GroupId;
+        public string Name;
+        public string Mastery;
+        public int ReqMastery;
+        public int SpCost;
+        public string Icon;
+        public float CooldownSec;
+
+        public SkillDef(string skillId, string groupId, string name, string mastery, int reqMastery, int spCost, string icon, float cooldownSec = 3f)
+        {
+            SkillId = skillId; GroupId = groupId; Name = name; Mastery = mastery;
+            ReqMastery = reqMastery; SpCost = spCost; Icon = icon; CooldownSec = cooldownSec;
+        }
+    }
+
+    public struct MallItemDef
+    {
+        public string ItemId;
+        public string Label;
+        public int Jade;
+        public int Qty;
+
+        public MallItemDef(string itemId, string label, int jade, int qty = 1)
+        {
+            ItemId = itemId; Label = label; Jade = jade; Qty = qty;
+        }
+    }
+
+    public struct ShopStockItem
+    {
+        public string ItemId;
+        public string Label;
+        public int PriceGold;
+
+        public ShopStockItem(string itemId, string label, int priceGold)
+        {
+            ItemId = itemId; Label = label; PriceGold = priceGold;
+        }
+    }
+
+    public struct TeleportDestDef
+    {
+        public string DestId;
+        public string Label;
+        public int CostGold;
+
+        public TeleportDestDef(string destId, string label, int costGold)
+        {
+            DestId = destId; Label = label; CostGold = costGold;
+        }
+    }
+
+    /// <summary>
+    /// Static gameplay catalogs verified directly from /opt/sro-mobile/app/server/data/.
+    /// </summary>
+    public static class GameCatalogs
+    {
+        public static readonly MasteryDef[] Masteries =
+        {
+            new MasteryDef("bicheon", "Bicheon", "chinese", "sro_mastery_bicheon"),
+            new MasteryDef("heuksal", "Heuksal", "chinese", "sro_mastery_heuksal"),
+            new MasteryDef("pacheon", "Pacheon", "chinese", "sro_mastery_pacheon"),
+            new MasteryDef("cold", "Cold", "chinese", "sro_mastery_cold"),
+            new MasteryDef("lightning", "Lightning", "chinese", "sro_mastery_lightning"),
+            new MasteryDef("fire", "Fire", "chinese", "sro_mastery_fire"),
+            new MasteryDef("force", "Force", "chinese", "sro_mastery_force"),
+            new MasteryDef("warrior", "Warrior", "european", "sro_mastery_warrior"),
+            new MasteryDef("wizard", "Wizard", "european", "sro_mastery_wizard"),
+            new MasteryDef("rogue", "Rogue", "european", "sro_mastery_rogue"),
+            new MasteryDef("warlock", "Warlock", "european", "sro_mastery_warlock"),
+            new MasteryDef("bard", "Bard", "european", "sro_mastery_bard"),
+            new MasteryDef("cleric", "Cleric", "european", "sro_mastery_cleric")
+        };
+
+        public static readonly SkillDef[] StarterSkills =
+        {
+            // Chinese
+            new SkillDef("sword_smash_a_1", "sword_smash_a", "Strike Smash", "bicheon", 5, 2, "sro_sword_smash_a", 3f),
+            new SkillDef("sword_chain_a_1", "sword_chain_a", "Illusion Chain", "bicheon", 7, 5, "sro_sword_chain_a", 4f),
+            new SkillDef("sword_shield_a_1", "sword_shield_a", "Castle Shield", "bicheon", 10, 9, "sro_sword_shield_a", 5f),
+            new SkillDef("sword_geomgi_a_1", "sword_geomgi_a", "Soul Cut Blade", "bicheon", 14, 21, "sro_sword_geomgi_a", 4f),
+
+            new SkillDef("spear_pierce_a_1", "spear_pierce_a", "Wolf Bite Spear", "heuksal", 5, 2, "sro_spear_pierce_a", 3f),
+            new SkillDef("spear_spin_a_1", "spear_spin_a", "Bloody Fan Storm", "heuksal", 7, 5, "sro_spear_spin_a", 4f),
+            new SkillDef("spear_frontarea_a_1", "spear_frontarea_a", "Dancing Demon", "heuksal", 10, 9, "sro_spear_frontarea_a", 4f),
+            new SkillDef("spear_stun_a_1", "spear_stun_a", "Soul Spear - Move", "heuksal", 14, 21, "sro_spear_stun_a", 5f),
+
+            new SkillDef("bow_critical_a_1", "bow_critical_a", "Anti Devil Bow", "pacheon", 5, 2, "sro_bow_critical_a", 3f),
+            new SkillDef("bow_chain_a_1", "bow_chain_a", "2 Arrow Combo", "pacheon", 7, 5, "sro_bow_chain_a", 4f),
+            new SkillDef("bow_call_a_1", "bow_call_a", "White Hawk", "pacheon", 10, 9, "sro_bow_call_a", 12f),
+            new SkillDef("bow_pierce_a_1", "bow_pierce_a", "Autumn Wind", "pacheon", 14, 21, "sro_bow_pierce_a", 4f),
+
+            new SkillDef("cold_gigongta_a_1", "cold_gigongta_a", "Ice River Force", "cold", 5, 2, "sro_cold_gigongta_a", 6f),
+            new SkillDef("cold_ganggi_a_1", "cold_ganggi_a", "Weak Guard Ice", "cold", 8, 6, "sro_cold_ganggi_a", 8f),
+            new SkillDef("cold_gigongjang_a_1", "cold_gigongjang_a", "Cold Wave", "cold", 12, 15, "sro_cold_gigongjang_a", 4f),
+            new SkillDef("cold_passive_a_1", "cold_passive_a", "Cold Armor", "cold", 10, 9, "sro_cold_passive_a", 0f),
+
+            new SkillDef("lightning_gigongta_a_1", "lightning_gigongta_a", "Thunder Tiger", "lightning", 5, 2, "sro_lightning_gigongta_a", 6f),
+            new SkillDef("lightning_gwantong_a_1", "lightning_gwantong_a", "Piercing Force", "lightning", 8, 6, "sro_lightning_gwantong_a", 10f),
+            new SkillDef("lightning_gyeonggong_a_1", "lightning_gyeonggong_a", "Grass Walk", "lightning", 12, 15, "sro_lightning_gyeonggong_a", 12f),
+            new SkillDef("lightning_passive_a_1", "lightning_passive_a", "Heaven's Force", "lightning", 10, 9, "sro_lightning_passive_a", 0f),
+
+            new SkillDef("fire_gigongta_a_1", "fire_gigongta_a", "River Fire Force", "fire", 5, 2, "sro_fire_gigongta_a", 6f),
+            new SkillDef("fire_shield_a_1", "fire_shield_a", "Fire Shield", "fire", 8, 6, "sro_fire_shield_a", 10f),
+            new SkillDef("fire_gongup_a_1", "fire_gongup_a", "Flame Body", "fire", 12, 15, "sro_fire_gongup_a", 12f),
+            new SkillDef("fire_passive_a_1", "fire_passive_a", "Flame Devil", "fire", 10, 9, "sro_fire_passive_a", 0f),
+
+            new SkillDef("water_selfheal_a_1", "water_selfheal_a", "Self Breathe Heal", "force", 5, 2, "sro_water_selfheal_a", 5f),
+            new SkillDef("water_cure_a_1", "water_cure_a", "Force Cure", "force", 8, 6, "sro_water_cure_a", 6f),
+            new SkillDef("water_heal_a_1", "water_heal_a", "Medical Hand", "force", 12, 15, "sro_water_heal_a", 5f),
+            new SkillDef("water_passive_a_1", "water_passive_a", "Force Increasing", "force", 10, 9, "sro_water_passive_a", 0f),
+
+            // European
+            new SkillDef("warrior_onehanda_strike_a_1", "warrior_onehanda_strike_a", "Slash", "warrior", 4, 2, "sro_warrior_onehanda_strike_a", 3f),
+            new SkillDef("warrior_shieldp_attack_a_1", "warrior_shieldp_attack_a", "One-Hand Arms", "warrior", 4, 2, "sro_warrior_shieldp_attack_a", 0f),
+            new SkillDef("warrior_shieldp_defense_a_1", "warrior_shieldp_defense_a", "Power Shield", "warrior", 6, 4, "sro_warrior_shieldp_defense_a", 0f),
+            new SkillDef("warrior_frenzya_tount_a_1", "warrior_frenzya_tount_a", "Taunting Target", "warrior", 10, 9, "sro_warrior_frenzya_tount_a", 6f),
+
+            new SkillDef("wizard_spiritp_fire_a_1", "wizard_spiritp_fire_a", "Fire Spirit", "wizard", 4, 2, "sro_wizard_spiritp_fire_a", 0f),
+            new SkillDef("wizard_spiritp_cold_a_1", "wizard_spiritp_cold_a", "Cold Spirit", "wizard", 4, 2, "sro_wizard_spiritp_cold_a", 0f),
+            new SkillDef("wizard_spiritp_earth_a_1", "wizard_spiritp_earth_a", "Earth Spirit", "wizard", 4, 2, "sro_wizard_spiritp_earth_a", 0f),
+            new SkillDef("wizard_spiritp_psychic_a_1", "wizard_spiritp_psychic_a", "Lightning Spirit", "wizard", 4, 2, "sro_wizard_spiritp_psychic_a", 0f),
+
+            new SkillDef("rog_bowp_damage_a_1", "rog_bowp_damage_a", "Crossbow Power", "rogue", 4, 2, "sro_rog_bowp_damage_a", 0f),
+            new SkillDef("rog_bowp_range_a_1", "rog_bowp_range_a", "Wide Sight", "rogue", 10, 9, "sro_rog_bowp_range_a", 0f),
+            new SkillDef("rog_poisona_blade_a_1", "rog_poisona_blade_a", "Poison Weapons", "rogue", 14, 21, "sro_rog_poisona_blade_a", 10f),
+            new SkillDef("rog_stealtha_change_a_1", "rog_stealtha_change_a", "Scorn", "rogue", 15, 24, "sro_rog_stealtha_change_a", 8f),
+
+            new SkillDef("warlock_dota_burn_a_1", "warlock_dota_burn_a", "Blaze", "warlock", 4, 2, "sro_warlock_dota_burn_a", 4f),
+            new SkillDef("warlock_mindp_damage_a_1", "warlock_mindp_damage_a", "Dark Seed", "warlock", 4, 2, "sro_warlock_mindp_damage_a", 0f),
+            new SkillDef("warlock_dota_poison_a_1", "warlock_dota_poison_a", "Toxin", "warlock", 10, 9, "sro_warlock_dota_poison_a", 5f),
+            new SkillDef("warlock_razea_physical_a_1", "warlock_razea_physical_a", "Physical Raze", "warlock", 12, 15, "sro_warlock_razea_physical_a", 6f),
+
+            new SkillDef("bard_battlaa_damage_a_1", "bard_battlaa_damage_a", "Horror Chord", "bard", 4, 2, "sro_bard_battlaa_damage_a", 3f),
+            new SkillDef("bard_musicp_attpoint_a_1", "bard_musicp_attpoint_a", "Vibration", "bard", 4, 2, "sro_bard_musicp_attpoint_a", 0f),
+            new SkillDef("bard_speedupa_mspeed_a_1", "bard_speedupa_mspeed_a", "Moving March", "bard", 10, 9, "sro_bard_speedupa_mspeed_a", 12f),
+            new SkillDef("bard_musicp_range_a_1", "bard_musicp_range_a", "Echo", "bard", 10, 9, "sro_bard_musicp_range_a", 0f),
+
+            new SkillDef("cleric_battlea_cross_a_1", "cleric_battlea_cross_a", "Trial Cross", "cleric", 4, 2, "sro_cleric_battlea_cross_a", 3f),
+            new SkillDef("cleric_heala_target_a_1", "cleric_heala_target_a", "Healing", "cleric", 4, 2, "sro_cleric_heala_target_a", 4f),
+            new SkillDef("cleric_praisep_damage_a_1", "cleric_praisep_damage_a", "Heavenly Rage", "cleric", 4, 2, "sro_cleric_praisep_damage_a", 0f),
+            new SkillDef("cleric_rebirtha_target_a_1", "cleric_rebirtha_target_a", "Reverse", "cleric", 10, 9, "sro_cleric_rebirtha_target_a", 15f)
+        };
+
+        public static readonly string[] MallTabNames = { "Avatars", "Pets", "Premiums", "Character", "Economic" };
+
+        public static readonly Dictionary<string, MallItemDef[]> MallTabs = new Dictionary<string, MallItemDef[]>
+        {
+            ["Avatars"] = new[]
+            {
+                new MallItemDef("avatar_pirate_dress", "Pirate Dress", 800),
+                new MallItemDef("avatar_pirate_hat", "Pirate Hat", 350),
+                new MallItemDef("avatar_pirate_attach", "Pirate Attach", 250),
+                new MallItemDef("avatar_admiral_dress", "Admiral Dress", 800),
+                new MallItemDef("avatar_admiral_hat", "Admiral Hat", 350),
+                new MallItemDef("avatar_halloween_dress", "Halloween Dress", 800),
+                new MallItemDef("avatar_carnival_dress", "Carnival Dress", 800),
+                new MallItemDef("avatar_angel_wing_dress_dress", "Angel Wings", 1400),
+                new MallItemDef("avatar_devil_wing_dress_dress", "Devil Wings", 1400)
+            },
+            ["Pets"] = new[]
+            {
+                new MallItemDef("pet_rabbit_scroll", "Rabbit Pet", 250),
+                new MallItemDef("pet_cat_scroll", "Cat Pet", 450),
+                new MallItemDef("pet_monkey_scroll", "Monkey Pet", 700),
+                new MallItemDef("pet_goldpig_scroll", "Gold Pig Pet", 990),
+                new MallItemDef("pet_wolf_white_flute", "White Wolf", 1200)
+            },
+            ["Premiums"] = Array.Empty<MallItemDef>(),
+            ["Character"] = new[]
+            {
+                new MallItemDef("stat_reset_scroll", "Stat Reset", 100),
+                new MallItemDef("mastery_reset_scroll", "Mastery Reset", 100),
+                new MallItemDef("repair_hammer", "Repair Hammer", 30),
+                new MallItemDef("inventory_expansion", "Bag Expansion", 150),
+                new MallItemDef("storage_expansion", "Storage Expand", 100),
+                new MallItemDef("hp_potion_05", "HP Potion x2000", 1, 2000),
+                new MallItemDef("mp_potion_05", "MP Potion x2000", 1, 2000),
+                new MallItemDef("pill_universal_05", "Uni Pill x1000", 1, 1000)
+            },
+            ["Economic"] = new[]
+            {
+                new MallItemDef("auctioneer", "Auctioneer", 150)
+            }
+        };
+
+        public static readonly Dictionary<string, ShopStockItem[]> JanganShops = new Dictionary<string, ShopStockItem[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["npc_merchant_wang"] = new[]
+            {
+                new ShopStockItem("hp_potion_01", "HP Pot (XS)", 40),
+                new ShopStockItem("hp_potion_02", "HP Pot (S)", 110),
+                new ShopStockItem("hp_potion_03", "HP Pot (M)", 240),
+                new ShopStockItem("hp_potion_04", "HP Pot (L)", 420),
+                new ShopStockItem("hp_potion_05", "HP Pot (XL)", 680),
+                new ShopStockItem("mp_potion_01", "MP Pot (XS)", 40),
+                new ShopStockItem("mp_potion_02", "MP Pot (S)", 110),
+                new ShopStockItem("mp_potion_03", "MP Pot (M)", 240),
+                new ShopStockItem("mp_potion_04", "MP Pot (L)", 420),
+                new ShopStockItem("mp_potion_05", "MP Pot (XL)", 680)
+            },
+            ["npc_ch_smith"] = new[]
+            {
+                new ShopStockItem("sword01", "Copper Sword", 890),
+                new ShopStockItem("sword02", "Bronze Sword", 2100),
+                new ShopStockItem("blade01", "Steel Blade", 890),
+                new ShopStockItem("blade02", "Heavy Blade", 2100),
+                new ShopStockItem("spear01", "Wooden Spear", 950),
+                new ShopStockItem("glavie01", "Iron Glavie", 950),
+                new ShopStockItem("bow01", "Short Bow", 920),
+                new ShopStockItem("shield01", "Wood Shield", 600)
+            },
+            ["npc_ch_armor"] = new[]
+            {
+                new ShopStockItem("heavy01_head", "Heavy Helm 1", 700),
+                new ShopStockItem("heavy01_chest", "Heavy Mail 1", 1100),
+                new ShopStockItem("heavy01_pants", "Heavy Legs 1", 900),
+                new ShopStockItem("light01_chest", "Protector 1", 950),
+                new ShopStockItem("clothes01_chest", "Garment 1", 850),
+                new ShopStockItem("clothes01_pants", "Trousers 1", 720)
+            },
+            ["npc_ch_accessory"] = new[]
+            {
+                new ShopStockItem("ring01", "Copper Ring", 1200),
+                new ShopStockItem("earring01", "Copper Earring", 1200),
+                new ShopStockItem("necklace01", "Copper Neck", 1400)
+            }
+        };
+
+        public static readonly Dictionary<string, TeleportDestDef[]> JanganTeleporters = new Dictionary<string, TeleportDestDef[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["gate_ch"] = new[] { new TeleportDestDef("gate_wc", "Donwhang", 0) },
+            ["gate_npc_ch_ferry"] = new[] { new TeleportDestDef("gate_npc_wc_ferry", "Western China East Ferry", 0) },
+            ["gate_npc_ch_ferry2"] = new[] { new TeleportDestDef("gate_npc_wc_ferry2", "Western West Ferry", 0) },
+            ["gate_npc_ch_soldier_ea2"] = new[]
+            {
+                new TeleportDestDef("gate_npc_ch_soldier_em1", "Jangan Palace Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_so1", "Jangan South Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_we1", "Jangan West Gate", 0)
+            },
+            ["gate_npc_ch_soldier_em1"] = new[]
+            {
+                new TeleportDestDef("gate_npc_ch_soldier_ea2", "Jangan East Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_so1", "Jangan South Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_we1", "Jangan West Gate", 0)
+            },
+            ["gate_npc_ch_soldier_so1"] = new[]
+            {
+                new TeleportDestDef("gate_npc_ch_soldier_em1", "Jangan Palace Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_ea2", "Jangan East Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_we1", "Jangan West Gate", 0)
+            },
+            ["gate_npc_ch_soldier_we1"] = new[]
+            {
+                new TeleportDestDef("gate_npc_ch_soldier_em1", "Jangan Palace Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_ea2", "Jangan East Gate", 0),
+                new TeleportDestDef("gate_npc_ch_soldier_so1", "Jangan South Gate", 0)
+            }
+        };
+
+        public static bool TryFindSkillByGroup(string groupId, out SkillDef def)
+        {
+            for (int i = 0; i < StarterSkills.Length; i++)
+            {
+                if (string.Equals(StarterSkills[i].GroupId, groupId, StringComparison.OrdinalIgnoreCase))
+                {
+                    def = StarterSkills[i];
+                    return true;
+                }
+            }
+            def = default;
+            return false;
+        }
+
+        public static bool ResolveWeaponGlb(string weaponIdOrItemId, out string relPath)
+        {
+            relPath = null;
+            if (string.IsNullOrEmpty(weaponIdOrItemId)) return false;
+
+            string id = weaponIdOrItemId.ToLowerInvariant().Trim();
+            string folder = "items/weapons";
+            if (id.StartsWith("eu_"))
+            {
+                folder = "items_eu/weapons";
+                id = id.Substring(3);
+            }
+
+            // Strip trailing digits and map to *_01.glb if bare weapon class name (e.g. "sword" -> "sword_01.glb")
+            int digitIdx = -1;
+            for (int i = 0; i < id.Length; i++)
+            {
+                if (char.IsDigit(id[i])) { digitIdx = i; break; }
+            }
+
+            string file = digitIdx > 0
+                ? id.Substring(0, digitIdx) + "_" + id.Substring(digitIdx)
+                : $"{id}_01";
+            relPath = $"{folder}/{file}.glb";
+            return true;
+        }
+    }
+}

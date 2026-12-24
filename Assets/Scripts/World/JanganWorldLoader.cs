@@ -3,10 +3,99 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using GLTFast;
+using GLTFast.Logging;
+using GLTFast.Materials;
+using MaterialBase = GLTFast.Schema.MaterialBase;
 using UnityEngine;
 
 namespace Elsaidy.Sro.World
 {
+    /// <summary>
+    /// Custom glTFast material generator that reads decoded baseColorTexture directly
+    /// (works for PNG, JPEG, AND KTX2 via com.unity.cloud.ktx) and binds it to lightweight
+    /// always-included Android Built-in RP shaders (Mobile/Diffuse, Unlit/Transparent Cutout, Unlit/Color).
+    /// Zero dependency on glTF/PbrMetallicRoughness or Standard shaders.
+    /// </summary>
+    public class AndroidSafeMaterialGenerator : IMaterialGenerator
+    {
+        public static readonly AndroidSafeMaterialGenerator Instance = new AndroidSafeMaterialGenerator();
+
+        private Shader _opaqueTextured;
+        private Shader _cutoutTextured;
+        private Shader _unlitColor;
+        private Material _defaultMat;
+
+        private void EnsureShaders()
+        {
+            if (_opaqueTextured == null)
+                _opaqueTextured = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
+            if (_cutoutTextured == null)
+                _cutoutTextured = Shader.Find("Unlit/Transparent Cutout") ?? _opaqueTextured;
+            if (_unlitColor == null)
+                _unlitColor = Shader.Find("Unlit/Color") ?? _opaqueTextured;
+        }
+
+        public Material GetDefaultMaterial(bool pointsSupport = false)
+        {
+            EnsureShaders();
+            if (_defaultMat == null)
+            {
+                _defaultMat = new Material(_unlitColor);
+                if (_defaultMat.HasProperty("_Color"))
+                    _defaultMat.color = new Color(0.75f, 0.72f, 0.65f, 1f);
+            }
+            return _defaultMat;
+        }
+
+        public UnityEngine.Material GenerateMaterial(MaterialBase gltfMaterial, IGltfReadable gltf, bool pointsSupport = false)
+        {
+            EnsureShaders();
+            Texture tex = null;
+            Color tint = Color.white;
+            bool isMask = false;
+            float cutoff = 0.5f;
+
+            if (gltfMaterial != null)
+            {
+                if (gltfMaterial.PbrMetallicRoughness != null)
+                {
+                    tint = gltfMaterial.PbrMetallicRoughness.BaseColor;
+                    var texInfo = gltfMaterial.PbrMetallicRoughness.BaseColorTexture;
+                    if (texInfo != null && texInfo.index >= 0 && gltf != null)
+                    {
+                        tex = gltf.GetTexture(texInfo.index);
+                    }
+                }
+
+                if (gltfMaterial.GetAlphaMode() == MaterialBase.AlphaMode.Mask)
+                {
+                    isMask = true;
+                    cutoff = Mathf.Clamp01(gltfMaterial.alphaCutoff > 0.001f ? gltfMaterial.alphaCutoff : 0.35f);
+                }
+            }
+
+            if (tex != null)
+            {
+                Shader sh = isMask ? _cutoutTextured : _opaqueTextured;
+                var mat = new UnityEngine.Material(sh);
+                mat.mainTexture = tex;
+                if (isMask && mat.HasProperty("_Cutoff"))
+                    mat.SetFloat("_Cutoff", cutoff);
+                if (mat.HasProperty("_Color"))
+                    mat.color = tint;
+                return mat;
+            }
+            else
+            {
+                var mat = new UnityEngine.Material(_unlitColor);
+                if (mat.HasProperty("_Color"))
+                    mat.color = tint;
+                return mat;
+            }
+        }
+
+        public void SetLogger(ICodeLogger logger) { }
+    }
     [Serializable]
     internal class StaticPlacementDto
     {
@@ -42,7 +131,7 @@ namespace Elsaidy.Sro.World
         private const int ChunkCells = 32; // 32 * 3 = 96m per chunk
         private const int TerrainLoadRadiusChunks = 2;
         private const int TerrainUnloadRadiusChunks = 3;
-        private const int ChunkTexSize = 64; // 2x2 texels per cell for smooth blending + fast mobile upload
+        private const int ChunkTexSize = 128; // 4x4 texels per cell for crisp real ground tile detail
 
         // Static prop streaming
         private const float BucketSize = 64f;
@@ -100,6 +189,8 @@ namespace Elsaidy.Sro.World
         private byte[] _splatBytes;
         private int _splatStride;
         private readonly Color32[] _tileColors = new Color32[JanganPalette.Length];
+        private readonly Color32[][] _tilePatterns = new Color32[JanganPalette.Length][];
+        private const int TilePatternSize = 16;
         private readonly bool[] _tileColorRequested = new bool[JanganPalette.Length];
         private readonly bool[] _tileColorLoaded = new bool[JanganPalette.Length];
 
@@ -551,15 +642,26 @@ namespace Elsaidy.Sro.World
                     }
                     if (tileIdx >= _tileColors.Length) tileIdx = 0;
 
-                    Color32 c = _tileColors[tileIdx];
-                    // Subtle deterministic micro-grain so terrain reads with tactile relief
-                    int hash = ((gx * 73856093) ^ (gz * 19349663) ^ (px * 13) ^ (py * 29)) & 15;
-                    int delta = hash - 8;
-                    pixels[py * ChunkTexSize + px] = new Color32(
-                        (byte)Mathf.Clamp(c.r + delta, 0, 255),
-                        (byte)Mathf.Clamp(c.g + delta, 0, 255),
-                        (byte)Mathf.Clamp(c.b + delta, 0, 255),
-                        255);
+                    Color32[] pat = _tilePatterns[tileIdx];
+                    Color32 c;
+                    if (pat != null)
+                    {
+                        int u = (gx * 4 + px) & (TilePatternSize - 1);
+                        int v = (gz * 4 + py) & (TilePatternSize - 1);
+                        c = pat[v * TilePatternSize + u];
+                    }
+                    else
+                    {
+                        Color32 baseCol = _tileColors[tileIdx];
+                        int hash = ((gx * 73856093) ^ (gz * 19349663) ^ (px * 13) ^ (py * 29)) & 15;
+                        int delta = hash - 8;
+                        c = new Color32(
+                            (byte)Mathf.Clamp(baseCol.r + delta, 0, 255),
+                            (byte)Mathf.Clamp(baseCol.g + delta, 0, 255),
+                            (byte)Mathf.Clamp(baseCol.b + delta, 0, 255),
+                            255);
+                    }
+                    pixels[py * ChunkTexSize + px] = c;
                 }
             }
 
@@ -604,18 +706,28 @@ namespace Elsaidy.Sro.World
                     Color32[] px = tmp.GetPixels32();
                     if (px != null && px.Length > 0)
                     {
+                        int tw = tmp.width;
+                        int th = tmp.height;
+                        var pat = new Color32[TilePatternSize * TilePatternSize];
                         long r = 0, g = 0, b = 0;
-                        int step = Mathf.Max(1, px.Length / 256);
                         int samples = 0;
-                        for (int i = 0; i < px.Length; i += step)
+                        for (int py = 0; py < TilePatternSize; py++)
                         {
-                            r += px[i].r;
-                            g += px[i].g;
-                            b += px[i].b;
-                            samples++;
+                            int sy = Mathf.Clamp((py * th) / TilePatternSize, 0, th - 1);
+                            for (int pxIdx = 0; pxIdx < TilePatternSize; pxIdx++)
+                            {
+                                int sx = Mathf.Clamp((pxIdx * tw) / TilePatternSize, 0, tw - 1);
+                                Color32 sample = px[sy * tw + sx];
+                                pat[py * TilePatternSize + pxIdx] = sample;
+                                r += sample.r;
+                                g += sample.g;
+                                b += sample.b;
+                                samples++;
+                            }
                         }
                         if (samples > 0)
                         {
+                            _tilePatterns[idx] = pat;
                             _tileColors[idx] = new Color32((byte)(r / samples), (byte)(g / samples), (byte)(b / samples), 255);
                             _tileColorLoaded[idx] = true;
                             updatedAny = true;
@@ -752,10 +864,14 @@ namespace Elsaidy.Sro.World
                 if (string.IsNullOrEmpty(localPath))
                     return null;
 
-                var gltf = new GltfImport();
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
                 string fileUri = new Uri(localPath).AbsoluteUri;
                 bool ok = await gltf.Load(fileUri);
-                if (!ok) return null;
+                if (!ok)
+                {
+                    Debug.LogWarning($"[JanganWorldLoader] glTFast failed loading {relPath}");
+                    return null;
+                }
 
                 var proto = new GameObject($"Proto_{modelKey}");
                 proto.transform.SetParent(_protoRoot, false);
@@ -766,7 +882,6 @@ namespace Elsaidy.Sro.World
                     return null;
                 }
 
-                SanitizeGltfMaterials(proto);
                 proto.SetActive(false);
 
                 _staticPrototypes[modelKey] = proto;
@@ -821,16 +936,15 @@ namespace Elsaidy.Sro.World
             if (_safeTerrainShader == null)
                 _safeTerrainShader = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
 
-            var mat = new Material(_safeTerrainShader);
+            var mat = new UnityEngine.Material(_safeTerrainShader);
             if (mainTex != null)
                 mat.mainTexture = mainTex;
             return mat;
         }
 
         /// <summary>
-        /// Remaps glTFast materials onto always-included lightweight Android shaders
-        /// (Mobile/Diffuse, Unlit/Color) while preserving albedo textures and tint colors,
-        /// so .glb models never turn magenta without adding "Standard" to CI builds.
+        /// Fallback sanitizer for materials loaded outside AndroidSafeMaterialGenerator.
+        /// Preserves albedo textures across all glTF/Built-in property names.
         /// </summary>
         public static void SanitizeGltfMaterials(GameObject root)
         {
@@ -847,10 +961,10 @@ namespace Elsaidy.Sro.World
                 var mats = r.sharedMaterials;
                 if (mats == null || mats.Length == 0) continue;
 
-                var newMats = new Material[mats.Length];
+                var newMats = new UnityEngine.Material[mats.Length];
                 for (int m = 0; m < mats.Length; m++)
                 {
-                    Material src = mats[m];
+                    UnityEngine.Material src = mats[m];
                     Texture tex = null;
                     Color tint = Color.white;
                     Vector2 texScale = Vector2.one;
@@ -858,13 +972,14 @@ namespace Elsaidy.Sro.World
 
                     if (src != null)
                     {
-                        if (src.HasProperty("_MainTex")) tex = src.GetTexture("_MainTex");
+                        if (src.HasProperty("_BaseMap")) tex = src.GetTexture("_BaseMap");
                         if (tex == null && src.HasProperty("baseColorTexture")) tex = src.GetTexture("baseColorTexture");
-                        if (tex == null && src.HasProperty("_BaseMap")) tex = src.GetTexture("_BaseMap");
+                        if (tex == null && src.HasProperty("_MainTex")) tex = src.GetTexture("_MainTex");
+                        if (tex == null && src.mainTexture != null) tex = src.mainTexture;
 
-                        if (src.HasProperty("_Color")) tint = src.GetColor("_Color");
+                        if (src.HasProperty("_BaseColor")) tint = src.GetColor("_BaseColor");
                         else if (src.HasProperty("baseColorFactor")) tint = src.GetColor("baseColorFactor");
-                        else if (src.HasProperty("_BaseColor")) tint = src.GetColor("_BaseColor");
+                        else if (src.HasProperty("_Color")) tint = src.GetColor("_Color");
 
                         if (src.HasProperty("_MainTex"))
                         {
@@ -874,7 +989,7 @@ namespace Elsaidy.Sro.World
                     }
 
                     Shader chosen = tex != null ? _safeTexturedShader : _safeUnlitColorShader;
-                    var dst = new Material(chosen);
+                    var dst = new UnityEngine.Material(chosen);
                     if (tex != null)
                     {
                         dst.mainTexture = tex;

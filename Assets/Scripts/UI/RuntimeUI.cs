@@ -114,6 +114,8 @@ namespace Elsaidy.Sro.UI
         private JanganWorldLoader _janganLoader;
 
         private Font _font;
+        private Sprite _circleSprite;
+        private Sprite _ringSprite;
         private Canvas _canvas;
         private RectTransform _safeRoot;
         private GameObject _backdrop;
@@ -182,6 +184,8 @@ namespace Elsaidy.Sro.UI
             _janganLoader = janganLoader;
 
             _font = LoadSafeFont();
+            _circleSprite = CreateCircleSprite(128);
+            _ringSprite = CreateRingSprite(128, 0.075f);
             BuildCanvasAndSafeArea();
             BuildLoginPanel();
             BuildCharSelectPanel();
@@ -479,72 +483,87 @@ namespace Elsaidy.Sro.UI
             var bgImg = _hudPanel.GetComponent<Image>();
             if (bgImg != null) bgImg.raycastTarget = false;
 
-            // TOP-LEFT: Player Name/Lv + HP/MP bars + Zone
-            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.80f, 0.255f, 0.98f, ColPanel);
+            // TOP-LEFT: Player Name/Lv + HP/MP bars + Zone (widened + padded so text never clips)
+            var topLeft = CreateNormBox("TopLeft", _hudPanel.transform, 0.015f, 0.79f, 0.285f, 0.98f, ColPanel);
             AddOutline(topLeft, ColGoldDim, 1.2f);
-            _hudNameLv = CreateNormText(topLeft.transform, "Player  Lv.1", 0.05f, 0.72f, 0.95f, 0.95f,
-                16, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 22);
-            (_hudHpFill, _hudHpText) = CreateNormBar(topLeft.transform, ColHp, "HP 0/0", 0.05f, 0.46f, 0.95f, 0.69f);
-            (_hudMpFill, _hudMpText) = CreateNormBar(topLeft.transform, ColMp, "MP 0/0", 0.05f, 0.22f, 0.95f, 0.43f);
-            _hudZone = CreateNormText(topLeft.transform, "Zone", 0.05f, 0.03f, 0.95f, 0.20f,
-                12, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 9, 16);
+            _hudNameLv = CreateNormText(topLeft.transform, "Player  Lv.1", 0.06f, 0.72f, 0.94f, 0.95f,
+                15, ColGold, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 20);
+            (_hudHpFill, _hudHpText) = CreateNormBar(topLeft.transform, ColHp, "HP 0/0", 0.06f, 0.45f, 0.94f, 0.69f);
+            (_hudMpFill, _hudMpText) = CreateNormBar(topLeft.transform, ColMp, "MP 0/0", 0.06f, 0.21f, 0.94f, 0.43f);
+            _hudZone = CreateNormText(topLeft.transform, "Zone", 0.06f, 0.03f, 0.94f, 0.19f,
+                11, ColMuted, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 15);
 
             // TOP-CENTER: Selected Target bar
             _targetBar = CreateNormBox("TargetBar", _hudPanel.transform, 0.36f, 0.88f, 0.64f, 0.98f, ColPanel);
             AddOutline(_targetBar, ColGold, 1.2f);
-            _targetName = CreateNormText(_targetBar.transform, "Target", 0.05f, 0.48f, 0.95f, 0.92f,
-                14, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 20);
-            (_targetHpFill, _) = CreateNormBar(_targetBar.transform, ColHp, string.Empty, 0.05f, 0.12f, 0.95f, 0.42f);
+            _targetName = CreateNormText(_targetBar.transform, "Target", 0.06f, 0.48f, 0.94f, 0.92f,
+                14, ColText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 19);
+            (_targetHpFill, _) = CreateNormBar(_targetBar.transform, ColHp, string.Empty, 0.06f, 0.12f, 0.94f, 0.42f);
             _targetBar.SetActive(false);
 
-            // TOP-RIGHT: Coordinates + Connection dot
-            var topRight = CreateNormBox("TopRight", _hudPanel.transform, 0.775f, 0.855f, 0.985f, 0.98f, ColPanel);
+            // TOP-RIGHT: Coordinates + Connection dot (widened + padded so "X:" never clips)
+            var topRight = CreateNormBox("TopRight", _hudPanel.transform, 0.725f, 0.845f, 0.985f, 0.98f, ColPanel);
             AddOutline(topRight, ColGoldDim, 1.2f);
-            _hudConn = CreateNormText(topRight.transform, "● Online", 0.05f, 0.64f, 0.95f, 0.94f,
-                12, ColGold, TextAnchor.MiddleRight, FontStyle.Normal, 9, 16);
-            _hudCoords = CreateNormText(topRight.transform, "X: 0  Z: 0", 0.05f, 0.06f, 0.95f, 0.62f,
-                13, ColText, TextAnchor.MiddleRight, FontStyle.Normal, 9, 18);
+            _hudConn = CreateNormText(topRight.transform, "● Online", 0.06f, 0.64f, 0.94f, 0.94f,
+                12, ColGold, TextAnchor.MiddleRight, FontStyle.Normal, 9, 15);
+            _hudCoords = CreateNormText(topRight.transform, "X:0 Z:0\nY:0 R:0,0", 0.06f, 0.06f, 0.94f, 0.62f,
+                12, ColText, TextAnchor.MiddleRight, FontStyle.Normal, 8, 16);
 
-            // BOTTOM-LEFT: Aspect-locked Virtual Joystick
-            var joyZone = CreateNormBox("JoystickZone", _hudPanel.transform, 0.02f, 0.03f, 0.18f, 0.31f, Color.clear);
+            // BOTTOM-LEFT: Sleek Circular Gold-Trimmed Virtual Joystick
+            var joyZone = CreateNormBox("JoystickZone", _hudPanel.transform, 0.02f, 0.03f, 0.19f, 0.33f, Color.clear);
             var joyZoneImg = joyZone.GetComponent<Image>();
             if (joyZoneImg != null) joyZoneImg.raycastTarget = false;
 
-            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.10f, 0.13f, 0.18f, 0.62f));
+            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.08f, 0.11f, 0.16f, 0.56f));
+            var joyBgImg = joyBg.GetComponent<Image>();
+            joyBgImg.sprite = _circleSprite;
             joyBg.GetComponent<RectTransform>().pivot = new Vector2(0f, 0f);
             var joyAspect = joyBg.AddComponent<AspectRatioFitter>();
             joyAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             joyAspect.aspectRatio = 1f;
-            AddOutline(joyBg, ColGold, 2f);
 
-            var handleGo = CreateNormBox("Handle", joyBg.transform, 0.30f, 0.30f, 0.70f, 0.70f, ColGold);
+            var joyRing = CreateNormBox("JoystickRing", joyBg.transform, 0f, 0f, 1f, 1f, ColGold);
+            var joyRingImg = joyRing.GetComponent<Image>();
+            joyRingImg.sprite = _ringSprite;
+            joyRingImg.raycastTarget = false;
+
+            var handleGo = CreateNormBox("Handle", joyBg.transform, 0.30f, 0.30f, 0.70f, 0.70f, new Color(0.722f, 0.596f, 0.345f, 0.88f));
             var handleImg = handleGo.GetComponent<Image>();
-            if (handleImg != null) handleImg.raycastTarget = false;
+            handleImg.sprite = _circleSprite;
+            handleImg.raycastTarget = false;
 
             var joyHandler = joyBg.AddComponent<JoystickPointerHandler>();
             joyHandler.Background = joyBg.GetComponent<RectTransform>();
             joyHandler.Handle = handleGo.GetComponent<RectTransform>();
-            joyHandler.MaxRadiusFraction = 0.36f;
+            joyHandler.MaxRadiusFraction = 0.34f;
             joyHandler.OnInputChanged = (vec, active) => _controls.SetJoystickInput(vec, active);
 
-            // BOTTOM-RIGHT: Aspect-locked Attack Button
-            var atkZone = CreateNormBox("AttackZone", _hudPanel.transform, 0.84f, 0.04f, 0.98f, 0.28f, Color.clear);
-            var atkZoneImg = atkZone.GetComponent<Image>();
-            if (atkZoneImg != null) atkZoneImg.raycastTarget = false;
+            // BOTTOM-RIGHT: Large Circular Attack Button + Circular Arc (Skills 1-4, TGT, LOOT, POT)
+            var atkBtn = CreateCircularButton(_hudPanel.transform, "AttackButton", "ATK",
+                0.855f, 0.04f, 0.980f, 0.27f, new Color(0.10f, 0.13f, 0.18f, 0.86f), ColGold, ColGold, 20,
+                () => _world.AttackCurrentOrNearest());
+            atkBtn.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
 
-            var atkGo = CreateNormBox("AttackButton", atkZone.transform, 0f, 0f, 1f, 1f, ColGold);
-            atkGo.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
-            var atkAspect = atkGo.AddComponent<AspectRatioFitter>();
-            atkAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            atkAspect.aspectRatio = 1f;
-            AddOutline(atkGo, new Color(0.95f, 0.88f, 0.68f, 0.9f), 2f);
-            var atkBtn = atkGo.AddComponent<Button>();
-            atkBtn.onClick.AddListener(() => _world.AttackCurrentOrNearest());
-            CreateNormText(atkGo.transform, "ATTACK", 0.08f, 0.15f, 0.92f, 0.85f,
-                18, new Color(0.08f, 0.09f, 0.11f), TextAnchor.MiddleCenter, FontStyle.Bold, 12, 26);
+            // Skill slots 1-4 in clean curved arc around Attack
+            CreateCircularButton(_hudPanel.transform, "Skill1", "1", 0.765f, 0.055f, 0.835f, 0.18f, ColPanel, ColGoldDim, ColText, 16,
+                () => ShowToast("Skill 1 ready"));
+            CreateCircularButton(_hudPanel.transform, "Skill2", "2", 0.775f, 0.195f, 0.845f, 0.32f, ColPanel, ColGoldDim, ColText, 16,
+                () => ShowToast("Skill 2 ready"));
+            CreateCircularButton(_hudPanel.transform, "Skill3", "3", 0.825f, 0.305f, 0.895f, 0.43f, ColPanel, ColGoldDim, ColText, 16,
+                () => ShowToast("Skill 3 ready"));
+            CreateCircularButton(_hudPanel.transform, "Skill4", "4", 0.905f, 0.315f, 0.975f, 0.44f, ColPanel, ColGoldDim, ColText, 16,
+                () => ShowToast("Skill 4 ready"));
+
+            // Utility buttons: TGT (nearest monster), LOOT (hook), POT (hook)
+            CreateCircularButton(_hudPanel.transform, "BtnTGT", "TGT", 0.688f, 0.055f, 0.752f, 0.165f, ColInput, ColGold, ColGold, 11,
+                () => _world.SelectNearestMonster());
+            CreateCircularButton(_hudPanel.transform, "BtnLOOT", "LOOT", 0.696f, 0.185f, 0.760f, 0.295f, ColInput, ColGoldDim, ColMuted, 10,
+                () => ShowToast("Loot scan"));
+            CreateCircularButton(_hudPanel.transform, "BtnPOT", "POT", 0.908f, 0.460f, 0.972f, 0.570f, new Color(0.28f, 0.12f, 0.14f, 0.90f), ColGoldDim, ColText, 11,
+                () => ShowToast("Potion slot"));
 
             // BOTTOM-CENTER: Toast feedback
-            var toastGo = CreateNormBox("Toast", _hudPanel.transform, 0.26f, 0.02f, 0.74f, 0.08f, Color.clear);
+            var toastGo = CreateNormBox("Toast", _hudPanel.transform, 0.26f, 0.02f, 0.67f, 0.085f, Color.clear);
             var toastBg = toastGo.GetComponent<Image>();
             if (toastBg != null) toastBg.raycastTarget = false;
             _toastText = CreateNormText(toastGo.transform, string.Empty, 0f, 0f, 1f, 1f,
@@ -804,7 +823,7 @@ namespace Elsaidy.Sro.UI
         {
             Vector3 p = _world.SelfPosition;
             var vsro = ProtocolConfig.GameToVsro(p.x, p.z);
-            _hudCoords.text = $"X:{p.x:F1}  Z:{p.z:F1}  Y:{p.y:F1}\nR:{vsro.regionX},{vsro.regionZ}";
+            _hudCoords.text = $"X:{p.x:F0} Z:{p.z:F0}\nY:{p.y:F0} R:{vsro.regionX},{vsro.regionZ}";
             _hudConn.text = _ws.IsConnected ? "● Online" : "○ Offline";
         }
 
@@ -963,6 +982,87 @@ namespace Elsaidy.Sro.UI
             rt.anchorMax = new Vector2(Mathf.Lerp(0.01f, 0.99f, Mathf.Clamp01(pct)), 0.92f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
+        }
+
+        private Button CreateCircularButton(Transform parent, string name, string label,
+            float minX, float minY, float maxX, float maxY,
+            Color bg, Color ringColor, Color fg, int fontSize, Action onClick)
+        {
+            var zone = CreateNormBox(name + "_Zone", parent, minX, minY, maxX, maxY, Color.clear);
+            var zoneImg = zone.GetComponent<Image>();
+            if (zoneImg != null) zoneImg.raycastTarget = false;
+
+            var go = CreateNormBox(name, zone.transform, 0f, 0f, 1f, 1f, bg);
+            var img = go.GetComponent<Image>();
+            img.sprite = _circleSprite;
+            var aspect = go.AddComponent<AspectRatioFitter>();
+            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            aspect.aspectRatio = 1f;
+
+            var ring = CreateNormBox("Ring", go.transform, 0f, 0f, 1f, 1f, ringColor);
+            var ringImg = ring.GetComponent<Image>();
+            ringImg.sprite = _ringSprite;
+            ringImg.raycastTarget = false;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            if (onClick != null)
+                btn.onClick.AddListener(() => onClick());
+
+            CreateNormText(go.transform, label, 0.14f, 0.16f, 0.86f, 0.84f,
+                fontSize, fg, TextAnchor.MiddleCenter, FontStyle.Bold, 8, fontSize + 4);
+            return btn;
+        }
+
+        private static Sprite CreateCircleSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float r = (size - 2) * 0.5f;
+            Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+            var pixels = new Color32[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), center);
+                    float a = Mathf.Clamp01((r - d) + 0.5f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateRingSprite(int size, float thicknessFraction)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float outer = (size - 2) * 0.5f;
+            float inner = outer * (1f - Mathf.Clamp(thicknessFraction, 0.02f, 0.45f));
+            Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+            var pixels = new Color32[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), center);
+                    float aOuter = Mathf.Clamp01((outer - d) + 0.5f);
+                    float aInner = Mathf.Clamp01((d - inner) + 0.5f);
+                    float a = aOuter * aInner;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
 
         private static void AddOutline(GameObject go, Color color, float thickness)

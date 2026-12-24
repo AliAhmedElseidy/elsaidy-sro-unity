@@ -67,7 +67,7 @@ public static class BuildScript
         camGo.tag = "MainCamera";
         var cam = camGo.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.08f, 0.09f, 0.13f, 1f);
+        cam.backgroundColor = new Color(0.48f, 0.68f, 0.88f, 1f);
         camGo.AddComponent<AudioListener>();
         camGo.transform.position = new Vector3(0f, 10f, -16f);
         camGo.transform.LookAt(Vector3.zero);
@@ -121,6 +121,7 @@ public static class BuildScript
             "Sprites/Default",
             "Unlit/Color",
             "Unlit/Texture",
+            "Unlit/Transparent Cutout",
             "Mobile/Diffuse"
         };
 

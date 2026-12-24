@@ -39,6 +39,8 @@ namespace Elsaidy.Sro.World
         public Renderer PrimaryRenderer;
         public GameObject FacingNose;
         public GameObject LoadedModel;
+        public Animation AnimComponent;
+        public string ActiveAnimState;
         public bool ModelLoadStarted;
     }
 
@@ -295,6 +297,21 @@ namespace Elsaidy.Sro.World
             OnWorldStateChanged?.Invoke();
         }
 
+        public void SelectNearestMonster()
+        {
+            if (!InWorld) return;
+            var m = FindNearestMonster(45f);
+            if (m != null)
+            {
+                SelectTarget(m.Id);
+                OnStatusMessage?.Invoke($"Target: {m.Name}");
+            }
+            else
+            {
+                OnStatusMessage?.Invoke("No monster nearby");
+            }
+        }
+
         public void AttackCurrentOrNearest()
         {
             if (!InWorld || _ws == null || !_ws.IsConnected) return;
@@ -349,7 +366,7 @@ namespace Elsaidy.Sro.World
 
             try
             {
-                var gltf = new GltfImport();
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
                 bool loaded = await gltf.Load(glbUrl);
                 if (!loaded)
                 {
@@ -368,8 +385,6 @@ namespace Elsaidy.Sro.World
                     Destroy(host);
                     return false;
                 }
-
-                JanganWorldLoader.SanitizeGltfMaterials(host);
 
                 Debug.Log($"[WorldManager] Loaded glTFast asset: {glbUrl}");
                 return true;
@@ -549,6 +564,8 @@ namespace Elsaidy.Sro.World
                 string dir = dto.src == SelfEntityId ? "Hit" : "Took";
                 OnStatusMessage?.Invoke($"{dir}: {hitText}");
             }
+            if (_entities.TryGetValue(dto.src, out var srcEnt) && !srcEnt.Dead)
+                PlayEntityAnim(srcEnt, new[] { "attack01", "attack01_unarmed", "attack02", "attack" }, false);
             OnWorldStateChanged?.Invoke();
         }
 
@@ -559,8 +576,9 @@ namespace Elsaidy.Sro.World
                 e.Dead = true;
                 e.IsMoving = false;
                 e.Hp = 0;
-                if (e.Root != null)
+                if (e.Root != null && e.LoadedModel == null)
                     e.Root.transform.localScale = new Vector3(e.Root.transform.localScale.x, 0.3f, e.Root.transform.localScale.z);
+                PlayEntityAnim(e, new[] { "die", "die_loop" }, false);
             }
 
             if (dto.id == SelfEntityId)
@@ -689,11 +707,17 @@ namespace Elsaidy.Sro.World
                     if (delta.sqrMagnitude < 0.002f)
                     {
                         e.IsMoving = false;
+                        PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
                     }
                     else
                     {
                         e.RotY = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+                        PlayEntityAnim(e, new[] { "run", "walk" }, true);
                     }
+                }
+                else if (!e.Dead && e.AnimComponent != null && !e.AnimComponent.isPlaying)
+                {
+                    PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
                 }
 
                 e.Root.transform.position = e.Position;
@@ -808,6 +832,46 @@ namespace Elsaidy.Sro.World
             // Keep collider active for tap-to-target raycasts, hide temporary capsule meshes
             if (e.PrimaryRenderer != null) e.PrimaryRenderer.enabled = false;
             if (e.FacingNose != null) e.FacingNose.SetActive(false);
+
+            e.AnimComponent = model.GetComponentInChildren<Animation>();
+            if (e.Dead)
+                PlayEntityAnim(e, new[] { "die_loop", "die" }, false);
+            else if (e.IsMoving)
+                PlayEntityAnim(e, new[] { "run", "walk" }, true);
+            else
+                PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+        }
+
+        private static void PlayEntityAnim(WorldEntity e, string[] preferred, bool loop)
+        {
+            if (e == null || e.AnimComponent == null) return;
+            Animation anim = e.AnimComponent;
+
+            string chosen = null;
+            for (int i = 0; i < preferred.Length; i++)
+            {
+                if (anim.GetClip(preferred[i]) != null)
+                {
+                    chosen = preferred[i];
+                    break;
+                }
+            }
+            if (chosen == null && loop)
+            {
+                foreach (AnimationState st in anim)
+                {
+                    chosen = st.name;
+                    break;
+                }
+            }
+            if (chosen == null) return;
+            if (loop && e.ActiveAnimState == chosen && anim.isPlaying) return;
+
+            var state = anim[chosen];
+            if (state != null)
+                state.wrapMode = loop ? WrapMode.Loop : WrapMode.Once;
+            e.ActiveAnimState = chosen;
+            anim.CrossFade(chosen, 0.12f);
         }
 
         private static bool TryResolveEntityGlb(WorldEntity e, out string relPath, out float scale)
@@ -874,10 +938,14 @@ namespace Elsaidy.Sro.World
                 string localPath = await _cache.EnsureFileAsync(relPath);
                 if (string.IsNullOrEmpty(localPath)) return null;
 
-                var gltf = new GltfImport();
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
                 string fileUri = new Uri(localPath).AbsoluteUri;
                 bool ok = await gltf.Load(fileUri);
-                if (!ok) return null;
+                if (!ok)
+                {
+                    Debug.LogWarning($"[WorldManager] glTFast failed loading entity {relPath}");
+                    return null;
+                }
 
                 var proto = new GameObject($"EntProto_{System.IO.Path.GetFileNameWithoutExtension(relPath)}");
                 proto.transform.SetParent(_entityProtoRoot, false);
@@ -888,7 +956,6 @@ namespace Elsaidy.Sro.World
                     return null;
                 }
 
-                JanganWorldLoader.SanitizeGltfMaterials(proto);
                 proto.SetActive(false);
                 _entityProtoCache[relPath] = proto;
                 return proto;
@@ -1005,16 +1072,20 @@ namespace Elsaidy.Sro.World
         {
             if (_cachedShader == null)
             {
-                _cachedShader = Shader.Find("Mobile/Diffuse")
-                    ?? Shader.Find("Unlit/Color");
+                _cachedShader = Shader.Find("Unlit/Color")
+                    ?? Shader.Find("Mobile/Diffuse");
             }
             var mat = new Material(_cachedShader);
-            mat.color = color;
+            if (mat.HasProperty("_Color"))
+                mat.color = color;
             return mat;
         }
 
         private void EnsureContainers()
         {
+            // Explicit type references so IL2CPP linker preserves colliders used by CreatePrimitive & terrain
+            _ = typeof(CapsuleCollider);
+            _ = typeof(MeshCollider);
             if (_entityContainer == null)
             {
                 var go = new GameObject("[Entities]");
@@ -1046,29 +1117,31 @@ namespace Elsaidy.Sro.World
                 _mainCam = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
+            // Crisp daytime Silkroad sky, sunlight, ambient & atmospheric horizon fog
             _mainCam.clearFlags = CameraClearFlags.SolidColor;
-            _mainCam.backgroundColor = new Color(0.08f, 0.09f, 0.13f, 1f);
+            _mainCam.backgroundColor = new Color(0.48f, 0.68f, 0.88f, 1f);
             _mainCam.nearClipPlane = 0.2f;
             _mainCam.farClipPlane = 600f;
             _mainCam.transform.position = new Vector3(0f, 10f, -16f);
             _mainCam.transform.LookAt(Vector3.zero);
 
-            if (FindObjectOfType<Light>() == null)
+            var sun = FindObjectOfType<Light>();
+            if (sun == null)
             {
                 var lightGo = new GameObject("Directional Light");
-                var light = lightGo.AddComponent<Light>();
-                light.type = LightType.Directional;
-                light.color = new Color(1f, 0.95f, 0.85f);
-                light.intensity = 1.1f;
-                lightGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+                sun = lightGo.AddComponent<Light>();
+                sun.type = LightType.Directional;
             }
+            sun.color = new Color(1f, 0.96f, 0.86f);
+            sun.intensity = 1.25f;
+            sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
 
-            RenderSettings.ambientLight = new Color(0.32f, 0.35f, 0.42f);
+            RenderSettings.ambientLight = new Color(0.58f, 0.59f, 0.55f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.09f, 0.11f, 0.15f);
-            RenderSettings.fogStartDistance = 45f;
-            RenderSettings.fogEndDistance = 240f;
+            RenderSettings.fogColor = new Color(0.64f, 0.76f, 0.88f);
+            RenderSettings.fogStartDistance = 75f;
+            RenderSettings.fogEndDistance = 280f;
         }
 
         private void EnsureFallbackGround()

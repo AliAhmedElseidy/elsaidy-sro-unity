@@ -974,6 +974,7 @@ namespace Elsaidy.Sro.World
         {
             if (_splatBytes == null || !_hasHeights)
             {
+                await PreloadPriorityStaticsAsync(pos, 120f);
                 if (!CenterChunkReady && _isLoaded)
                 {
                     CenterChunkReady = true;
@@ -1067,11 +1068,92 @@ namespace Elsaidy.Sro.World
                 }
             }
 
+            // Run #37: Burst-preload plaza floor tiles, Dragon Statue & Jangan Gate statics within 120m BEFORE hiding loading screen!
+            await PreloadPriorityStaticsAsync(pos, 120f);
+
             if (!CenterChunkReady && _isLoaded)
             {
                 CenterChunkReady = true;
                 OnCenterChunkReady?.Invoke();
             }
+        }
+
+        private static int GetStaticPreloadPriority(string modelKey)
+        {
+            if (string.IsNullOrEmpty(modelKey)) return 2;
+            string low = modelKey.ToLowerInvariant();
+            if (low.Contains("dragon") || low.Contains("gate") || low.Contains("plaza") ||
+                low.Contains("floor") || low.Contains("road") || low.Contains("bridge") ||
+                low.Contains("stair") || low.Contains("terrace"))
+                return 0;
+            if (low.Contains("wall") || low.Contains("bld_cj_jang") || low.Contains("palace") ||
+                low.Contains("court") || low.Contains("jangan") || low.Contains("tower") ||
+                low.Contains("bld_ch"))
+                return 1;
+            return 2;
+        }
+
+        private async Task PreloadPriorityStaticsAsync(Vector3 center, float radiusMeters)
+        {
+            if (!_isLoaded || _placements == null || _placements.Length == 0) return;
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            const long MaxPreloadMs = 5500;
+            const int MaxPriorityModels = 64;
+            const int MaxBurstSpawns = 220;
+
+            float radSq = radiusMeters * radiusMeters;
+            var candidates = new List<(int idx, int prio, float distSq)>();
+            for (int i = 0; i < _placements.Length; i++)
+            {
+                var p = _placements[i];
+                if (p == null || string.IsNullOrEmpty(p.modelKey) || _activeStatics.ContainsKey(i)) continue;
+                float dx = p.x - center.x;
+                float dz = p.z - center.z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > radSq) continue;
+                candidates.Add((i, GetStaticPreloadPriority(p.modelKey), dSq));
+            }
+            if (candidates.Count == 0) return;
+
+            candidates.Sort((a, b) =>
+            {
+                int cp = a.prio.CompareTo(b.prio);
+                return cp != 0 ? cp : a.distSq.CompareTo(b.distSq);
+            });
+
+            var uniqueKeys = new List<string>();
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < candidates.Count && uniqueKeys.Count < MaxPriorityModels; i++)
+            {
+                string mk = _placements[candidates[i].idx].modelKey;
+                if (seenKeys.Add(mk) && (!_staticPrototypes.TryGetValue(mk, out var existing) || existing == null))
+                    uniqueKeys.Add(mk);
+            }
+
+            const int batchSize = 4;
+            for (int i = 0; i < uniqueKeys.Count && _isLoaded && sw.ElapsedMilliseconds < MaxPreloadMs; i += batchSize)
+            {
+                int count = Mathf.Min(batchSize, uniqueKeys.Count - i);
+                var batch = new Task<GameObject>[count];
+                for (int b = 0; b < count; b++)
+                    batch[b] = GetOrLoadStaticPrototypeAsync(uniqueKeys[i + b]);
+                await Task.WhenAll(batch);
+            }
+
+            int spawned = 0;
+            for (int i = 0; i < candidates.Count && spawned < MaxBurstSpawns && _isLoaded; i++)
+            {
+                int idx = candidates[i].idx;
+                if (_activeStatics.ContainsKey(idx)) continue;
+                var p = _placements[idx];
+                if (!_staticPrototypes.TryGetValue(p.modelKey, out var proto) || proto == null) continue;
+                _loadingStaticIndices.Remove(idx);
+                SpawnStaticInstance(idx, p, proto);
+                spawned++;
+            }
+
+            Debug.Log($"[JanganWorldLoader] Preload burst: {spawned}/{candidates.Count} statics within {radiusMeters:0}m ({sw.ElapsedMilliseconds}ms)");
         }
 
         #endregion
@@ -1125,7 +1207,7 @@ namespace Elsaidy.Sro.World
 
                         if (_staticPrototypes.TryGetValue(p.modelKey, out var proto) && proto != null)
                         {
-                            if (immediateCached && burstSpawned < 48)
+                            if (immediateCached && burstSpawned < 220)
                             {
                                 SpawnStaticInstance(idx, p, proto);
                                 burstSpawned++;

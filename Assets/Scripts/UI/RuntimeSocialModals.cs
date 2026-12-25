@@ -197,7 +197,7 @@ namespace Elsaidy.Sro.UI
 
         private void BuildGuildModal()
         {
-            _guildModal = CreateOrnatePanel("GuildModal", _modalCanvasRoot, 0.08f, 0.08f, 0.92f, 0.92f, true);
+            _guildModal = CreateOrnatePanel("GuildModal", _modalCanvasRoot, 0.19f, 0.14f, 0.81f, 0.86f, true);
             var hdr = CreateOrnateHeader(_guildModal.transform, "GUILD  •  CLAN HALL", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(hdr, _guildModal);
             CreateThemedButton(_guildModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
@@ -411,7 +411,7 @@ namespace Elsaidy.Sro.UI
 
         private void BuildPartyModal()
         {
-            _partyModal = CreateOrnatePanel("PartyModal", _modalCanvasRoot, 0.10f, 0.09f, 0.90f, 0.91f, true);
+            _partyModal = CreateOrnatePanel("PartyModal", _modalCanvasRoot, 0.21f, 0.16f, 0.79f, 0.84f, true);
             var hdr = CreateOrnateHeader(_partyModal.transform, "PARTY  •  MATCHING", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(hdr, _partyModal);
             CreateThemedButton(_partyModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
@@ -627,7 +627,7 @@ namespace Elsaidy.Sro.UI
 
         private void BuildTradeModal()
         {
-            _tradeModal = CreateOrnatePanel("TradeModal", _modalCanvasRoot, 0.07f, 0.08f, 0.93f, 0.92f, true);
+            _tradeModal = CreateOrnatePanel("TradeModal", _modalCanvasRoot, 0.19f, 0.15f, 0.81f, 0.85f, true);
             var hdr = CreateOrnateHeader(_tradeModal.transform, "PLAYER TRADE", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(hdr, _tradeModal);
             CreateThemedButton(_tradeModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
@@ -762,7 +762,7 @@ namespace Elsaidy.Sro.UI
 
         private void BuildStallModal()
         {
-            _stallModal = CreateOrnatePanel("StallModal", _modalCanvasRoot, 0.07f, 0.08f, 0.93f, 0.92f, true);
+            _stallModal = CreateOrnatePanel("StallModal", _modalCanvasRoot, 0.19f, 0.14f, 0.81f, 0.86f, true);
             var hdr = CreateOrnateHeader(_stallModal.transform, "STALL  •  PLAYER MARKET", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(hdr, _stallModal);
             CreateThemedButton(_stallModal.transform, "-", 0.855f, 0.90f, 0.910f, 0.968f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 14)
@@ -1011,7 +1011,7 @@ namespace Elsaidy.Sro.UI
 
         private void BuildQuestsModal()
         {
-            _questsModal = CreateOrnatePanel("QuestsModal", _modalCanvasRoot, 0.08f, 0.08f, 0.92f, 0.92f, true);
+            _questsModal = CreateOrnatePanel("QuestsModal", _modalCanvasRoot, 0.19f, 0.14f, 0.81f, 0.86f, true);
             var hdr = CreateOrnateHeader(_questsModal.transform, "QUEST LOG  •  MISSIONS", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(hdr, _questsModal);
             CreateThemedButton(_questsModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)

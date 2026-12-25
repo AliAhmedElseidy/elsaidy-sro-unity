@@ -30,6 +30,8 @@ namespace Elsaidy.Sro.World
 
         public RenderTexture Texture => _rt;
         public bool AutoRotate { get => _autoRotate; set => _autoRotate = value; }
+        public bool IsOutfitReady { get; private set; }
+        public event Action<bool> OnOutfitReadyChanged;
 
         public void Initialize(AssetCacheManager cache)
         {
@@ -163,12 +165,38 @@ namespace Elsaidy.Sro.World
 
             if (!styleChanged && _composer != null)
             {
-                _ = _composer.ApplyEquipmentAsync(_currentGender, _currentEquip, false);
+                int v = ++_loadVersion;
+                IsOutfitReady = false;
+                OnOutfitReadyChanged?.Invoke(false);
+                _ = ApplyEquipmentAndNotifyAsync(_currentGender, _currentEquip, v);
                 return;
             }
 
+            IsOutfitReady = false;
+            OnOutfitReadyChanged?.Invoke(false);
             int version = ++_loadVersion;
             _ = LoadPreviewAsync(style, _currentGender, _currentEquip, version);
+        }
+
+        private async Task ApplyEquipmentAndNotifyAsync(string gender, EquipSlotsDto equip, int version)
+        {
+            try
+            {
+                if (_composer != null)
+                    await _composer.ApplyEquipmentAsync(gender, equip, false);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CharacterPreview3D] Equip apply warning: {ex.Message}");
+            }
+            finally
+            {
+                if (version == _loadVersion)
+                {
+                    IsOutfitReady = true;
+                    OnOutfitReadyChanged?.Invoke(true);
+                }
+            }
         }
 
         private async Task LoadPreviewAsync(string style, string gender, EquipSlotsDto equip, int version)
@@ -210,10 +238,20 @@ namespace Elsaidy.Sro.World
                 _composer = new CharacterVisualComposer(_cache, _charModel);
                 if (equip != null)
                     await _composer.ApplyEquipmentAsync(gender, equip, true);
+                if (version == _loadVersion)
+                {
+                    IsOutfitReady = true;
+                    OnOutfitReadyChanged?.Invoke(true);
+                }
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[CharacterPreview3D] Preview load warning: {ex.Message}");
+                if (version == _loadVersion)
+                {
+                    IsOutfitReady = true;
+                    OnOutfitReadyChanged?.Invoke(true);
+                }
             }
         }
     }

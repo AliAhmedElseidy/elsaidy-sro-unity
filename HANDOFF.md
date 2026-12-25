@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #36B** (`2026-12-25`)
+> Last updated: **Run #37** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -257,7 +257,15 @@ const cfg = JSON.parse(fs.readFileSync("/opt/sro-mobile/app/server/config.json",
     4. **Empty dirt Login scene**: `LobbyPlazaAnchor` (`9649, 1645`) orbited 360° behind walls/dirt! Re-anchored to `(9650.9, -4.85, 1550.0)` with a gentle ±12° cinematic pan facing the iconic Jangan Dragon Gate (`wall_cj_jang_gate_dragon` at `9651, 1567.7`), added embossed golden `ui/sro_ui/v36b_elsaidy_title.png` (`768×180`), compact semi-transparent Login & CharSelect cards, and real `interface/outer/` blue-gold Joymax buttons (`v36_outer_btn` / `_press`).
     5. **Primitive cube Stall + missing Cow/Camel GLBs**: Wrote pure-Python `JMXVBMS 0110` → binary glTF 2.0 `.glb` converter with embedded PNG textures (`stall_real.glb` `96,680B` / `619` tris, `t_cow1.glb` `968,800B` / `1,578` tris, `t_camel1.glb` `487,972B` / `1,312` tris); replaced the 4-stick Unity cube stall with `models/stall_real.glb` (`scale=0.21f`) and registered `t_cow1` (`0.065f`) + `t_camel1` (`0.088f`) in `WorldManager.ModelMap`.
 
-### Next Roadmap (Run #37+)
+- **Run #37 (latest)**: **Complete 11-Screen PC vSRO Compact Design Rebuild & Zero Dirt-Pit Preload** (pure C# — zero CDN pack, `packs.json` v14, or server changes):
+  - **Zero Dirt-Pit Preload (`JanganWorldLoader.cs` + `RuntimeUI.cs`)**: Added `PreloadPriorityStaticsAsync(pos, 120f)` before setting `CenterChunkReady = true` (prioritizes `dragon`/`gate`/`plaza`/`floor`/`road`/`wall`/`bld_cj_jang`, loads up to `64` unique prototypes in batches of `4`, bounded by a `5.5s` stopwatch, raises `burstSpawned` cap from `48` → `220`); raised Loading Screen safety cap to `6.0s` and gated `HandleCenterChunkReady()` on `SelfHeroReady` so Frame 1 of Login, CharSelect, and Jangan Town always shows the complete plaza & Dragon Gate.
+  - **Compact Login, CharSelect & Clean PC HUD (`RuntimeUI.cs`)**: Login card shrunk to `30%×42%` (`0.35..0.65, 0.14..0.56`) with slim Joymax buttons; CharSelect `[DELETE | START | CREATE]` anchored compact bottom-right (`0.625..0.970, 0.048..0.118`); Top-Right HUD streamlined to ONE 5-icon PC bar (`CHAR, BAG, SKILL, MALL, MENU`) + ONE tiny 3-icon row (`AUTO, ACT, CFG`); Chat compact `33%×18%` (`0.194..0.524, 0.026..0.206`); EXP bar razor-thin (`0..0.020f`); `CreateOrnateHeader` compact PC `13pt`.
+  - **True Vertical PC Silkroad Alchemy + Side-by-Side `4×8` Bag (`RuntimeSystemsModals.cs` + `RuntimeModals.cs`)**: Deleted text-row list & `"SET"` buttons; rebuilt vertical floating `ALCHEMY` (`34%×74%`, `0.18..0.52, 0.13..0.87`) with `REINFORCE | ATTRIBUTE` tabs, authentic plate with 3 square icon slots (`TARGET +X`, `ELIXIR/STONE xN`, `POWDER xN`), `0.85s` animated golden `"Reinforcing..."` progress bar, slim `FUSE` / `CLEAR`, and auto-opening right-side `4×8` `INVENTORY` (`36%×74%`, `0.61..0.97, 0.13..0.87`, Gold bar + client-side `Sort` toggle). Tapping gear/elixir/stone/powder in `BAG` drops it straight into Alchemy when Alchemy is open!
+  - **Separate Side-by-Side `CHARACTER` (`40%×74%`) + Zero Naked Preview Flash (`RuntimeSromPanels.cs` + `CharacterPreview3D.cs`)**: `CHARACTER` anchored left (`0.03..0.43, 0.13..0.87`) with 6 left + 6 right carved-stone slots, 3 avatar slots below hero, compact full-width stats strip + slim `+PTS`/`BAG` buttons, and `IsOutfitReady` / `OnOutfitReadyChanged` hiding `_char3dRaw` until `ApplyEquipmentAsync` completes. `CloseOtherModals` supports `CHAR + BAG` and `ALCHEMY + BAG` side-by-side.
+  - **Auto-Sized Compact Item Details Tooltip (`RuntimeSystemsModals.cs`)**: Width `32%` (`0.34..0.66`), dynamic vertical height `Clamp(0.235 + wrappedLines * 0.027, 0.29, 0.68)` with pixel-proportional header/icon/action bands — zero empty black void at bottom.
+  - **Compact PC Floating Sizes for ALL Remaining Modals**: `MENU` `46%×62%` (subtle borderless-gold Joymax tiles, no thick yellow boxes), `SETTINGS` `46%×52%`, `SKILLS` `66%×74%`, `F10 MALL` `66%×74%`, `NPC` `58%×68%`, `MACRO` `62%×72%`, `MAP` `62%×72%`, `STORAGE` `62%×70%`, `PETS` `54%×66%`, `UNIQUES` `54%×66%`, `GUILD` `62%×72%`, `PARTY` `58%×68%`, `TRADE` `62%×70%`, `STALL` `62%×72%`, `QUESTS` `62%×72%`.
+
+### Next Roadmap (Run #38+)
 1. **Unique Bosses UI**: Spawn/kill announcements, boss tracker tab on Map/Menu, crown nameplate badge & drop banner for Tiger Girl / Uruchi / Isyutaru / Lord Yarkan / Demon Shaitan.
 2. **Job System (Trader / Hunter / Thief)**: Job suit visual switching via `CharacterVisualComposer`, caravan/NPC trade UI, wanted star/rank HUD badges.
 3. **Alchemy +1..+12 Weapon/Armor Glow**: Socketed/additive particle & emissive shader glow tiers matched to item `optLevel` (using lightweight particle/unlit materials — never `Standard`!).

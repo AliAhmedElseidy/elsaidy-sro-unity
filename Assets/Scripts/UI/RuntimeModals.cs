@@ -18,11 +18,12 @@ namespace Elsaidy.Sro.UI
     /// </summary>
     public partial class RuntimeUI
     {
-        // INV / CHAR modal
+        // INV modal (compact right-side 4x8 PC bag, side-by-side with CHAR or ALCHEMY)
         private GameObject _invModal;
         private Text _invStatsText;
-        private RectTransform _invEquipArea;
         private RectTransform _invBagArea;
+        private bool _invSortByType;
+        private Text _invSortBtnText;
         private readonly List<GameObject> _invDynamic = new List<GameObject>();
 
         // SKL modal (Authentic vSRO "S" window with custom touch-drag vertical scrolling — ZERO ScrollRect/Mask)
@@ -103,12 +104,14 @@ namespace Elsaidy.Sro.UI
 
         private void CloseOtherModals(GameObject keep)
         {
-            if (_invModal != null && _invModal != keep) _invModal.SetActive(false);
+            bool keepPairInv = keep != null && (keep == _char3dModal || keep == _alchemyModal);
+            bool keepPairSide = keep != null && keep == _invModal;
+            if (_invModal != null && _invModal != keep && !keepPairInv) _invModal.SetActive(false);
             if (_sklModal != null && _sklModal != keep) _sklModal.SetActive(false);
             if (_mallModal != null && _mallModal != keep) _mallModal.SetActive(false);
             if (_npcModal != null && _npcModal != keep) _npcModal.SetActive(false);
-            CloseOtherSromPanels(keep);
-            CloseOtherSystemsModals(keep);
+            CloseOtherSromPanels(keepPairSide && _char3dModal != null && _char3dModal.activeSelf ? _char3dModal : keep);
+            CloseOtherSystemsModals(keepPairSide && _alchemyModal != null && _alchemyModal.activeSelf ? _alchemyModal : keep);
             CloseOtherSocialModals(keep);
             SyncPreview3DState();
         }
@@ -124,27 +127,45 @@ namespace Elsaidy.Sro.UI
             RefreshOpenSocialModals();
         }
 
-        #region INV / CHAR Modal
+        #region Compact Right-Side 4x8 Inventory Modal (Side-by-Side with CHAR / ALCHEMY)
 
         private void BuildInvModal()
         {
-            _invModal = CreateOrnatePanel("InvCharModal", _modalCanvasRoot, 0.14f, 0.12f, 0.86f, 0.88f, true);
-            var hdr = CreateOrnateHeader(_invModal.transform, "CHARACTER & INVENTORY", 0.015f, 0.885f, 0.985f, 0.975f);
+            _invModal = CreateOrnatePanel("InvCharModal", _modalCanvasRoot, 0.61f, 0.13f, 0.97f, 0.87f, true);
+            var hdr = CreateOrnateHeader(_invModal.transform, "INVENTORY  (I)", 0.02f, 0.905f, 0.98f, 0.98f);
             AttachWindowDrag(hdr, _invModal);
-            CreateThemedButton(_invModal.transform, "X", 0.915f, 0.895f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_invModal.transform, "X", 0.89f, 0.912f, 0.972f, 0.973f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                 .onClick.AddListener(() => _invModal.SetActive(false));
 
-            var statsBox = CreateOrnateSlot("Stats", _invModal.transform, 0.03f, 0.61f, 0.44f, 0.865f, false);
-            _invStatsText = CreateNormText(statsBox.transform, "Stats", 0.05f, 0.06f, 0.95f, 0.94f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 9, 15);
-            _invStatsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            var bagBox = CreateOrnateSlot("Bag", _invModal.transform, 0.03f, 0.12f, 0.97f, 0.89f, false);
+            _invBagArea = bagBox.GetComponent<RectTransform>();
+
+            // Bottom slim Gold bar + Sort button
+            var goldBar = CreateOrnateSlot("InvGoldBar", _invModal.transform, 0.03f, 0.025f, 0.72f, 0.10f, false);
+            _invStatsText = CreateNormText(goldBar.transform, "Gold: 0", 0.06f, 0.06f, 0.94f, 0.94f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
             SilkroadTheme.ApplyHudTextStyle(_invStatsText, false);
 
-            var eqBox = CreateOrnateSlot("Equip", _invModal.transform, 0.03f, 0.05f, 0.44f, 0.59f, false);
-            _invEquipArea = eqBox.GetComponent<RectTransform>();
-
-            var bagBox = CreateOrnateSlot("Bag", _invModal.transform, 0.46f, 0.05f, 0.97f, 0.865f, false);
-            _invBagArea = bagBox.GetComponent<RectTransform>();
+            var sortBtn = CreateThemedButton(_invModal.transform, "Sort", 0.74f, 0.025f, 0.97f, 0.10f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _invSortBtnText, 11);
+            sortBtn.onClick.AddListener(() =>
+            {
+                _invSortByType = !_invSortByType;
+                if (_invSortBtnText != null) _invSortBtnText.text = _invSortByType ? "Slot" : "Sort";
+                ShowToast(_invSortByType ? "Inventory sorted by type" : "Inventory restored to slot order");
+                RefreshInvModal();
+            });
             _invModal.SetActive(false);
+        }
+
+        private static int GetInvSortGroup(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return 99;
+            if (GameCatalogs.IsEquippableItem(itemId)) return 0;
+            if (GameCatalogs.IsElixirItem(itemId) || GameCatalogs.IsPowderItem(itemId) || GameCatalogs.IsStoneItem(itemId)) return 1;
+            string low = itemId.ToLowerInvariant();
+            if (low.Contains("potion") || low.Contains("pill") || low.Contains("scroll") || low.Contains("return")) return 2;
+            return 3;
         }
 
         private void ToggleInvModal()
@@ -163,86 +184,56 @@ namespace Elsaidy.Sro.UI
 
         private void RefreshInvModal()
         {
+            if (_world == null) return;
             if (_invStatsText != null)
-            {
-                _invStatsText.text =
-                    $"{_world.SelfName}  Lv.{_world.SelfLevel}\n" +
-                    $"HP: {_world.SelfHp}/{_world.SelfMaxHp}   MP: {_world.SelfMp}/{_world.SelfMaxMp}\n" +
-                    $"STR: {_world.SelfStr}   INT: {_world.SelfInt}   SP: {_world.SelfSp}\n" +
-                    $"Gold: {_world.GetDisplayGold():N0}";
-            }
+                _invStatsText.text = $"Gold: {_world.GetDisplayGold():N0}";
             foreach (var g in _invDynamic) Destroy(g);
             _invDynamic.Clear();
 
-            var eq = _world.EquippedSlots;
-            // Exact server equip index mapping (KUSAM_YUVALARI 0..14)
-            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] slots =
+            var bag = _world.InventoryBag;
+            const int max = 32;
+            var order = new List<int>(max);
+            for (int i = 0; i < max; i++) order.Add(i);
+            if (_invSortByType && bag != null)
             {
-                ("WPN", eq?.weapon, "slot_weapon", 0), ("SHD", eq?.shield, "slot_shield", 1), ("HEAD", eq?.head, "slot_head", 2),
-                ("SHLD", eq?.shoulder, "slot_shoulder", 3), ("CHST", eq?.chest, "slot_chest", 4), ("GLOV", eq?.gloves, "slot_gloves", 5),
-                ("PANT", eq?.pants, "slot_pants", 6), ("BOOT", eq?.boots, "slot_boots", 7), ("EAR", eq?.earring, "slot_earring", 11),
-                ("NECK", eq?.necklace, "slot_necklace", 12), ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14),
-                ("AVDR", eq?.avatarDress, "slot_dress", 8), ("AVHT", eq?.avatarHat, "slot_dress", 9), ("AVAT", eq?.avatarAttach, "slot_dress", 10)
-            };
-            for (int i = 0; i < slots.Length; i++)
-            {
-                float x0 = 0.03f + (i % 3) * 0.32f, y1 = 0.96f - (i / 3) * 0.188f;
-                bool has = slots[i].it != null && !string.IsNullOrEmpty(slots[i].it.itemId);
-                var cell = CreateOrnateSlot($"Eq_{i}", _invEquipArea, x0, y1 - 0.165f, x0 + 0.29f, y1, has);
-                var eqLblTxt = CreateNormText(cell.transform, slots[i].lbl, 0.06f, 0.05f, 0.94f, 0.34f, 9, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
-                var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.10f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
-                ico.preserveAspect = true; ico.raycastTarget = false;
-                if (has)
+                order.Sort((a, b) =>
                 {
-                    SetAnchors(ico.rectTransform, 0.16f, 0.34f, 0.84f, 0.93f);
-                    var eqItem = slots[i].it;
-                    string eqLbl = slots[i].lbl;
-                    int eqSlotIdx = slots[i].eqIdx;
-                    cell.GetComponent<Image>().raycastTarget = true;
-                    cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "UNEQUIP", () =>
-                    {
-                        if (_world.UnequipSlot(eqSlotIdx))
-                            ShowToast($"Unequipped {GameCatalogs.GetItemDisplayName(eqItem.itemId)}");
-                    }));
-                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
-                    if (eqItem.plus > 0)
-                    {
-                        var pTxt = CreateNormText(cell.transform, $"+{eqItem.plus}", 0.50f, 0.65f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
-                        SilkroadTheme.ApplyHudTextStyle(pTxt, true);
-                    }
-                }
-                else if (!string.IsNullOrEmpty(slots[i].sil))
-                {
-                    Sprite eqSil = GetEquipmentSilhouetteSprite(slots[i].sil);
-                    if (eqSil != null)
-                    {
-                        ico.sprite = eqSil;
-                        ico.color = new Color(1f, 1f, 1f, 0.88f);
-                        eqLblTxt.gameObject.SetActive(false);
-                    }
-                    else
-                    {
-                        SetAnchors(ico.rectTransform, 0.16f, 0.34f, 0.84f, 0.93f);
-                        ApplyTintedIconAsync(ico, $"ui/equip/{slots[i].sil}.png", new Color(1f, 1f, 1f, 0.55f));
-                    }
-                }
-                _invDynamic.Add(cell);
+                    var ia = a < bag.Length ? bag[a] : null;
+                    var ib = b < bag.Length ? bag[b] : null;
+                    bool ha = ia != null && !string.IsNullOrEmpty(ia.itemId);
+                    bool hb = ib != null && !string.IsNullOrEmpty(ib.itemId);
+                    if (ha != hb) return ha ? -1 : 1;
+                    if (!ha) return a.CompareTo(b);
+                    int ga = GetInvSortGroup(ia.itemId);
+                    int gb = GetInvSortGroup(ib.itemId);
+                    if (ga != gb) return ga.CompareTo(gb);
+                    int cn = string.Compare(ia.itemId, ib.itemId, StringComparison.OrdinalIgnoreCase);
+                    return cn != 0 ? cn : a.CompareTo(b);
+                });
             }
 
-            var bag = _world.InventoryBag;
-            int max = bag != null ? Mathf.Min(32, bag.Length) : 32;
-            for (int i = 0; i < max; i++)
+            // Crisp 4x8 (32-slot) square Joymax item grid
+            for (int cellIdx = 0; cellIdx < max; cellIdx++)
             {
-                float x0 = 0.02f + (i % 8) * 0.121f, y1 = 0.96f - (i / 8) * 0.23f;
-                var item = (bag != null && i < bag.Length) ? bag[i] : null;
+                int slotIdx = order[cellIdx];
+                int col = cellIdx % 4;
+                int row = cellIdx / 4;
+                float x0 = 0.02f + col * 0.244f;
+                float y1 = 0.985f - row * 0.121f;
+                var item = (bag != null && slotIdx < bag.Length) ? bag[slotIdx] : null;
                 bool has = item != null && !string.IsNullOrEmpty(item.itemId);
-                var cell = CreateOrnateSlot($"Bag_{i}", _invBagArea, x0, y1 - 0.20f, x0 + 0.11f, y1, has);
+                var cell = CreateOrnateSlot($"Bag_{slotIdx}", _invBagArea, x0, y1 - 0.111f, x0 + 0.228f, y1, has);
                 cell.GetComponent<Image>().raycastTarget = true;
-                int slotIdx = i;
                 var bItem = item;
                 cell.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     if (!has) return;
+                    // Side-by-side Alchemy quick-drop: tap gear/elixir/stone/powder straight into Alchemy!
+                    if (_alchemyModal != null && _alchemyModal.activeSelf)
+                    {
+                        if (TryAssignBagItemToAlchemy(slotIdx, bItem))
+                            return;
+                    }
                     bool isEq = GameCatalogs.IsEquippableItem(bItem.itemId);
                     ShowItemTooltip(bItem, bItem.itemId, $"Bag Slot {slotIdx + 1}", isEq ? "EQUIP" : "USE", () =>
                     {
@@ -260,17 +251,17 @@ namespace Elsaidy.Sro.UI
                 });
                 if (has)
                 {
-                    var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.16f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
+                    var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.12f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true; ico.raycastTarget = false;
                     ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
                     if (item.plus > 0)
                     {
-                        var pTxt = CreateNormText(cell.transform, $"+{item.plus}", 0.45f, 0.66f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
+                        var pTxt = CreateNormText(cell.transform, $"+{item.plus}", 0.42f, 0.64f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
                         SilkroadTheme.ApplyHudTextStyle(pTxt, true);
                     }
                     if (item.qty > 1)
                     {
-                        var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.05f, 0.02f, 0.95f, 0.34f, 10, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 12);
+                        var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 9, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 11);
                         SilkroadTheme.ApplyHudTextStyle(qty, false);
                     }
                 }
@@ -284,8 +275,8 @@ namespace Elsaidy.Sro.UI
 
         private void BuildSkillModal()
         {
-            _sklModal = CreateOrnatePanel("SkillModal", _modalCanvasRoot, 0.05f, 0.06f, 0.95f, 0.94f, true);
-            var sklHdr = CreateOrnateHeader(_sklModal.transform, "SKILLS  (S)  •  Drag to move", 0.015f, 0.905f, 0.985f, 0.982f);
+            _sklModal = CreateOrnatePanel("SkillModal", _modalCanvasRoot, 0.17f, 0.13f, 0.83f, 0.87f, true);
+            var sklHdr = CreateOrnateHeader(_sklModal.transform, "SKILLS  (S)", 0.015f, 0.91f, 0.985f, 0.982f);
             // Make SKILLS (S) modal draggable anywhere on screen via its top title bar!
             var hdrBox = sklHdr.transform.parent.gameObject;
             var hdrImg = hdrBox.GetComponent<Image>();
@@ -293,21 +284,21 @@ namespace Elsaidy.Sro.UI
             var winDrag = hdrBox.AddComponent<ModalWindowDragHandler>();
             winDrag.WindowRt = _sklModal.GetComponent<RectTransform>();
             winDrag.BoundsRt = _modalCanvasRoot;
-            CreateThemedButton(_sklModal.transform, "X", 0.925f, 0.912f, 0.978f, 0.975f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_sklModal.transform, "X", 0.925f, 0.916f, 0.978f, 0.976f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                 .onClick.AddListener(() => { _pendingAssignGroupId = null; _sklModal.SetActive(false); });
 
-            // LEFT COLUMN (~26% width): Vertical Masteries list + Cap + SP + [LEVEL UP MASTERY]
-            var leftCol = CreateOrnateSlot("MasteryColumn", _sklModal.transform, 0.018f, 0.035f, 0.270f, 0.892f, false);
-            _sklTabsArea = CreateNormBox("MasteryRows", leftCol.transform, 0.03f, 0.23f, 0.97f, 0.98f, Color.clear).GetComponent<RectTransform>();
-            _sklCapText = CreateNormText(leftCol.transform, "Total: 0 / 300", 0.05f, 0.165f, 0.95f, 0.225f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
-            _sklSpText = CreateNormText(leftCol.transform, "SP: 0", 0.05f, 0.110f, 0.95f, 0.165f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 15);
+            // Slimmer LEFT COLUMN (~23% width): Vertical Masteries list + Cap + SP + [LEVEL UP]
+            var leftCol = CreateOrnateSlot("MasteryColumn", _sklModal.transform, 0.018f, 0.032f, 0.245f, 0.896f, false);
+            _sklTabsArea = CreateNormBox("MasteryRows", leftCol.transform, 0.03f, 0.22f, 0.97f, 0.98f, Color.clear).GetComponent<RectTransform>();
+            _sklCapText = CreateNormText(leftCol.transform, "Total: 0 / 300", 0.05f, 0.16f, 0.95f, 0.215f, 9, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
+            _sklSpText = CreateNormText(leftCol.transform, "SP: 0", 0.05f, 0.105f, 0.95f, 0.16f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
             SilkroadTheme.ApplyHudTextStyle(_sklSpText, false);
-            CreateThemedButton(leftCol.transform, "LEVEL UP MASTERY", 0.04f, 0.025f, 0.96f, 0.105f,
-                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 11)
+            CreateThemedButton(leftCol.transform, "LEVEL UP", 0.05f, 0.025f, 0.95f, 0.10f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
                 .onClick.AddListener(() => _world.RaiseMastery(_activeMasteryId));
 
-            // RIGHT PANEL (~74% width): Smooth touch-drag scrollable Skill Series rows (NO full-screen click blocker!)
-            var rightPanel = CreateOrnateSlot("SkillSeriesPanel", _sklModal.transform, 0.285f, 0.175f, 0.982f, 0.892f, false);
+            // RIGHT PANEL: Smooth touch-drag scrollable Skill Series rows (NO full-screen click blocker!)
+            var rightPanel = CreateOrnateSlot("SkillSeriesPanel", _sklModal.transform, 0.258f, 0.165f, 0.982f, 0.896f, false);
             _sklRightBgImg = rightPanel.GetComponent<Image>();
             if (SilkroadTheme.SkillTreeBgSprite != null)
             {
@@ -329,8 +320,8 @@ namespace Elsaidy.Sro.UI
             CreateThemedButton(rightPanel.transform, "▼", 0.964f, 0.015f, 0.996f, 0.10f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
                 .onClick.AddListener(() => HandleSkillScrollDelta(0.24f));
 
-            // BOTTOM INSPECT & ASSIGN BAR (strict bounds so text never collides with LEARN/UPGRADE!)
-            var inspect = CreateOrnateSlot("InspectBar", _sklModal.transform, 0.285f, 0.035f, 0.982f, 0.162f, false);
+            // BOTTOM INSPECT & ASSIGN BAR (sleeker bounds aligned under skill panel)
+            var inspect = CreateOrnateSlot("InspectBar", _sklModal.transform, 0.258f, 0.032f, 0.982f, 0.152f, false);
             _sklInspectText = CreateNormText(inspect.transform, "Tap any skill icon above to inspect, upgrade, or assign.",
                 0.02f, 0.08f, 0.43f, 0.92f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
             _sklInspectText.supportRichText = true;
@@ -817,35 +808,35 @@ namespace Elsaidy.Sro.UI
 
         private void BuildMallModal()
         {
-            _mallModal = CreateOrnatePanel("MallModal", _modalCanvasRoot, 0.04f, 0.06f, 0.96f, 0.94f, true);
-            var hdr = CreateOrnateHeader(_mallModal.transform, "F10  ITEM  MALL", 0.015f, 0.895f, 0.985f, 0.975f);
+            _mallModal = CreateOrnatePanel("MallModal", _modalCanvasRoot, 0.17f, 0.13f, 0.83f, 0.87f, true);
+            var hdr = CreateOrnateHeader(_mallModal.transform, "F10  ITEM  MALL", 0.015f, 0.905f, 0.985f, 0.98f);
             AttachWindowDrag(hdr, _mallModal);
-            _mallBannerImg = CreateNormBox("MallFrameAccent", _mallModal.transform, 0.015f, 0.895f, 0.985f, 0.975f,
+            _mallBannerImg = CreateNormBox("MallFrameAccent", _mallModal.transform, 0.015f, 0.905f, 0.985f, 0.98f,
                 SilkroadTheme.MallFrameSprite != null ? new Color(1f, 1f, 1f, 0.25f) : Color.clear).GetComponent<Image>();
             _mallBannerImg.raycastTarget = false;
             if (SilkroadTheme.MallFrameSprite != null) _mallBannerImg.sprite = SilkroadTheme.MallFrameSprite;
 
-            CreateThemedButton(_mallModal.transform, "X", 0.92f, 0.903f, 0.978f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_mallModal.transform, "X", 0.922f, 0.912f, 0.978f, 0.973f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                 .onClick.AddListener(() => { _mallModal.SetActive(false); SyncPreview3DState(); });
 
-            // LEFT COLUMN: Silk balance header + vertical category tabs
-            var leftCol = CreateOrnateSlot("MallLeft", _mallModal.transform, 0.018f, 0.04f, 0.215f, 0.878f, false);
-            var balBox = CreateOrnateSlot("SilkBal", leftCol.transform, 0.05f, 0.84f, 0.95f, 0.975f, true);
+            // LEFT COLUMN: Slimmer Silk balance header + vertical category tabs
+            var leftCol = CreateOrnateSlot("MallLeft", _mallModal.transform, 0.018f, 0.036f, 0.195f, 0.888f, false);
+            var balBox = CreateOrnateSlot("SilkBal", leftCol.transform, 0.05f, 0.845f, 0.95f, 0.975f, true);
             _mallBalanceText = CreateNormText(balBox.transform, "0 Silk", 0.05f, 0.08f, 0.95f, 0.92f,
-                13, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 14);
             SilkroadTheme.ApplyHudTextStyle(_mallBalanceText, true);
-            _mallTabsArea = CreateNormBox("MallTabs", leftCol.transform, 0.04f, 0.06f, 0.96f, 0.82f, Color.clear).GetComponent<RectTransform>();
+            _mallTabsArea = CreateNormBox("MallTabs", leftCol.transform, 0.04f, 0.04f, 0.96f, 0.825f, Color.clear).GetComponent<RectTransform>();
 
             // CENTER COLUMN: 2-col paginated item cards
-            var centerCol = CreateOrnateSlot("MallCenter", _mallModal.transform, 0.228f, 0.04f, 0.688f, 0.878f, false);
-            _mallGridArea = CreateNormBox("MallGrid", centerCol.transform, 0.02f, 0.11f, 0.98f, 0.97f, Color.clear).GetComponent<RectTransform>();
-            CreateThemedButton(centerCol.transform, "▲ PREV", 0.08f, 0.02f, 0.46f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+            var centerCol = CreateOrnateSlot("MallCenter", _mallModal.transform, 0.208f, 0.036f, 0.692f, 0.888f, false);
+            _mallGridArea = CreateNormBox("MallGrid", centerCol.transform, 0.02f, 0.105f, 0.98f, 0.97f, Color.clear).GetComponent<RectTransform>();
+            CreateThemedButton(centerCol.transform, "▲ PREV", 0.08f, 0.02f, 0.46f, 0.09f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { if (_mallPage > 0) { _mallPage--; RefreshMallModal(); } });
-            CreateThemedButton(centerCol.transform, "▼ NEXT", 0.54f, 0.02f, 0.92f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+            CreateThemedButton(centerCol.transform, "▼ NEXT", 0.54f, 0.02f, 0.92f, 0.09f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { _mallPage++; RefreshMallModal(); });
 
             // RIGHT COLUMN: Live 3D Avatar Try-On Viewport + [RESET LOOK]
-            var rightCol = CreateOrnateSlot("MallPreview3D", _mallModal.transform, 0.70f, 0.04f, 0.982f, 0.878f, true);
+            var rightCol = CreateOrnateSlot("MallPreview3D", _mallModal.transform, 0.705f, 0.036f, 0.982f, 0.888f, true);
             CreateNormText(rightCol.transform, "3D  TRY-ON  PREVIEW", 0.04f, 0.91f, 0.96f, 0.98f,
                 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
             var spotImg = CreateNormBox("Spotlight", rightCol.transform, 0.03f, 0.18f, 0.97f, 0.90f, Color.white).GetComponent<Image>();
@@ -1079,12 +1070,12 @@ namespace Elsaidy.Sro.UI
 
         private void BuildNpcModal()
         {
-            _npcModal = CreateOrnatePanel("NpcModal", _modalCanvasRoot, 0.16f, 0.14f, 0.84f, 0.86f, true);
-            _npcTitleText = CreateOrnateHeader(_npcModal.transform, "NPC", 0.015f, 0.875f, 0.985f, 0.975f);
+            _npcModal = CreateOrnatePanel("NpcModal", _modalCanvasRoot, 0.21f, 0.16f, 0.79f, 0.84f, true);
+            _npcTitleText = CreateOrnateHeader(_npcModal.transform, "NPC", 0.015f, 0.895f, 0.985f, 0.978f);
             AttachWindowDrag(_npcTitleText, _npcModal);
-            CreateThemedButton(_npcModal.transform, "X", 0.915f, 0.885f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_npcModal.transform, "X", 0.915f, 0.903f, 0.975f, 0.970f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                 .onClick.AddListener(() => _npcModal.SetActive(false));
-            _npcBodyArea = CreateOrnateSlot("Body", _npcModal.transform, 0.03f, 0.05f, 0.97f, 0.855f, false).GetComponent<RectTransform>();
+            _npcBodyArea = CreateOrnateSlot("Body", _npcModal.transform, 0.025f, 0.04f, 0.975f, 0.878f, false).GetComponent<RectTransform>();
             _npcModal.SetActive(false);
         }
 

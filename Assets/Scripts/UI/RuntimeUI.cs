@@ -217,6 +217,7 @@ namespace Elsaidy.Sro.UI
         // Top-Left HUD (exact vSRO pmi_window 220x76 aspect-locked layout)
         private Image _playerFrameBg;
         private Image _chatBgImg;
+        private readonly Image[] _miniChatTabImgs = new Image[4];
         private Image _goldBadgeImg;
         private Image _csTitleRibbonImg;
         private Image _hudPortraitImg;
@@ -456,6 +457,7 @@ namespace Elsaidy.Sro.UI
             LoadLobbyArtAsync();
             SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
             _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
+            _ = GameCatalogs.EnsureSkillNamesCatalogLoadedAsync(_cache);
             LoadMinimapSourceMapsAsync();
             _world?.StartLobbyMusic();
             ShowScreen(ScreenMode.Login);
@@ -676,6 +678,7 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
                 EnsureSkillCatalogLoadedAsync();
                 _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
+                _ = GameCatalogs.EnsureSkillNamesCatalogLoadedAsync(_cache);
                 AutoPopulateHotbarIfEmpty();
                 if (_miniTownSrc == null || _townSrc == null)
                     LoadMinimapSourceMapsAsync();
@@ -1368,15 +1371,41 @@ namespace Elsaidy.Sro.UI
                 9, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
             SilkroadTheme.ApplyHudTextStyle(_hudExpLabel, true);
 
-            // 5. BOTTOM-CENTER: Translucent Chat Box + Quick Potion/Pick Strip right beside it!
-            CreateCircularIconButton(_staticHudRoot, "BtnChat", "CHAT", 0.196f, 0.046f, 0.238f, 0.120f,
-                Color.white, Color.white, SilkroadTheme.GoldBright, 7, "icons/act_party.png", ToggleChatDrawer, out _);
-
-            var chatBg = CreateNormBox("ChatFadeBg", _staticHudRoot, 0.242f, 0.032f, 0.548f, 0.168f, Color.white);
+            // 5. BOTTOM-CENTER: Authentic PC vSRO Dark Translucent Chat Box (channel tabs + tap-to-chat input)
+            var chatBg = CreateNormBox("ChatFadeBg", _staticHudRoot, 0.194f, 0.032f, 0.548f, 0.188f, Color.white);
             _chatBgImg = chatBg.GetComponent<Image>();
-            _chatBgImg.sprite = SilkroadTheme.ChatBgSprite != null ? SilkroadTheme.ChatBgSprite : SilkroadTheme.ChatFadeSprite;
-            _chatBgImg.type = SilkroadTheme.ChatBgSprite != null ? Image.Type.Sliced : Image.Type.Simple;
-            _chatMiniLog = CreateNormText(_dynamicHudRoot, "<color=#f5d67a>[System]</color> Welcome to Elsaidy.", 0.250f, 0.038f, 0.540f, 0.160f,
+            _chatBgImg.sprite = SilkroadTheme.ChatDarkBgSprite != null ? SilkroadTheme.ChatDarkBgSprite : (SilkroadTheme.ChatBgSprite != null ? SilkroadTheme.ChatBgSprite : SilkroadTheme.ChatFadeSprite);
+            _chatBgImg.type = (SilkroadTheme.ChatDarkBgSprite != null || SilkroadTheme.ChatBgSprite != null) ? Image.Type.Sliced : Image.Type.Simple;
+            _chatBgImg.raycastTarget = true;
+            chatBg.AddComponent<Button>().onClick.AddListener(ToggleChatDrawer);
+
+            string[] cTabs = { "ALL", "PARTY", "GUILD", "GLOBAL" };
+            string[] cKeys = { "world", "party", "guild", "global" };
+            for (int ct = 0; ct < 4; ct++)
+            {
+                string ck = cKeys[ct];
+                int cIdx = ct;
+                float tx0 = 0.014f + ct * 0.195f;
+                var tb = CreateThemedButton(chatBg.transform, cTabs[ct], tx0, 0.80f, tx0 + 0.185f, 0.97f,
+                    ct == 0 ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite,
+                    ct == 0 ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, out _, 8);
+                _miniChatTabImgs[ct] = tb.GetComponent<Image>();
+                tb.onClick.AddListener(() =>
+                {
+                    _chatActiveTab = ck;
+                    if (ck == "party" || ck == "guild" || ck == "global") _chatChannel = ck;
+                    else _chatChannel = "global";
+                    for (int k = 0; k < 4; k++)
+                        if (_miniChatTabImgs[k] != null)
+                            _miniChatTabImgs[k].sprite = k == cIdx ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
+                    RefreshChatViews();
+                });
+            }
+            var chatOpenBtn = CreateThemedButton(chatBg.transform, "TYPE", 0.805f, 0.80f, 0.985f, 0.97f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 8);
+            chatOpenBtn.onClick.AddListener(ToggleChatDrawer);
+
+            _chatMiniLog = CreateNormText(_dynamicHudRoot, "<color=#f5d67a>[System]</color> Welcome to Elsaidy.", 0.202f, 0.040f, 0.540f, 0.148f,
                 10, SilkroadTheme.IvoryText, TextAnchor.LowerLeft, FontStyle.Normal, 7, 12);
             _chatMiniLog.supportRichText = true;
             _chatMiniLog.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -1828,6 +1857,8 @@ namespace Elsaidy.Sro.UI
             {
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins, true);
                 _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
+                _ = GameCatalogs.EnsureSkillNamesCatalogLoadedAsync(_cache);
+                _ = _world?.Vfx?.EnsureVfxManifestLoadedAsync(true);
                 ShowScreen(ScreenMode.CharSelect);
                 LoadCharacters();
             }
@@ -1965,9 +1996,9 @@ namespace Elsaidy.Sro.UI
                 _csArrowRightImg.color = Color.white;
                 if (_csArrowRightLbl != null) _csArrowRightLbl.text = "";
             }
-            if (_chatBgImg != null && SilkroadTheme.ChatBgSprite != null)
+            if (_chatBgImg != null && (SilkroadTheme.ChatDarkBgSprite != null || SilkroadTheme.ChatBgSprite != null))
             {
-                _chatBgImg.sprite = SilkroadTheme.ChatBgSprite;
+                _chatBgImg.sprite = SilkroadTheme.ChatDarkBgSprite != null ? SilkroadTheme.ChatDarkBgSprite : SilkroadTheme.ChatBgSprite;
                 _chatBgImg.type = Image.Type.Sliced;
                 _chatBgImg.color = Color.white;
             }
@@ -2184,13 +2215,17 @@ namespace Elsaidy.Sro.UI
 
             string raceNice = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "European" : "Chinese";
             string styleNice = FormatHumanStyleName(sel.style);
+            WorldManager.LoadCharStatsCache(sel.name, out long cGold, out int cMaxHp, out int cMaxMp);
+            long dispGold = sel.gold > 0 ? sel.gold : cGold;
+            int dispHp = cMaxHp > sel.hp ? cMaxHp : sel.hp;
+            int dispMp = cMaxMp > sel.mp ? cMaxMp : sel.mp;
             if (_csInfoName != null) _csInfoName.text = sel.name;
             if (_csInfoIdx != null) _csInfoIdx.text = $"{_selectedCharIndex + 1}/{_loadedChars.Count}";
-            if (_csInfoMeta != null) _csInfoMeta.text = $"Lv.{sel.level}  •  {raceNice}\n{styleNice}  •  {sel.gold:N0}g";
+            if (_csInfoMeta != null) _csInfoMeta.text = $"Lv.{sel.level}  •  {raceNice}\n{styleNice}  •  {dispGold:N0}g";
             SetBarFill(_csHpFill, 1f);
             SetBarFill(_csMpFill, 1f);
-            if (_csHpText != null) _csHpText.text = $"HP  {sel.hp:N0}";
-            if (_csMpText != null) _csMpText.text = $"MP  {sel.mp:N0}";
+            if (_csHpText != null) _csHpText.text = $"HP  {dispHp:N0}";
+            if (_csMpText != null) _csMpText.text = $"MP  {dispMp:N0}";
 
             bool useLive3D = _cache != null && _cache.HasAnyBasePackInstalled() && _world != null;
             var cachedEq = WorldManager.LoadEquippedLoadoutCache(sel.name);

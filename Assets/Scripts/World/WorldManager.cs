@@ -198,13 +198,29 @@ namespace Elsaidy.Sro.World
         public Camera MainCamera => _mainCam;
 
         public bool AutoHuntEnabled { get; private set; }
+        public bool AutoTargetEnabled { get; private set; } = true;
         public bool AutoLootEnabled { get; private set; } = true;
         public bool AutoZerkEnabled { get; private set; } = true;
-        public float AutoHuntRadius { get; private set; } = 30f;
+        public bool AutoReturnNoPots { get; private set; }
+        public float AutoHuntRadius { get; private set; } = 35f;
         public bool AutoHpPotEnabled { get; private set; } = true;
-        public int AutoHpThreshold { get; private set; } = 50;
+        public int AutoHpThreshold { get; private set; } = 65;
         public bool AutoMpPotEnabled { get; private set; } = true;
-        public int AutoMpThreshold { get; private set; } = 50;
+        public int AutoMpThreshold { get; private set; } = 40;
+        public bool AutoUniPillEnabled { get; private set; } = true;
+        public bool AutoPetRecoveryEnabled { get; private set; }
+
+        // Pro 4-Tab Macro Queues (persisted per character in PlayerPrefs)
+        public List<string> MacroAttackQueue { get; } = new List<string>();
+        public List<string> MacroBuffQueue { get; } = new List<string>();
+        public string MacroImbueSkill { get; private set; } = string.Empty;
+        private int _macroAttackCursor;
+        private float _macroBuffCooldown;
+        private float _macroPillCooldown;
+        private float _macroImbueCooldown;
+        private bool _macroNoPotsReturned;
+        private int _pendingOpenNpcId;
+        private static readonly RaycastHit[] _camHits = new RaycastHit[12];
 
         public bool AutoWalkActive { get; private set; }
         public Vector3 AutoWalkTarget { get; private set; }
@@ -805,6 +821,7 @@ namespace Elsaidy.Sro.World
             _combatStanceTimer = 4.5f;
             TriggerWeaponTrail(0.45f);
             _sfx?.PlaySkillCast(normGroup);
+            OnStatusMessage?.Invoke($"Cast: {GameCatalogs.GetSkillDisplayName(normGroup)}");
             if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
             {
                 PlaySkillAnimation(selfEnt, normGroup);
@@ -817,7 +834,7 @@ namespace Elsaidy.Sro.World
         {
             if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(itemId)) return;
             _ws.SendMallBuy(itemId);
-            OnStatusMessage?.Invoke($"Requesting {itemId}...");
+            OnStatusMessage?.Invoke($"Buying {GameCatalogs.GetItemDisplayName(itemId)}...");
         }
 
         public void ShopBuy(string npcId, string itemId, int qty = 1)
@@ -1320,6 +1337,7 @@ namespace Elsaidy.Sro.World
             }
             if (dto.hp > 0) SelfHp = dto.hp;
             if (dto.mp > 0) SelfMp = dto.mp;
+            SaveCharStatsCache(SelfName, SelfGold, SelfMaxHp, SelfMaxMp);
             OnWorldStateChanged?.Invoke();
         }
 
@@ -1362,23 +1380,180 @@ namespace Elsaidy.Sro.World
 
         public void SetAutoConfig(bool loot, bool zerk, float radius, bool hpPot, int hpPct, bool mpPot, int mpPct)
         {
+            SetMacroSettings(AutoTargetEnabled, loot, zerk, AutoReturnNoPots, radius);
+            SetMacroPotions(hpPot, hpPct, mpPot, mpPct, AutoUniPillEnabled, AutoPetRecoveryEnabled);
+        }
+
+        public void SetMacroSettings(bool autoTarget, bool loot, bool zerk, bool returnNoPots, float radius)
+        {
+            AutoTargetEnabled = autoTarget;
             AutoLootEnabled = loot;
             AutoZerkEnabled = zerk;
-            AutoHuntRadius = Mathf.Clamp(radius, 10f, 60f);
-            AutoHpPotEnabled = hpPot;
-            AutoHpThreshold = Mathf.Clamp(hpPct, 10, 95);
-            AutoMpPotEnabled = mpPot;
-            AutoMpThreshold = Mathf.Clamp(mpPct, 10, 95);
-
-            PlayerPrefs.SetInt("elsaidy_auto_loot", loot ? 1 : 0);
-            PlayerPrefs.SetInt("elsaidy_auto_zerk", zerk ? 1 : 0);
-            PlayerPrefs.SetFloat("elsaidy_auto_radius", AutoHuntRadius);
-            PlayerPrefs.SetInt("elsaidy_auto_hp", hpPot ? 1 : 0);
-            PlayerPrefs.SetInt("elsaidy_auto_hp_pct", AutoHpThreshold);
-            PlayerPrefs.SetInt("elsaidy_auto_mp", mpPot ? 1 : 0);
-            PlayerPrefs.SetInt("elsaidy_auto_mp_pct", AutoMpThreshold);
-            PlayerPrefs.Save();
+            AutoReturnNoPots = returnNoPots;
+            AutoHuntRadius = Mathf.Clamp(radius, 15f, 80f);
+            SaveMacroPrefs();
             OnWorldStateChanged?.Invoke();
+        }
+
+        public void SetMacroPotions(bool hpPot, int hpPct, bool mpPot, int mpPct, bool uniPill, bool petRec)
+        {
+            AutoHpPotEnabled = hpPot;
+            AutoHpThreshold = Mathf.Clamp(hpPct, 0, 95);
+            AutoMpPotEnabled = mpPot;
+            AutoMpThreshold = Mathf.Clamp(mpPct, 0, 95);
+            AutoUniPillEnabled = uniPill;
+            AutoPetRecoveryEnabled = petRec;
+            SaveMacroPrefs();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void SetMacroImbue(string groupId)
+        {
+            MacroImbueSkill = string.IsNullOrEmpty(groupId) ? string.Empty : StripSkillRankSuffix(groupId);
+            SaveMacroPrefs();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void AddMacroAttackSkill(string groupId)
+        {
+            if (string.IsNullOrEmpty(groupId)) return;
+            string g = StripSkillRankSuffix(groupId);
+            if (!MacroAttackQueue.Contains(g) && MacroAttackQueue.Count < 8)
+            {
+                MacroAttackQueue.Add(g);
+                SaveMacroPrefs();
+                OnWorldStateChanged?.Invoke();
+            }
+        }
+
+        public void RemoveMacroAttackAt(int idx)
+        {
+            if (idx < 0 || idx >= MacroAttackQueue.Count) return;
+            MacroAttackQueue.RemoveAt(idx);
+            SaveMacroPrefs();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void MoveMacroAttack(int idx, int dir)
+        {
+            int dst = idx + dir;
+            if (idx < 0 || idx >= MacroAttackQueue.Count || dst < 0 || dst >= MacroAttackQueue.Count) return;
+            string tmp = MacroAttackQueue[idx];
+            MacroAttackQueue[idx] = MacroAttackQueue[dst];
+            MacroAttackQueue[dst] = tmp;
+            SaveMacroPrefs();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void AddMacroBuffSkill(string groupId)
+        {
+            if (string.IsNullOrEmpty(groupId)) return;
+            string g = StripSkillRankSuffix(groupId);
+            if (!MacroBuffQueue.Contains(g) && MacroBuffQueue.Count < 8)
+            {
+                MacroBuffQueue.Add(g);
+                SaveMacroPrefs();
+                OnWorldStateChanged?.Invoke();
+            }
+        }
+
+        public void RemoveMacroBuffAt(int idx)
+        {
+            if (idx < 0 || idx >= MacroBuffQueue.Count) return;
+            MacroBuffQueue.RemoveAt(idx);
+            SaveMacroPrefs();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private string MacroPrefKey(string suffix)
+        {
+            string c = string.IsNullOrEmpty(SelfName) ? "default" : SelfName.ToLowerInvariant().Trim();
+            return $"elsaidy_macro_{c}_{suffix}";
+        }
+
+        private void SaveMacroPrefs()
+        {
+            PlayerPrefs.SetInt(MacroPrefKey("tgt"), AutoTargetEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(MacroPrefKey("loot"), AutoLootEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(MacroPrefKey("zerk"), AutoZerkEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(MacroPrefKey("ret"), AutoReturnNoPots ? 1 : 0);
+            PlayerPrefs.SetFloat(MacroPrefKey("rad"), AutoHuntRadius);
+            PlayerPrefs.SetInt(MacroPrefKey("hp_on"), AutoHpPotEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(MacroPrefKey("hp_pct"), AutoHpThreshold);
+            PlayerPrefs.SetInt(MacroPrefKey("mp_on"), AutoMpPotEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(MacroPrefKey("mp_pct"), AutoMpThreshold);
+            PlayerPrefs.SetInt(MacroPrefKey("uni"), AutoUniPillEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(MacroPrefKey("petr"), AutoPetRecoveryEnabled ? 1 : 0);
+            PlayerPrefs.SetString(MacroPrefKey("imbue"), MacroImbueSkill ?? string.Empty);
+            PlayerPrefs.SetString(MacroPrefKey("atk_q"), string.Join(",", MacroAttackQueue));
+            PlayerPrefs.SetString(MacroPrefKey("buf_q"), string.Join(",", MacroBuffQueue));
+            PlayerPrefs.Save();
+        }
+
+        private void LoadMacroPrefsForSelf()
+        {
+            AutoTargetEnabled = PlayerPrefs.GetInt(MacroPrefKey("tgt"), 1) != 0;
+            AutoLootEnabled = PlayerPrefs.GetInt(MacroPrefKey("loot"), PlayerPrefs.GetInt("elsaidy_auto_loot", 1)) != 0;
+            AutoZerkEnabled = PlayerPrefs.GetInt(MacroPrefKey("zerk"), PlayerPrefs.GetInt("elsaidy_auto_zerk", 1)) != 0;
+            AutoReturnNoPots = PlayerPrefs.GetInt(MacroPrefKey("ret"), 0) != 0;
+            AutoHuntRadius = PlayerPrefs.GetFloat(MacroPrefKey("rad"), PlayerPrefs.GetFloat("elsaidy_auto_radius", 35f));
+            AutoHpPotEnabled = PlayerPrefs.GetInt(MacroPrefKey("hp_on"), PlayerPrefs.GetInt("elsaidy_auto_hp", 1)) != 0;
+            AutoHpThreshold = PlayerPrefs.GetInt(MacroPrefKey("hp_pct"), PlayerPrefs.GetInt("elsaidy_auto_hp_pct", 65));
+            AutoMpPotEnabled = PlayerPrefs.GetInt(MacroPrefKey("mp_on"), PlayerPrefs.GetInt("elsaidy_auto_mp", 1)) != 0;
+            AutoMpThreshold = PlayerPrefs.GetInt(MacroPrefKey("mp_pct"), PlayerPrefs.GetInt("elsaidy_auto_mp_pct", 40));
+            AutoUniPillEnabled = PlayerPrefs.GetInt(MacroPrefKey("uni"), 1) != 0;
+            AutoPetRecoveryEnabled = PlayerPrefs.GetInt(MacroPrefKey("petr"), 0) != 0;
+            MacroImbueSkill = PlayerPrefs.GetString(MacroPrefKey("imbue"), string.Empty);
+
+            MacroAttackQueue.Clear();
+            string atkRaw = PlayerPrefs.GetString(MacroPrefKey("atk_q"), string.Empty);
+            if (!string.IsNullOrEmpty(atkRaw))
+            {
+                var parts = atkRaw.Split(',');
+                for (int i = 0; i < parts.Length && MacroAttackQueue.Count < 8; i++)
+                    if (!string.IsNullOrEmpty(parts[i])) MacroAttackQueue.Add(parts[i]);
+            }
+            MacroBuffQueue.Clear();
+            string bufRaw = PlayerPrefs.GetString(MacroPrefKey("buf_q"), string.Empty);
+            if (!string.IsNullOrEmpty(bufRaw))
+            {
+                var parts = bufRaw.Split(',');
+                for (int i = 0; i < parts.Length && MacroBuffQueue.Count < 8; i++)
+                    if (!string.IsNullOrEmpty(parts[i])) MacroBuffQueue.Add(parts[i]);
+            }
+        }
+
+        private bool IsBuffActiveOrFresh(string groupId)
+        {
+            if (string.IsNullOrEmpty(groupId)) return true;
+            string norm = StripSkillRankSuffix(groupId);
+            for (int i = 0; i < ActiveBuffs.Count; i++)
+            {
+                var b = ActiveBuffs[i];
+                if (b == null || string.IsNullOrEmpty(b.groupId)) continue;
+                string bn = StripSkillRankSuffix(b.groupId);
+                if (string.Equals(bn, norm, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(b.groupId, norm, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (b.expiresAt <= 0d || GetBuffRemainingSeconds(b) > 6f) return true;
+                }
+            }
+            return false;
+        }
+
+        public void UseQuickUniversalPill()
+        {
+            if (!InWorld || _ws == null || InventoryBag == null) return;
+            for (int i = 0; i < InventoryBag.Length; i++)
+            {
+                var item = InventoryBag[i];
+                if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("pill_universal", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ws.SendInvUse(i);
+                    _sfx?.PlayPotion();
+                    return;
+                }
+            }
         }
 
         public void SetMusicEnabled(bool enabled)
@@ -1469,6 +1644,7 @@ namespace Elsaidy.Sro.World
         public void CancelAutoWalk(bool silent = false)
         {
             _autoWalkQueue.Clear();
+            _pendingOpenNpcId = 0;
             if (!AutoWalkActive) return;
             AutoWalkActive = false;
             AutoWalkLabel = string.Empty;
@@ -1515,9 +1691,18 @@ namespace Elsaidy.Sro.World
                     return;
                 }
                 string arrived = AutoWalkLabel;
+                int openNpc = _pendingOpenNpcId;
                 CancelAutoWalk(true);
                 _ws.SendMoveStop();
-                OnStatusMessage?.Invoke($"Arrived at {arrived}");
+                if (openNpc != 0 && _entities.TryGetValue(openNpc, out var npcEnt) && npcEnt != null && npcEnt.Kind == "npc")
+                {
+                    SelectTarget(openNpc);
+                    RequestOpenNpc(npcEnt);
+                }
+                else
+                {
+                    OnStatusMessage?.Invoke($"Arrived at {arrived}");
+                }
                 return;
             }
 
@@ -1675,38 +1860,51 @@ namespace Elsaidy.Sro.World
             if (_autoPotCooldown > 0f) _autoPotCooldown -= dt;
             if (_autoMpPotCooldown > 0f) _autoMpPotCooldown -= dt;
             if (_autoLootCooldown > 0f) _autoLootCooldown -= dt;
+            if (_macroBuffCooldown > 0f) _macroBuffCooldown -= dt;
+            if (_macroPillCooldown > 0f) _macroPillCooldown -= dt;
+            if (_macroImbueCooldown > 0f) _macroImbueCooldown -= dt;
 
             _autoHuntTimer -= dt;
             if (_autoHuntTimer > 0f) return;
-            _autoHuntTimer = 0.48f;
+            _autoHuntTimer = 0.45f;
 
-            // Auto HP potion using configured threshold
-            if (AutoHpPotEnabled && _autoPotCooldown <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) * 100f < AutoHpThreshold)
+            // 1. Auto HP / MP / Universal Pill / Pet Recovery
+            if (AutoHpPotEnabled && AutoHpThreshold > 0 && _autoPotCooldown <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) * 100f < AutoHpThreshold)
             {
                 _autoPotCooldown = 2.0f;
                 UseQuickHpPotion();
             }
-
-            // Auto MP potion using configured threshold
-            if (AutoMpPotEnabled && _autoMpPotCooldown <= 0f && SelfMaxMp > 0 && ((float)SelfMp / SelfMaxMp) * 100f < AutoMpThreshold)
+            if (AutoMpPotEnabled && AutoMpThreshold > 0 && _autoMpPotCooldown <= 0f && SelfMaxMp > 0 && ((float)SelfMp / SelfMaxMp) * 100f < AutoMpThreshold)
             {
                 _autoMpPotCooldown = 2.0f;
                 UseQuickMpPotion();
             }
-
-            // Auto Berserk when 5 orbs full
-            if (AutoZerkEnabled && !ZerkActive && SelfZerkOrbs >= 5)
+            if (AutoUniPillEnabled && _macroPillCooldown <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) < 0.72f)
             {
-                ActivateZerk();
+                _macroPillCooldown = 6.0f;
+                UseQuickUniversalPill();
             }
+            if (AutoReturnNoPots && !_macroNoPotsReturned && GetPotionCount("hp_potion") == 0 && GetPotionCount("mp_potion") == 0)
+            {
+                _macroNoPotsReturned = true;
+                OnStatusMessage?.Invoke("Out of potions — returning to town!");
+                StartReturnScroll();
+                return;
+            }
+            if (GetPotionCount("hp_potion") > 0 || GetPotionCount("mp_potion") > 0)
+                _macroNoPotsReturned = false;
 
-            // Auto loot nearby ground drops
+            // 2. Auto Berserk when 5 orbs full
+            if (AutoZerkEnabled && !ZerkActive && SelfZerkOrbs >= 5)
+                ActivateZerk();
+
+            // 3. Auto loot nearby ground drops
             if (AutoLootEnabled && _autoLootCooldown <= 0f)
             {
                 foreach (var kv in _entities)
                 {
                     var e = kv.Value;
-                    if (e.Kind == "ground_item" && (e.Position - SelfPosition).sqrMagnitude <= 10f * 10f)
+                    if (e.Kind == "ground_item" && (e.Position - SelfPosition).sqrMagnitude <= 12f * 12f)
                     {
                         _autoLootCooldown = 1.0f;
                         _ws.SendLootPickup(e.Id);
@@ -1715,27 +1913,68 @@ namespace Elsaidy.Sro.World
                 }
             }
 
-            // Pause auto-move while player actively steers joystick or auto-walking to a destination
+            // Pause combat/buffs while manually steering or auto-walking
             if (AutoWalkActive || (_controls != null && _controls.IsJoystickActive)) return;
 
+            // 4. Auto-Rebuff Queue (monitors active buffs and recasts missing/expired ones!)
+            if (_macroBuffCooldown <= 0f && MacroBuffQueue.Count > 0)
+            {
+                for (int i = 0; i < MacroBuffQueue.Count; i++)
+                {
+                    string bg = MacroBuffQueue[i];
+                    if (string.IsNullOrEmpty(bg) || !HasLearnedSkillGroup(bg) || SkillCooldowns.ContainsKey(bg)) continue;
+                    if (!IsBuffActiveOrFresh(bg))
+                    {
+                        _macroBuffCooldown = 1.8f;
+                        CastSkillGroup(bg);
+                        return;
+                    }
+                }
+            }
+
+            // 5. Target selection
             WorldEntity target = SelectedTarget;
             if (target == null || target.Dead || target.Kind != "monster" ||
                 (target.Position - SelfPosition).sqrMagnitude > AutoHuntRadius * AutoHuntRadius)
             {
+                if (!AutoTargetEnabled) return;
                 target = FindNearestMonster(AutoHuntRadius);
                 if (target != null) SelectTarget(target.Id);
             }
             if (target == null) return;
 
             float dist = Vector3.Distance(SelfPosition, target.Position);
-            if (dist > 4.5f)
+            if (dist > 5.0f)
             {
                 _ws.SendMoveClick(target.Position.x, target.Position.z);
+                return;
             }
-            else
+
+            // 6. Auto-Imbue before attacking
+            if (!string.IsNullOrEmpty(MacroImbueSkill) && _macroImbueCooldown <= 0f &&
+                HasLearnedSkillGroup(MacroImbueSkill) && !SkillCooldowns.ContainsKey(MacroImbueSkill) && !IsBuffActiveOrFresh(MacroImbueSkill))
             {
-                _ws.SendCombatAttack(target.Id);
+                _macroImbueCooldown = 2.0f;
+                CastSkillGroup(MacroImbueSkill);
+                return;
             }
+
+            // 7. Ordered Attack Skill Rotation Queue (falls back to basic attack when on cooldown/low MP)
+            if (MacroAttackQueue.Count > 0 && SelfMp > 30)
+            {
+                for (int tries = 0; tries < MacroAttackQueue.Count; tries++)
+                {
+                    int idx = (_macroAttackCursor + tries) % MacroAttackQueue.Count;
+                    string sg = MacroAttackQueue[idx];
+                    if (!string.IsNullOrEmpty(sg) && HasLearnedSkillGroup(sg) && !SkillCooldowns.ContainsKey(sg))
+                    {
+                        _macroAttackCursor = (idx + 1) % MacroAttackQueue.Count;
+                        CastSkillGroup(sg);
+                        return;
+                    }
+                }
+            }
+            _ws.SendCombatAttack(target.Id);
         }
 
         private void HandleInvUpdate(InvUpdateDto dto)
@@ -1749,7 +1988,29 @@ namespace Elsaidy.Sro.World
                 SaveEquippedLoadoutCache(SelfName, EquippedSlots);
                 ApplySelfEquipmentVisuals(false);
             }
+            SaveCharStatsCache(SelfName, SelfGold, SelfMaxHp, SelfMaxMp);
             OnWorldStateChanged?.Invoke();
+        }
+
+        public static void SaveCharStatsCache(string charName, long gold, int maxHp, int maxMp)
+        {
+            if (string.IsNullOrEmpty(charName)) return;
+            string pfx = "elsaidy_cstat_" + charName.ToLowerInvariant().Trim();
+            if (gold > 0) PlayerPrefs.SetString(pfx + "_gold", gold.ToString());
+            if (maxHp > 0) PlayerPrefs.SetInt(pfx + "_maxhp", maxHp);
+            if (maxMp > 0) PlayerPrefs.SetInt(pfx + "_maxmp", maxMp);
+            PlayerPrefs.Save();
+        }
+
+        public static void LoadCharStatsCache(string charName, out long gold, out int maxHp, out int maxMp)
+        {
+            gold = 0; maxHp = 0; maxMp = 0;
+            if (string.IsNullOrEmpty(charName)) return;
+            string pfx = "elsaidy_cstat_" + charName.ToLowerInvariant().Trim();
+            string gs = PlayerPrefs.GetString(pfx + "_gold", "0");
+            long.TryParse(gs, out gold);
+            maxHp = PlayerPrefs.GetInt(pfx + "_maxhp", 0);
+            maxMp = PlayerPrefs.GetInt(pfx + "_maxmp", 0);
         }
 
         public static void SaveEquippedLoadoutCache(string charName, EquipSlotsDto eq)
@@ -1975,6 +2236,8 @@ namespace Elsaidy.Sro.World
                     EquippedSlots = dto.self.inventory.equip;
                     SaveEquippedLoadoutCache(SelfName, EquippedSlots);
                 }
+                SaveCharStatsCache(SelfName, SelfGold, SelfMaxHp, SelfMaxMp);
+                LoadMacroPrefsForSelf();
             }
 
             if (dto.entities != null)
@@ -2447,11 +2710,15 @@ namespace Elsaidy.Sro.World
                     {
                         float dNpc = Vector3.Distance(SelfPosition, npcEnt.Position);
                         if (dNpc <= 14f)
+                        {
+                            _pendingOpenNpcId = 0;
                             RequestOpenNpc(npcEnt);
+                        }
                         else
                         {
                             OnStatusMessage?.Invoke($"Walking to {npcEnt.Name}...");
                             StartAutoWalk(npcEnt.Position.x, npcEnt.Position.z, npcEnt.Name);
+                            _pendingOpenNpcId = npcEnt.Id;
                         }
                     }
                     return;
@@ -2715,6 +2982,8 @@ namespace Elsaidy.Sro.World
             }
             else if (e.Kind == "npc")
             {
+                scale = new Vector3(1.55f, 1.35f, 1.55f); // generous tap collider on 3D NPCs
+                yOffset = 1.35f;
                 color = new Color(0.24f, 0.72f, 0.56f);
             }
             else if (e.Kind == "ground_item")
@@ -2950,14 +3219,24 @@ namespace Elsaidy.Sro.World
 
         private void PlaySkillAnimation(WorldEntity ent, string skillOrGroup)
         {
+            if (_vfx != null && _vfx.TryGetSkillAnimProfile(skillOrGroup, out string clip1, out string clip2, out float lockSec))
+            {
+                ent.CombatAnimLock = Mathf.Clamp(lockSec, 0.45f, 1.0f);
+                PlayEntityAnim(ent, new[] { clip1, clip2, "skill_smash", "skill_chain", "attack01", "ready" }, false, true);
+                return;
+            }
             string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
-            ent.CombatAnimLock = 0.85f;
-            if (s.Contains("smash") || s.Contains("sword") || s.Contains("bicheon") || s.Contains("cut") || s.Contains("blade"))
-                PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false, true);
+            ent.CombatAnimLock = 0.78f;
+            if (s.Contains("spear") || s.Contains("heuksal"))
+                PlayEntityAnim(ent, new[] { "attack02_spear", "attack03_spear", "attack01_spear", "attack01" }, false, true);
+            else if (s.Contains("bow") || s.Contains("pacheon"))
+                PlayEntityAnim(ent, new[] { "attack01_bow", "ready_bow", "attack01" }, false, true);
+            else if (s.Contains("shield") || s.Contains("buff") || s.Contains("heal") || s.Contains("wall") || s.Contains("ganggi") || s.Contains("gongup"))
+                PlayEntityAnim(ent, new[] { "ready", "block", "idle" }, false, true);
             else if (s.Contains("chain") || s.Contains("combo"))
                 PlayEntityAnim(ent, new[] { "skill_chain", "skill_smash", "attack03", "attack01" }, false, true);
             else
-                PlayEntityAnim(ent, new[] { "skill_chain", "ready", "attack01", "attack02", "attack01_unarmed" }, false, true);
+                PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false, true);
         }
 
         public void NotifyLevelUp(int newLevel)
@@ -3138,6 +3417,23 @@ namespace Elsaidy.Sro.World
             Vector3 desired = wPivot + rot * new Vector3(0f, 0f, -_controls.Distance);
             if (InWorld)
             {
+                // SphereCast camera collision so walls, trees, gates & stairs NEVER clip the camera
+                Vector3 dir = desired - wPivot;
+                float dist = dir.magnitude;
+                if (dist > 0.5f)
+                {
+                    int hits = Physics.SphereCastNonAlloc(wPivot, 0.38f, dir / dist, _camHits, dist);
+                    float bestDist = dist;
+                    for (int i = 0; i < hits; i++)
+                    {
+                        var h = _camHits[i];
+                        if (h.collider == null || h.distance < 0.25f) continue;
+                        if (h.collider.GetComponentInParent<EntityTag>() != null) continue;
+                        if (h.distance < bestDist) bestDist = h.distance;
+                    }
+                    if (bestDist < dist)
+                        desired = wPivot + (dir / dist) * Mathf.Max(2.2f, bestDist - 0.35f);
+                }
                 float groundAtCam = ResolveGroundY(desired.x, desired.z, SelfPosition.y);
                 desired.y = Mathf.Max(desired.y, groundAtCam + 1.35f);
             }

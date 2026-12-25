@@ -6,26 +6,82 @@ using UnityEngine.Rendering;
 
 namespace Elsaidy.Sro.World
 {
+    [Serializable]
+    public class SkillVfxProfileDto
+    {
+        public string k;
+        public string tex1;
+        public string tex2;
+        public string ring;
+        public bool add;
+        public string c1;
+        public string c2;
+        public float sc;
+        public float dur;
+        public string anc;
+        public string clip;
+        public string clip2;
+        public float lockSec; // fallback mapped from "lock"
+        public float @lock;
+    }
+
+    [Serializable]
+    public class SkillVfxManifestDto
+    {
+        public int version;
+        public string[] verifiedChineseClips;
+        public string[] verifiedEuropeanClips;
+        public SkillVfxProfileDto[] entries;
+    }
+
     /// <summary>
     /// Lightweight mobile VFX manager using ONLY 1-pass mobile shaders
     /// (Mobile/Particles/Additive, Mobile/Particles/Alpha Blended, Unlit/Texture)
-    /// and authentic vSRO 1.188 textures from fx/trails, fx/flipbooks, fx/itemoption, fx/textures & sky.
+    /// and authentic vSRO 1.188 Particles.pk2 textures (skill_vfx_manifest.json) + Jangan sky dome (env/sro_sky_day.png).
     /// </summary>
     public class VfxManager : MonoBehaviour
     {
         private AssetCacheManager _cache;
         private readonly Dictionary<string, Texture2D> _texCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, SkillVfxProfileDto> _vfxProfiles = new Dictionary<string, SkillVfxProfileDto>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _verifiedClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _manifestLoadStarted;
         private Shader _additiveShader;
         private Shader _alphaShader;
         private Shader _unlitTexShader;
         private Shader _unlitColorShader;
 
         private GameObject _skyDome;
+        private Material _skyDomeTexMat;
         private Transform _cloudLayer;
         private GameObject _zerkAura;
         private Transform _zerkTarget;
         private Camera _followCam;
+
+        private struct ActiveProjectile
+        {
+            public GameObject Go;
+            public Vector3 Start;
+            public Vector3 End;
+            public float Age;
+            public float Duration;
+            public SkillVfxProfileDto Profile;
+        }
+        private readonly List<ActiveProjectile> _projectiles = new List<ActiveProjectile>();
+
+        private struct ActiveCircle
+        {
+            public GameObject Go;
+            public Material Mat;
+            public Color BaseColor;
+            public float Age;
+            public float Duration;
+            public float StartScale;
+            public float EndScale;
+            public float SpinDeg;
+        }
+        private readonly List<ActiveCircle> _groundCircles = new List<ActiveCircle>();
 
         public void Initialize(AssetCacheManager cache)
         {
@@ -39,6 +95,99 @@ namespace Elsaidy.Sro.World
                 ?? _additiveShader;
             _unlitTexShader = Shader.Find("Unlit/Texture") ?? Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Color");
             _unlitColorShader = Shader.Find("Unlit/Color") ?? _unlitTexShader;
+            _ = EnsureVfxManifestLoadedAsync();
+        }
+
+        public async Task EnsureVfxManifestLoadedAsync(bool forceReload = false)
+        {
+            if (_cache == null || (_manifestLoadStarted && !forceReload && _vfxProfiles.Count > 0)) return;
+            _manifestLoadStarted = true;
+            try
+            {
+                var man = await _cache.LoadJsonAsync<SkillVfxManifestDto>("data/skill_vfx_manifest.json");
+                if (man != null)
+                {
+                    if (man.entries != null)
+                    {
+                        for (int i = 0; i < man.entries.Length; i++)
+                        {
+                            var e = man.entries[i];
+                            if (e != null && !string.IsNullOrEmpty(e.k))
+                                _vfxProfiles[e.k] = e;
+                        }
+                    }
+                    if (man.verifiedChineseClips != null)
+                        for (int i = 0; i < man.verifiedChineseClips.Length; i++)
+                            if (!string.IsNullOrEmpty(man.verifiedChineseClips[i])) _verifiedClips.Add(man.verifiedChineseClips[i]);
+                    if (man.verifiedEuropeanClips != null)
+                        for (int i = 0; i < man.verifiedEuropeanClips.Length; i++)
+                            if (!string.IsNullOrEmpty(man.verifiedEuropeanClips[i])) _verifiedClips.Add(man.verifiedEuropeanClips[i]);
+                }
+                if (_skyDomeTexMat != null)
+                    await ApplySkyTextureAsync();
+            }
+            catch { }
+        }
+
+        private async Task ApplySkyTextureAsync()
+        {
+            if (_skyDomeTexMat == null || _cache == null) return;
+            var tex = await LoadTextureAsync("env/sro_sky_day.png");
+            if (tex != null && _skyDomeTexMat != null)
+            {
+                tex.wrapModeU = TextureWrapMode.Repeat;
+                tex.wrapModeV = TextureWrapMode.Clamp;
+                _skyDomeTexMat.mainTexture = tex;
+            }
+        }
+
+        public SkillVfxProfileDto ResolveSkillProfile(string skillOrGroup)
+        {
+            string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
+            string key;
+            if (s.Contains("berserk") || s.Contains("zerk")) key = "berserk";
+            else if (s.Contains("levelup")) key = "levelup";
+            else if (s.Contains("alchemy")) key = "alchemy_ok";
+            else if (s.Contains("icewall") || s.Contains("cold_wall") || s.Contains("bingbyeok")) key = "cold_wall";
+            else if (s.Contains("cold") && (s.Contains("ganggi") || s.Contains("shield") || s.Contains("guard") || s.Contains("snow"))) key = "cold_shield";
+            else if (s.Contains("cold") && s.Contains("gigongta")) key = "cold_imbue";
+            else if (s.Contains("cold") || s.Contains("ice") || s.Contains("frost")) key = "cold_nuke";
+            else if (s.Contains("fire") && (s.Contains("gongup") || s.Contains("shield") || s.Contains("ganggi") || s.Contains("hwabyeok"))) key = "fire_buff";
+            else if (s.Contains("fire") && s.Contains("gigongta")) key = "fire_imbue";
+            else if (s.Contains("fire")) key = "fire_nuke";
+            else if ((s.Contains("light") || s.Contains("thunder")) && (s.Contains("gyeonggong") || s.Contains("gwantong") || s.Contains("jipjung") || s.Contains("speed"))) key = "light_speed";
+            else if ((s.Contains("light") || s.Contains("thunder")) && s.Contains("gigongta")) key = "light_imbue";
+            else if (s.Contains("light") || s.Contains("volt") || s.Contains("thunder")) key = "light_nuke";
+            else if (s.Contains("sword_shield") || (s.Contains("bicheon") && s.Contains("shield"))) key = "bicheon_shield";
+            else if (s.Contains("sword_geomgi") || s.Contains("geomgi")) key = "bicheon_geomgi";
+            else if (s.Contains("sword_chain") || s.Contains("chain")) key = "bicheon_chain";
+            else if (s.Contains("sword") || s.Contains("bicheon") || s.Contains("smash")) key = "bicheon_slash";
+            else if (s.Contains("spear_spin") || s.Contains("spin") || s.Contains("frontarea")) key = "heuksal_spin";
+            else if (s.Contains("spear") || s.Contains("heuksal") || s.Contains("pierce")) key = "heuksal_pierce";
+            else if (s.Contains("bow") || s.Contains("pacheon")) key = "pacheon_bow";
+            else if (s.Contains("water_selfheal") || s.Contains("water_heal") || s.Contains("water_cure") || s.Contains("heal")) key = "force_heal";
+            else if (s.Contains("water_") || s.Contains("force")) key = "force_buff";
+            else if (s.StartsWith("wizard_") || s.StartsWith("warlock_")) key = "eu_magic";
+            else if (s.StartsWith("cleric_") || s.StartsWith("bard_")) key = "eu_buff";
+            else if (s.StartsWith("warrior_") || s.StartsWith("rog_")) key = "eu_melee";
+            else key = "bicheon_slash";
+
+            if (_vfxProfiles.TryGetValue(key, out var p) && p != null) return p;
+            return null;
+        }
+
+        public bool TryGetSkillAnimProfile(string skillOrGroup, out string clip1, out string clip2, out float lockSec)
+        {
+            var p = ResolveSkillProfile(skillOrGroup);
+            if (p != null && !string.IsNullOrEmpty(p.clip))
+            {
+                clip1 = p.clip;
+                clip2 = !string.IsNullOrEmpty(p.clip2) ? p.clip2 : "attack01";
+                lockSec = p.@lock > 0.1f ? p.@lock : 0.72f;
+                return true;
+            }
+            clip1 = null; clip2 = null; lockSec = 0.72f;
+            return false;
         }
 
         private void Update()
@@ -54,6 +203,60 @@ namespace Elsaidy.Sro.World
             {
                 _zerkAura.transform.position = _zerkTarget.position + Vector3.up * 0.9f;
             }
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                var pr = _projectiles[i];
+                pr.Age += dt;
+                float t = Mathf.Clamp01(pr.Age / Mathf.Max(0.05f, pr.Duration));
+                if (pr.Go != null)
+                    pr.Go.transform.position = Vector3.Lerp(pr.Start, pr.End, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * 0.35f);
+                if (t >= 1f)
+                {
+                    if (pr.Go != null) Destroy(pr.Go);
+                    if (pr.Profile != null)
+                    {
+                        Color c1 = ParseHex(pr.Profile.c1, new Color(1f, 0.5f, 0.2f, 0.95f));
+                        Color c2 = ParseHex(pr.Profile.c2, Color.white);
+                        SpawnBurst("NukeHit1", pr.End, pr.Profile.tex1, pr.Profile.add, c1, 14, 3.6f, 0.52f, pr.Profile.sc * 0.65f, 0.85f);
+                        SpawnBurst("NukeHit2", pr.End, pr.Profile.tex2, pr.Profile.add, c2, 12, 4.4f, 0.44f, pr.Profile.sc * 0.38f, 0.75f);
+                    }
+                    _projectiles.RemoveAt(i);
+                }
+                else _projectiles[i] = pr;
+            }
+            for (int i = _groundCircles.Count - 1; i >= 0; i--)
+            {
+                var gc = _groundCircles[i];
+                gc.Age += dt;
+                float t = Mathf.Clamp01(gc.Age / Mathf.Max(0.05f, gc.Duration));
+                if (gc.Go != null)
+                {
+                    float sc = Mathf.Lerp(gc.StartScale, gc.EndScale, t);
+                    gc.Go.transform.localScale = new Vector3(sc, 1f, sc);
+                    gc.Go.transform.Rotate(0f, gc.SpinDeg * dt, 0f, Space.Self);
+                }
+                if (gc.Mat != null)
+                {
+                    float a = gc.BaseColor.a * (t < 0.2f ? t / 0.2f : Mathf.Clamp01(1f - (t - 0.2f) / 0.8f));
+                    Color c = new Color(gc.BaseColor.r, gc.BaseColor.g, gc.BaseColor.b, a);
+                    if (gc.Mat.HasProperty("_TintColor")) gc.Mat.SetColor("_TintColor", c);
+                    if (gc.Mat.HasProperty("_Color")) gc.Mat.color = c;
+                }
+                if (t >= 1f)
+                {
+                    if (gc.Go != null) Destroy(gc.Go);
+                    if (gc.Mat != null) Destroy(gc.Mat);
+                    _groundCircles.RemoveAt(i);
+                }
+                else _groundCircles[i] = gc;
+            }
+        }
+
+        private static Color ParseHex(string hex, Color fallback)
+        {
+            if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out Color c))
+                return c;
+            return fallback;
         }
 
         public async Task<Texture2D> LoadTextureAsync(string relPath)
@@ -119,16 +322,17 @@ namespace Elsaidy.Sro.World
             _skyDome = new GameObject("[SilkroadSkyDome]");
             _skyDome.transform.SetParent(transform, false);
 
-            // Vertex-colored gradient dome (deep azure zenith -> sunlit warm Silkroad horizon)
+            // Authentic Jangan daytime sky dome using ONLY Unlit/Texture + env/sro_sky_day.png!
             var gradGo = new GameObject("SkyGradient");
             gradGo.transform.SetParent(_skyDome.transform, false);
             var mf = gradGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = BuildInvertedSkySphere(220f, 20, 12);
+            mf.sharedMesh = BuildInvertedSkySphere(220f, 24, 14);
             var mr = gradGo.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            var gradMat = new Material(Shader.Find("Sprites/Default") ?? _unlitColorShader);
-            mr.material = gradMat;
+            _skyDomeTexMat = new Material(_unlitTexShader);
+            mr.material = _skyDomeTexMat;
+            _ = ApplySkyTextureAsync();
 
             // Drifting cloud ring layer (authentic sky/cloud1.png)
             var cloudGo = new GameObject("CloudLayer");
@@ -160,6 +364,7 @@ namespace Elsaidy.Sro.World
         private static Mesh BuildInvertedSkySphere(float radius, int lonSeg, int latSeg)
         {
             var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
             var cols = new List<Color>();
             var tris = new List<int>();
 
@@ -184,6 +389,7 @@ namespace Elsaidy.Sro.World
                     float u = (float)x / lonSeg;
                     float theta = u * Mathf.PI * 2f;
                     verts.Add(new Vector3(Mathf.Cos(theta) * cp * radius, sp * radius, Mathf.Sin(theta) * cp * radius));
+                    uvs.Add(new Vector2(u, v));
                     cols.Add(c);
                 }
             }
@@ -205,6 +411,7 @@ namespace Elsaidy.Sro.World
 
             var mesh = new Mesh { name = "SkyDome" };
             mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
             mesh.SetColors(cols);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
@@ -446,61 +653,135 @@ namespace Elsaidy.Sro.World
 
         public void SpawnHitSparks(Vector3 pos, bool crit)
         {
+            var prof = ResolveSkillProfile("hit_spark");
+            string tex = prof != null && !string.IsNullOrEmpty(prof.tex1) ? prof.tex1 : "fx/particles_v23/spark_radial.png";
             Color col = crit ? new Color(1f, 0.78f, 0.20f, 1f) : new Color(1f, 0.92f, 0.65f, 0.95f);
-            SpawnBurst("HitSparks", pos, "fx/particles_v23/spark_radial.png", true, col, crit ? 18 : 10, 3.8f, 0.32f, 0.42f, 0.8f);
+            SpawnBurst("HitSparks", pos, tex, true, col, crit ? 18 : 10, 3.8f, 0.32f, crit ? 0.56f : 0.40f, 0.8f);
         }
 
         public void SpawnSkillVfx(string skillOrGroup, Vector3 casterPos, Vector3 targetPos)
         {
-            string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
-            if (s.Contains("fire"))
+            var p = ResolveSkillProfile(skillOrGroup);
+            if (p != null && !string.IsNullOrEmpty(p.tex1))
             {
-                SpawnBurst("FireBurst", targetPos + Vector3.up * 1.1f, "fx/textures/fireball.png", true,
-                    new Color(1f, 0.42f, 0.10f, 0.95f), 18, 3.2f, 0.55f, 1.35f, 1.1f);
-                SpawnBurst("FireEmbers", casterPos + Vector3.up * 1.0f, "fx/textures/01sparkles.png", true,
-                    new Color(1f, 0.66f, 0.16f, 0.90f), 14, 2.8f, 0.65f, 0.36f, 0.9f);
+                Color c1 = ParseHex(p.c1, new Color(1f, 0.72f, 0.30f, 0.95f));
+                Color c2 = ParseHex(p.c2, new Color(1f, 0.92f, 0.65f, 0.90f));
+                float dur = Mathf.Clamp(p.dur, 0.38f, 1.5f);
+                float sc = Mathf.Clamp(p.sc, 0.9f, 3.2f);
+                string anc = p.anc ?? "target";
+
+                if (anc == "projectile" && (targetPos - casterPos).sqrMagnitude > 2.2f)
+                {
+                    // Multi-layered elemental projectile flying from caster to target + ground rune at caster
+                    if (!string.IsNullOrEmpty(p.ring))
+                        SpawnGroundMagicCircle(casterPos, p.ring, c1, 0.65f, 0.8f, sc * 0.95f, 110f);
+                    SpawnProjectile(casterPos + Vector3.up * 1.25f, targetPos + Vector3.up * 1.15f, p, 0.26f);
+                    return;
+                }
+                if (anc == "ground" || anc == "body")
+                {
+                    // Rotating Particles.pk2 ground magic circle + rising runes/shields/crystals (ZERO flat yellow sphere!)
+                    if (!string.IsNullOrEmpty(p.ring))
+                        SpawnGroundMagicCircle(casterPos, p.ring, c1, dur, 0.75f, sc * 1.15f, 95f);
+                    SpawnBurst("BuffLayer1", casterPos + Vector3.up * 1.1f, p.tex1, p.add, c1, 10, 1.6f, dur * 0.75f, sc * 0.55f, dur + 0.2f);
+                    if (!string.IsNullOrEmpty(p.tex2))
+                        SpawnBurst("BuffLayer2", casterPos + Vector3.up * 0.5f, p.tex2, p.add, c2, 14, 2.2f, dur * 0.85f, sc * 0.34f, dur + 0.2f);
+                    return;
+                }
+                if (anc == "weapon")
+                {
+                    // Imbue blade flourish around caster
+                    if (!string.IsNullOrEmpty(p.ring))
+                        SpawnGroundMagicCircle(casterPos, p.ring, c1, 0.75f, 0.65f, sc * 0.90f, 130f);
+                    SpawnBurst("ImbueBlade", casterPos + Vector3.up * 1.15f, p.tex1, p.add, c1, 10, 2.0f, dur * 0.7f, sc * 0.48f, dur + 0.2f);
+                    if (!string.IsNullOrEmpty(p.tex2))
+                        SpawnBurst("ImbueSwirl", casterPos + Vector3.up * 1.2f, p.tex2, p.add, c2, 12, 2.6f, dur * 0.6f, sc * 0.35f, dur + 0.2f);
+                    return;
+                }
+
+                // Weapon / melee multi-layered slash + sparks + subtle target ring
+                if (!string.IsNullOrEmpty(p.ring))
+                    SpawnGroundMagicCircle(targetPos, p.ring, c1, 0.50f, 0.5f, sc * 0.82f, 140f);
+                SpawnBurst("SkillSlash1", targetPos + Vector3.up * 1.15f, p.tex1, p.add, c1, 6, 1.2f, dur * 0.65f, sc * 0.95f, dur + 0.2f);
+                if (!string.IsNullOrEmpty(p.tex2))
+                    SpawnBurst("SkillSpark2", targetPos + Vector3.up * 1.1f, p.tex2, p.add, c2, 14, 4.4f, dur * 0.72f, sc * 0.32f, dur + 0.2f);
+                return;
             }
-            else if (s.Contains("light") || s.Contains("volt") || s.Contains("thunder"))
+
+            // Fallback (before patch v32 downloads)
+            SpawnBurst("FallbackSlash", targetPos + Vector3.up * 1.1f, "fx/particles_v23/spark_radial.png", true,
+                new Color(1f, 0.68f, 0.26f, 0.95f), 14, 3.8f, 0.42f, 0.75f, 0.7f);
+        }
+
+        private void SpawnProjectile(Vector3 start, Vector3 end, SkillVfxProfileDto profile, float duration)
+        {
+            var go = new GameObject("SkillProjectile");
+            go.transform.SetParent(transform, false);
+            go.transform.position = start;
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = 0.24f;
+            main.startSpeed = 0.2f;
+            main.startSize = Mathf.Clamp(profile.sc * 0.42f, 0.45f, 1.35f);
+            Color c1 = ParseHex(profile.c1, new Color(1f, 0.55f, 0.18f, 1f));
+            main.startColor = c1;
+            main.maxParticles = 24;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 55f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.18f;
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            psr.material = GetParticleMaterial(profile.tex1, profile.add, c1);
+            ps.Play();
+            _projectiles.Add(new ActiveProjectile { Go = go, Start = start, End = end, Age = 0f, Duration = duration, Profile = profile });
+        }
+
+        private void SpawnGroundMagicCircle(Vector3 pos, string texPath, Color color, float duration, float startScale, float endScale, float spinDeg)
+        {
+            var go = new GameObject("MagicCircle");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(pos.x, pos.y + 0.10f, pos.z);
+            go.transform.localScale = new Vector3(startScale, 1f, startScale);
+
+            var mf = go.AddComponent<MeshFilter>();
+            var q = new Mesh { name = "CircleQuad" };
+            q.vertices = new[] { new Vector3(-1f, 0f, -1f), new Vector3(1f, 0f, -1f), new Vector3(-1f, 0f, 1f), new Vector3(1f, 0f, 1f) };
+            q.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
+            q.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            q.RecalculateBounds();
+            mf.sharedMesh = q;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var mat = new Material(_additiveShader);
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", color);
+            if (mat.HasProperty("_Color")) mat.color = color;
+            if (!string.IsNullOrEmpty(texPath))
             {
-                SpawnBurst("LightningBolt", targetPos + Vector3.up * 1.3f, "fx/flipbooks/lightning_strike_a.png", true,
-                    new Color(0.75f, 0.92f, 1f, 1f), 6, 1.2f, 0.30f, 2.4f, 0.6f);
-                SpawnBurst("LightningSparks", targetPos + Vector3.up * 1.1f, "fx/textures/lightning_01.png", true,
-                    new Color(0.45f, 0.86f, 1f, 0.95f), 14, 4.6f, 0.35f, 0.72f, 0.8f);
+                if (_texCache.TryGetValue(texPath, out var tex) && tex != null) mat.mainTexture = tex;
+                else _ = AssignTextureAsync(mat, texPath);
             }
-            else if (s.Contains("cold") || s.Contains("ice") || s.Contains("frost"))
-            {
-                SpawnBurst("ColdRing", targetPos + Vector3.up * 0.25f, "fx/particles_v23/ring_01.png", true,
-                    new Color(0.42f, 0.86f, 1f, 0.92f), 4, 0.2f, 0.55f, 2.2f, 0.8f);
-                SpawnBurst("IceShards", targetPos + Vector3.up * 1.1f, "fx/particles_v23/spark_radial.png", true,
-                    new Color(0.68f, 0.94f, 1f, 0.95f), 16, 4.0f, 0.52f, 0.45f, 0.9f);
-            }
-            else if (s.Contains("heal") || s.Contains("buff") || s.Contains("shield") || s.Contains("defense"))
-            {
-                SpawnAuraRing(casterPos, new Color(1f, 0.86f, 0.35f, 0.95f), 1.0f);
-            }
-            else
-            {
-                // Bicheon golden-crimson slash arc burst + sparks
-                SpawnBurst("BicheonSlash", targetPos + Vector3.up * 1.2f, "fx/textures/cross-sword-001.png", true,
-                    new Color(1f, 0.64f, 0.22f, 1f), 5, 1.0f, 0.30f, 2.1f, 0.5f);
-                SpawnBurst("BicheonSparks", targetPos + Vector3.up * 1.1f, "fx/textures/01sparkles.png", true,
-                    new Color(1f, 0.34f, 0.18f, 0.95f), 16, 4.5f, 0.38f, 0.45f, 0.7f);
-            }
+            mr.sharedMaterial = mat;
+            _groundCircles.Add(new ActiveCircle { Go = go, Mat = mat, BaseColor = color, Age = 0f, Duration = duration, StartScale = startScale, EndScale = endScale, SpinDeg = spinDeg });
         }
 
         public void SpawnLevelUpAura(Vector3 pos)
         {
-            SpawnAuraRing(pos, new Color(1f, 0.88f, 0.30f, 1f), 1.6f);
-            SpawnBurst("LevelUpSparks", pos + Vector3.up * 0.4f, "fx/textures/eu_firework.png", true,
+            var p = ResolveSkillProfile("levelup");
+            SpawnGroundMagicCircle(pos, p != null ? p.ring : "vfx/sro_particles/rune_01ring.png", new Color(1f, 0.88f, 0.30f, 1f), 1.6f, 0.9f, 3.6f, 80f);
+            SpawnBurst("LevelUpSparks", pos + Vector3.up * 0.4f, p != null ? p.tex1 : "fx/textures/eu_firework.png", true,
                 new Color(1f, 0.92f, 0.48f, 1f), 26, 4.8f, 1.15f, 0.72f, 1.4f);
         }
 
         public void SpawnAuraRing(Vector3 pos, Color color, float duration)
         {
-            SpawnBurst("AuraRing", pos + Vector3.up * 0.35f, "fx/textures/magic-jin001.png", true,
-                color, 3, 0.9f, duration, 3.0f, duration + 0.3f);
-            SpawnBurst("AuraRise", pos + Vector3.up * 0.2f, "fx/textures/n-light-y.png", true,
-                color, 18, 2.6f, duration * 0.85f, 0.42f, duration + 0.3f);
+            var p = ResolveSkillProfile("force_buff");
+            SpawnGroundMagicCircle(pos, p != null ? p.ring : "vfx/sro_particles/rune_01ring.png", color, duration, 0.7f, 2.3f, 90f);
+            SpawnBurst("AuraRise", pos + Vector3.up * 0.25f, p != null ? p.tex2 : "fx/particles_v23/soft_glow_radial.png", true,
+                color, 16, 2.6f, duration * 0.82f, 0.40f, duration + 0.3f);
         }
 
         public void SetBerserkAura(Transform target, bool active)

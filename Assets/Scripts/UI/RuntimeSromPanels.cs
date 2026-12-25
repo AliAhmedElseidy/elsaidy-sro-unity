@@ -74,11 +74,12 @@ namespace Elsaidy.Sro.UI
         private int _pendingAddInt;
         private readonly List<GameObject> _char3dDynamic = new List<GameObject>();
 
-        // 3. Auto Config modal
+        // 3. Pro 4-Tab Macro modal (SETTINGS | ATTACK | BUFF | POTION)
         private GameObject _autoConfigModal;
-        private string _autoConfigTab = "combat";
-        private Image _autoTabCombatImg;
-        private Image _autoTabRecImg;
+        private string _autoConfigTab = "settings";
+        private readonly Image[] _macroTabImgs = new Image[4];
+        private int _macroAtkPage;
+        private int _macroBufPage;
         private RectTransform _autoConfigBody;
         private readonly List<GameObject> _autoConfigDynamic = new List<GameObject>();
 
@@ -482,25 +483,30 @@ namespace Elsaidy.Sro.UI
 
         #endregion
 
-        #region 3. Auto-Hunt & Auto-Potion Config Modal
+        #region 3. Pro 4-Tab Macro System (SETTINGS | ATTACK | BUFF | POTION — PC sBot / phBot Style)
 
         private void BuildAutoConfigModal()
         {
-            _autoConfigModal = CreateOrnatePanel("AutoConfigModal", _modalCanvasRoot, 0.22f, 0.17f, 0.78f, 0.83f, true);
-            var aHdr = CreateOrnateHeader(_autoConfigModal.transform, "AUTO-HUNT CONFIG", 0.015f, 0.86f, 0.985f, 0.97f);
+            _autoConfigModal = CreateOrnatePanel("AutoConfigModal", _modalCanvasRoot, 0.08f, 0.08f, 0.92f, 0.92f, true);
+            var aHdr = CreateOrnateHeader(_autoConfigModal.transform, "PRO MACRO  —  AUTO HUNT", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(aHdr, _autoConfigModal);
-            CreateThemedButton(_autoConfigModal.transform, "X", 0.90f, 0.872f, 0.972f, 0.958f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_autoConfigModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => _autoConfigModal.SetActive(false));
 
-            var cTab = CreateThemedButton(_autoConfigModal.transform, "COMBAT", 0.04f, 0.73f, 0.48f, 0.83f, SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _);
-            _autoTabCombatImg = cTab.GetComponent<Image>();
-            cTab.onClick.AddListener(() => { _autoConfigTab = "combat"; RefreshAutoConfigModal(); });
+            string[] tabs = { "SETTINGS", "ATTACK", "BUFF", "POTION" };
+            string[] keys = { "settings", "attack", "buff", "potion" };
+            for (int i = 0; i < 4; i++)
+            {
+                string k = keys[i];
+                float x0 = 0.025f + i * 0.242f;
+                var tb = CreateThemedButton(_autoConfigModal.transform, tabs[i], x0, 0.79f, x0 + 0.228f, 0.875f,
+                    i == 0 ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite,
+                    i == 0 ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _, 12);
+                _macroTabImgs[i] = tb.GetComponent<Image>();
+                tb.onClick.AddListener(() => { _autoConfigTab = k; RefreshAutoConfigModal(); });
+            }
 
-            var rTab = CreateThemedButton(_autoConfigModal.transform, "RECOVERY", 0.52f, 0.73f, 0.96f, 0.83f, SilkroadTheme.TabIdleSprite, SilkroadTheme.IvoryText, out _);
-            _autoTabRecImg = rTab.GetComponent<Image>();
-            rTab.onClick.AddListener(() => { _autoConfigTab = "recovery"; RefreshAutoConfigModal(); });
-
-            _autoConfigBody = CreateOrnateSlot("Body", _autoConfigModal.transform, 0.04f, 0.06f, 0.96f, 0.70f, false).GetComponent<RectTransform>();
+            _autoConfigBody = CreateOrnateSlot("Body", _autoConfigModal.transform, 0.025f, 0.045f, 0.975f, 0.772f, false).GetComponent<RectTransform>();
             _autoConfigModal.SetActive(false);
         }
 
@@ -510,65 +516,246 @@ namespace Elsaidy.Sro.UI
             bool next = !_autoConfigModal.activeSelf;
             CloseOtherModals(next ? _autoConfigModal : null);
             _autoConfigModal.SetActive(next);
-            if (next) RefreshAutoConfigModal();
+            if (next)
+            {
+                _autoConfigModal.transform.SetAsLastSibling();
+                _ = GameCatalogs.EnsureSkillNamesCatalogLoadedAsync(_cache);
+                RefreshAutoConfigModal();
+            }
         }
 
         private void RefreshAutoConfigModal()
         {
             foreach (var g in _autoConfigDynamic) Destroy(g);
             _autoConfigDynamic.Clear();
-            if (_world == null) return;
+            if (_world == null || _autoConfigBody == null) return;
 
-            if (_autoTabCombatImg != null) _autoTabCombatImg.sprite = _autoConfigTab == "combat" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
-            if (_autoTabRecImg != null) _autoTabRecImg.sprite = _autoConfigTab == "recovery" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
+            string[] keys = { "settings", "attack", "buff", "potion" };
+            for (int i = 0; i < 4; i++)
+                if (_macroTabImgs[i] != null)
+                    _macroTabImgs[i].sprite = _autoConfigTab == keys[i] ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
 
-            if (_autoConfigTab == "combat")
+            if (_autoConfigTab == "settings")
             {
-                AddConfigRow("Auto-Loot Nearby Drops", _world.AutoLootEnabled ? "ON" : "OFF", 0.70f, 0.92f,
-                    () => _world.SetAutoConfig(!_world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoHuntRadius, _world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, _world.AutoMpThreshold),
+                float r = _world.AutoHuntRadius;
+                AddConfigRow("Hunt Radius", $"{r:F0}m", 0.80f, 0.95f, () =>
+                {
+                    float nextR = r < 26f ? 35f : r < 42f ? 50f : r < 60f ? 70f : 20f;
+                    _world.SetMacroSettings(_world.AutoTargetEnabled, _world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoReturnNoPots, nextR);
+                }, true);
+                AddConfigRow("Auto-Target Nearest Monster", _world.AutoTargetEnabled ? "ON" : "OFF", 0.63f, 0.78f,
+                    () => _world.SetMacroSettings(!_world.AutoTargetEnabled, _world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoReturnNoPots, _world.AutoHuntRadius),
+                    _world.AutoTargetEnabled);
+                AddConfigRow("Auto-Loot Drops & Gold", _world.AutoLootEnabled ? "ON" : "OFF", 0.46f, 0.61f,
+                    () => _world.SetMacroSettings(_world.AutoTargetEnabled, !_world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoReturnNoPots, _world.AutoHuntRadius),
                     _world.AutoLootEnabled);
-                AddConfigRow("Auto-Berserk (at 5 Orbs)", _world.AutoZerkEnabled ? "ON" : "OFF", 0.42f, 0.64f,
-                    () => _world.SetAutoConfig(_world.AutoLootEnabled, !_world.AutoZerkEnabled, _world.AutoHuntRadius, _world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, _world.AutoMpThreshold),
+                AddConfigRow("Auto-Berserk (at 5 Orbs)", _world.AutoZerkEnabled ? "ON" : "OFF", 0.29f, 0.44f,
+                    () => _world.SetMacroSettings(_world.AutoTargetEnabled, _world.AutoLootEnabled, !_world.AutoZerkEnabled, _world.AutoReturnNoPots, _world.AutoHuntRadius),
                     _world.AutoZerkEnabled);
-                AddConfigRow("Hunt Radius", $"{_world.AutoHuntRadius:F0}m", 0.14f, 0.36f,
-                    () =>
-                    {
-                        float nextR = _world.AutoHuntRadius < 22f ? 30f : _world.AutoHuntRadius < 42f ? 50f : 15f;
-                        _world.SetAutoConfig(_world.AutoLootEnabled, _world.AutoZerkEnabled, nextR, _world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, _world.AutoMpThreshold);
-                    }, true);
+                AddConfigRow("Auto-Return When Potions = 0", _world.AutoReturnNoPots ? "ON" : "OFF", 0.12f, 0.27f,
+                    () => _world.SetMacroSettings(_world.AutoTargetEnabled, _world.AutoLootEnabled, _world.AutoZerkEnabled, !_world.AutoReturnNoPots, _world.AutoHuntRadius),
+                    _world.AutoReturnNoPots);
+
+                bool running = _world.AutoHuntEnabled;
+                var startBtn = CreateThemedButton(_autoConfigBody, running ? "■ STOP MACRO" : "▶ START MACRO",
+                    0.26f, 0.015f, 0.74f, 0.105f,
+                    running ? SilkroadTheme.RedButtonSprite : SilkroadTheme.GoldButtonSprite,
+                    running ? SilkroadTheme.IvoryText : new Color(0.10f, 0.07f, 0.03f), out _, 13);
+                startBtn.onClick.AddListener(() => { _world.ToggleAutoHunt(); RefreshAutoConfigModal(); });
+                _autoConfigDynamic.Add(startBtn.gameObject);
+            }
+            else if (_autoConfigTab == "attack")
+            {
+                BuildMacroSkillSplitTab(false);
+            }
+            else if (_autoConfigTab == "buff")
+            {
+                BuildMacroSkillSplitTab(true);
             }
             else
             {
-                AddConfigRow("Auto-HP Potion", _world.AutoHpPotEnabled ? "ON" : "OFF", 0.74f, 0.93f,
-                    () => _world.SetAutoConfig(_world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoHuntRadius, !_world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, _world.AutoMpThreshold),
-                    _world.AutoHpPotEnabled);
-                AddConfigRow("HP Threshold", $"< {_world.AutoHpThreshold}%", 0.52f, 0.71f,
-                    () =>
-                    {
-                        int cur = _world.AutoHpThreshold;
-                        int next = cur < 40 ? 50 : cur < 60 ? 70 : cur < 80 ? 85 : 30;
-                        _world.SetAutoConfig(_world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoHuntRadius, _world.AutoHpPotEnabled, next, _world.AutoMpPotEnabled, _world.AutoMpThreshold);
-                    }, true);
-                AddConfigRow("Auto-MP Potion", _world.AutoMpPotEnabled ? "ON" : "OFF", 0.28f, 0.47f,
-                    () => _world.SetAutoConfig(_world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoHuntRadius, _world.AutoHpPotEnabled, _world.AutoHpThreshold, !_world.AutoMpPotEnabled, _world.AutoMpThreshold),
-                    _world.AutoMpPotEnabled);
-                AddConfigRow("MP Threshold", $"< {_world.AutoMpThreshold}%", 0.06f, 0.25f,
-                    () =>
-                    {
-                        int cur = _world.AutoMpThreshold;
-                        int next = cur < 40 ? 50 : cur < 60 ? 70 : 30;
-                        _world.SetAutoConfig(_world.AutoLootEnabled, _world.AutoZerkEnabled, _world.AutoHuntRadius, _world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, next);
-                    }, true);
+                // POTION tab
+                int hpT = _world.AutoHpThreshold;
+                AddConfigRow("Auto HP Potion Threshold", (_world.AutoHpPotEnabled && hpT > 0) ? $"< {hpT}%" : "OFF", 0.76f, 0.93f, () =>
+                {
+                    int next = (!_world.AutoHpPotEnabled || hpT <= 0) ? 30 : hpT < 40 ? 50 : hpT < 60 ? 65 : hpT < 75 ? 80 : 0;
+                    _world.SetMacroPotions(next > 0, next > 0 ? next : 50, _world.AutoMpPotEnabled, _world.AutoMpThreshold, _world.AutoUniPillEnabled, _world.AutoPetRecoveryEnabled);
+                }, _world.AutoHpPotEnabled && hpT > 0);
+                int mpT = _world.AutoMpThreshold;
+                AddConfigRow("Auto MP Potion Threshold", (_world.AutoMpPotEnabled && mpT > 0) ? $"< {mpT}%" : "OFF", 0.54f, 0.71f, () =>
+                {
+                    int next = (!_world.AutoMpPotEnabled || mpT <= 0) ? 20 : mpT < 35 ? 40 : mpT < 55 ? 60 : mpT < 75 ? 80 : 0;
+                    _world.SetMacroPotions(_world.AutoHpPotEnabled, _world.AutoHpThreshold, next > 0, next > 0 ? next : 40, _world.AutoUniPillEnabled, _world.AutoPetRecoveryEnabled);
+                }, _world.AutoMpPotEnabled && mpT > 0);
+                AddConfigRow("Auto Universal Pill (Abnormal / Low HP)", _world.AutoUniPillEnabled ? "ON" : "OFF", 0.32f, 0.49f,
+                    () => _world.SetMacroPotions(_world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, _world.AutoMpThreshold, !_world.AutoUniPillEnabled, _world.AutoPetRecoveryEnabled),
+                    _world.AutoUniPillEnabled);
+                AddConfigRow("Auto Pet Recovery (When Active)", _world.AutoPetRecoveryEnabled ? "ON" : "OFF", 0.10f, 0.27f,
+                    () => _world.SetMacroPotions(_world.AutoHpPotEnabled, _world.AutoHpThreshold, _world.AutoMpPotEnabled, _world.AutoMpThreshold, _world.AutoUniPillEnabled, !_world.AutoPetRecoveryEnabled),
+                    _world.AutoPetRecoveryEnabled);
+            }
+        }
+
+        private List<string> CollectLearnedSkillsByKind(bool wantBuffs)
+        {
+            var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var list = new List<string>();
+            if (_world == null) return list;
+            foreach (string raw in _world.KnownSkills)
+            {
+                if (string.IsNullOrEmpty(raw)) continue;
+                string grp = WorldManager.StripSkillRankSuffix(raw);
+                string kind = GameCatalogs.GetSkillKind(grp);
+                if (kind == "passive") continue;
+                bool match = wantBuffs ? (kind == "buff" || kind == "imbue") : (kind == "attack" || kind == "imbue");
+                if (match && unique.Add(grp)) list.Add(grp);
+            }
+            list.Sort((a, b) => string.Compare(GameCatalogs.GetSkillDisplayName(a), GameCatalogs.GetSkillDisplayName(b), StringComparison.OrdinalIgnoreCase));
+            return list;
+        }
+
+        private void BuildMacroSkillSplitTab(bool isBuffTab)
+        {
+            var leftBox = CreateOrnateSlot("MacroLeft", _autoConfigBody, 0.015f, 0.025f, 0.49f, 0.975f, false);
+            var rightBox = CreateOrnateSlot("MacroRight", _autoConfigBody, 0.51f, 0.025f, 0.985f, 0.975f, true);
+            _autoConfigDynamic.Add(leftBox);
+            _autoConfigDynamic.Add(rightBox);
+
+            var learned = CollectLearnedSkillsByKind(isBuffTab);
+            const int perPage = 5;
+            int maxPage = Mathf.Max(0, (learned.Count - 1) / perPage);
+            int curPage = isBuffTab ? Mathf.Clamp(_macroBufPage, 0, maxPage) : Mathf.Clamp(_macroAtkPage, 0, maxPage);
+            if (isBuffTab) _macroBufPage = curPage; else _macroAtkPage = curPage;
+
+            CreateNormText(leftBox.transform, $"{(isBuffTab ? "LEARNED BUFFS" : "LEARNED SKILLS")} ({learned.Count})  •  P{curPage + 1}/{maxPage + 1}",
+                0.03f, 0.90f, 0.97f, 0.98f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 13);
+
+            int start = curPage * perPage;
+            int end = Mathf.Min(learned.Count, start + perPage);
+            for (int i = start; i < end; i++)
+            {
+                int r = i - start;
+                string gid = learned[i];
+                string disp = GameCatalogs.GetSkillDisplayName(gid);
+                string kind = GameCatalogs.GetSkillKind(gid);
+                float y1 = 0.88f - r * 0.155f;
+                var row = CreateOrnateSlot($"MS_{i}", leftBox.transform, 0.02f, y1 - 0.14f, 0.98f, y1, false);
+                var ico = CreateNormBox("Ico", row.transform, 0.02f, 0.12f, 0.15f, 0.88f, Color.clear).GetComponent<Image>();
+                ico.preserveAspect = true;
+                string ip = ResolveSkillIconPath(gid);
+                if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(ico, ip, null);
+
+                float txtMaxX = (!isBuffTab && kind == "imbue") ? 0.64f : 0.79f;
+                CreateNormText(row.transform, disp, 0.17f, 0.08f, txtMaxX, 0.92f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
+
+                string capGid = gid;
+                if (!isBuffTab && kind == "imbue")
+                {
+                    CreateThemedButton(row.transform, "IMB", 0.65f, 0.14f, 0.82f, 0.86f, SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 9)
+                        .onClick.AddListener(() => { _world.SetMacroImbue(capGid); RefreshAutoConfigModal(); });
+                    CreateThemedButton(row.transform, "+", 0.84f, 0.14f, 0.98f, 0.86f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 11)
+                        .onClick.AddListener(() => { _world.AddMacroAttackSkill(capGid); RefreshAutoConfigModal(); });
+                }
+                else
+                {
+                    CreateThemedButton(row.transform, "+", 0.81f, 0.14f, 0.97f, 0.86f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 12)
+                        .onClick.AddListener(() =>
+                        {
+                            if (isBuffTab) _world.AddMacroBuffSkill(capGid);
+                            else _world.AddMacroAttackSkill(capGid);
+                            RefreshAutoConfigModal();
+                        });
+                }
+            }
+
+            CreateThemedButton(leftBox.transform, "▲ PREV", 0.05f, 0.015f, 0.47f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+                .onClick.AddListener(() =>
+                {
+                    if (isBuffTab) { if (_macroBufPage > 0) _macroBufPage--; }
+                    else { if (_macroAtkPage > 0) _macroAtkPage--; }
+                    RefreshAutoConfigModal();
+                });
+            CreateThemedButton(leftBox.transform, "▼ NEXT", 0.53f, 0.015f, 0.95f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+                .onClick.AddListener(() =>
+                {
+                    if (isBuffTab) _macroBufPage++; else _macroAtkPage++;
+                    RefreshAutoConfigModal();
+                });
+
+            // RIGHT COLUMN: Imbue slot (ATTACK) + Ordered Queue (up to 8)
+            float qTop = 0.88f;
+            if (!isBuffTab)
+            {
+                string imbId = _world.MacroImbueSkill;
+                string imbTxt = string.IsNullOrEmpty(imbId) ? "AUTO-IMBUE: (None — tap IMB)" : $"AUTO-IMBUE: {GameCatalogs.GetSkillDisplayName(imbId)}";
+                var imbBox = CreateOrnateSlot("ImbSlot", rightBox.transform, 0.025f, 0.83f, 0.975f, 0.975f, !string.IsNullOrEmpty(imbId));
+                if (!string.IsNullOrEmpty(imbId))
+                {
+                    var ii = CreateNormBox("Ico", imbBox.transform, 0.02f, 0.14f, 0.14f, 0.86f, Color.clear).GetComponent<Image>();
+                    ii.preserveAspect = true;
+                    string ip = ResolveSkillIconPath(imbId);
+                    if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(ii, ip, null);
+                }
+                CreateNormText(imbBox.transform, imbTxt, string.IsNullOrEmpty(imbId) ? 0.04f : 0.16f, 0.10f, 0.78f, 0.90f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
+                if (!string.IsNullOrEmpty(imbId))
+                    CreateThemedButton(imbBox.transform, "CLR", 0.80f, 0.16f, 0.97f, 0.84f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 9)
+                        .onClick.AddListener(() => { _world.SetMacroImbue(string.Empty); RefreshAutoConfigModal(); });
+                qTop = 0.74f;
+                CreateNormText(rightBox.transform, $"ATTACK ROTATION ({_world.MacroAttackQueue.Count}/8)", 0.03f, 0.75f, 0.97f, 0.82f, 9, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
+            }
+            else
+            {
+                CreateNormText(rightBox.transform, $"AUTO-BUFF QUEUE ({_world.MacroBuffQueue.Count}/8)", 0.03f, 0.895f, 0.97f, 0.975f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 13);
+            }
+
+            var queue = isBuffTab ? _world.MacroBuffQueue : _world.MacroAttackQueue;
+            if (queue.Count == 0)
+            {
+                var empty = CreateNormText(rightBox.transform,
+                    isBuffTab ? "Tap + on buffs (Snow Shield, Flame Body,\nGrass Walk) to auto-cast & rebuff." : "Tap + on attack skills to build\nan ordered combo rotation.",
+                    0.06f, 0.25f, 0.94f, 0.65f, 11, SilkroadTheme.MutedText, TextAnchor.MiddleCenter);
+                empty.horizontalOverflow = HorizontalWrapMode.Wrap;
+                return;
+            }
+
+            float rowH = isBuffTab ? 0.106f : 0.088f;
+            for (int i = 0; i < queue.Count && i < 8; i++)
+            {
+                string qg = queue[i];
+                float y1 = qTop - i * rowH;
+                var row = CreateOrnateSlot($"MQ_{i}", rightBox.transform, 0.025f, y1 - (rowH - 0.010f), 0.975f, y1, false);
+                var qi = CreateNormBox("Ico", row.transform, 0.02f, 0.10f, 0.13f, 0.90f, Color.clear).GetComponent<Image>();
+                qi.preserveAspect = true;
+                string ip = ResolveSkillIconPath(qg);
+                if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(qi, ip, null);
+                CreateNormText(row.transform, $"{i + 1}. {GameCatalogs.GetSkillDisplayName(qg)}",
+                    0.15f, 0.06f, 0.66f, 0.94f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
+
+                int idx = i;
+                if (!isBuffTab)
+                {
+                    CreateThemedButton(row.transform, "▲", 0.67f, 0.12f, 0.76f, 0.88f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
+                        .onClick.AddListener(() => { _world.MoveMacroAttack(idx, -1); RefreshAutoConfigModal(); });
+                    CreateThemedButton(row.transform, "▼", 0.77f, 0.12f, 0.86f, 0.88f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
+                        .onClick.AddListener(() => { _world.MoveMacroAttack(idx, 1); RefreshAutoConfigModal(); });
+                    CreateThemedButton(row.transform, "X", 0.87f, 0.12f, 0.97f, 0.88f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 8)
+                        .onClick.AddListener(() => { _world.RemoveMacroAttackAt(idx); RefreshAutoConfigModal(); });
+                }
+                else
+                {
+                    CreateThemedButton(row.transform, "REMOVE", 0.73f, 0.12f, 0.97f, 0.88f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 8)
+                        .onClick.AddListener(() => { _world.RemoveMacroBuffAt(idx); RefreshAutoConfigModal(); });
+                }
             }
         }
 
         private void AddConfigRow(string label, string valText, float y0, float y1, Action onTap, bool highlight)
         {
             var row = CreateOrnateSlot("CfgRow", _autoConfigBody, 0.04f, y0, 0.96f, y1, highlight);
-            CreateNormText(row.transform, label, 0.04f, 0.10f, 0.66f, 0.90f, 14, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 18);
+            CreateNormText(row.transform, label, 0.04f, 0.10f, 0.66f, 0.90f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 16);
             var b = CreateThemedButton(row.transform, valText, 0.70f, 0.14f, 0.96f, 0.86f,
                 highlight ? SilkroadTheme.GoldButtonSprite : SilkroadTheme.DarkButtonSprite,
-                highlight ? new Color(0.10f, 0.07f, 0.03f) : SilkroadTheme.MutedText, out _, 13);
+                highlight ? new Color(0.10f, 0.07f, 0.03f) : SilkroadTheme.MutedText, out _, 12);
             b.onClick.AddListener(() => { onTap?.Invoke(); RefreshAutoConfigModal(); });
             _autoConfigDynamic.Add(row);
         }
@@ -955,7 +1142,7 @@ namespace Elsaidy.Sro.UI
                 else
                 {
                     bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
-                    AddPackCard("Delta: Media.pk2 UI & Item Tooltip Patch v31 (~205 KB)", pDone ? "INSTALLED" : "UPDATE",
+                    AddPackCard("Delta: Elsaidy Master 4-PK2 Patch v32 (~968 KB)", pDone ? "INSTALLED" : "UPDATE",
                         0.37f, 0.63f, pDone,
                         async () =>
                         {

@@ -25,6 +25,7 @@ public static class BuildScript
 
         EnsureMainScene();
         ConfigureAndroidPlayerSettings(versionCode, versionName);
+        ApplyAndroidAppIcon();
         ConfigureAndroidSigning();
         EnsureAlwaysIncludedShaders();
         AssetDatabase.SaveAssets();
@@ -187,6 +188,41 @@ public static class BuildScript
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
+    }
+
+    private static void ApplyAndroidAppIcon()
+    {
+        const string iconPath = "Assets/Textures/AppIcon.png";
+        if (!File.Exists(iconPath))
+        {
+            Debug.LogWarning($"[BuildScript] App icon missing at {iconPath}; using default.");
+            return;
+        }
+        AssetDatabase.ImportAsset(iconPath, ImportAssetOptions.ForceSynchronousImport);
+        var importer = AssetImporter.GetAtPath(iconPath) as TextureImporter;
+        if (importer != null)
+        {
+            importer.textureType = TextureImporterType.Default;
+            importer.mipmapEnabled = false;
+            importer.isReadable = true;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.SaveAndReimport();
+        }
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
+        if (tex == null)
+        {
+            Debug.LogWarning($"[BuildScript] Could not load Texture2D at {iconPath}");
+            return;
+        }
+        var sizes = PlayerSettings.GetIconSizesForTargetGroup(BuildTargetGroup.Android);
+        if (sizes != null && sizes.Length > 0)
+        {
+            var icons = new Texture2D[sizes.Length];
+            for (int i = 0; i < icons.Length; i++) icons[i] = tex;
+            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android, icons);
+            Debug.Log($"[BuildScript] Applied Android AppIcon.png ({tex.width}x{tex.height}) to {icons.Length} icon slots.");
+        }
     }
 
     private static void EnsureAlwaysIncludedShaders()

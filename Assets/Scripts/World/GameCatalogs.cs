@@ -130,12 +130,32 @@ namespace Elsaidy.Sro.World
         public ItemTooltipEntry[] items;
     }
 
+    [Serializable]
+    public class SkillNameEntry
+    {
+        public string k;
+        public string n;
+        public string kind; // "attack" | "buff" | "imbue" | "passive"
+        public string el;   // "fire" | "cold" | "light" | "bicheon" | "heuksal" | "pacheon" | "force" | "eu"
+    }
+
+    [Serializable]
+    public class SkillNamesCatalogDto
+    {
+        public int version;
+        public int count;
+        public SkillNameEntry[] skills;
+    }
+
     public static class GameCatalogs
     {
         private static Dictionary<string, ItemTooltipEntry> _itemTooltipMap;
         private static bool _tooltipCatalogLoading;
+        private static Dictionary<string, SkillNameEntry> _skillNameMap;
+        private static bool _skillNameCatalogLoading;
 
         public static bool HasItemTooltipCatalog => _itemTooltipMap != null && _itemTooltipMap.Count > 0;
+        public static bool HasSkillNamesCatalog => _skillNameMap != null && _skillNameMap.Count > 0;
 
         public static async System.Threading.Tasks.Task EnsureItemTooltipCatalogLoadedAsync(AssetCacheManager cache)
         {
@@ -143,25 +163,111 @@ namespace Elsaidy.Sro.World
             _tooltipCatalogLoading = true;
             try
             {
-                string json = await cache.LoadTextAsync("data/items_tooltip_catalog.json");
-                if (!string.IsNullOrEmpty(json))
-                {
-                    var dto = UnityEngine.JsonUtility.FromJson<ItemTooltipCatalogDto>(json);
-                    if (dto?.items != null && dto.items.Length > 0)
-                    {
-                        var map = new Dictionary<string, ItemTooltipEntry>(dto.items.Length, StringComparer.OrdinalIgnoreCase);
-                        for (int i = 0; i < dto.items.Length; i++)
-                        {
-                            var e = dto.items[i];
-                            if (e != null && !string.IsNullOrEmpty(e.id))
-                                map[e.id] = e;
-                        }
-                        _itemTooltipMap = map;
-                    }
-                }
+                var dto = await cache.LoadJsonAsync<ItemTooltipCatalogDto>("data/items_tooltip_catalog.json");
+                RegisterItemTooltips(dto);
             }
             catch { }
             finally { _tooltipCatalogLoading = false; }
+        }
+
+        public static void RegisterItemTooltips(ItemTooltipCatalogDto dto)
+        {
+            if (dto?.items == null || dto.items.Length == 0) return;
+            var map = new Dictionary<string, ItemTooltipEntry>(dto.items.Length, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < dto.items.Length; i++)
+            {
+                var e = dto.items[i];
+                if (e != null && !string.IsNullOrEmpty(e.id))
+                    map[e.id] = e;
+            }
+            _itemTooltipMap = map;
+        }
+
+        public static async System.Threading.Tasks.Task EnsureSkillNamesCatalogLoadedAsync(AssetCacheManager cache)
+        {
+            if (HasSkillNamesCatalog || _skillNameCatalogLoading || cache == null) return;
+            _skillNameCatalogLoading = true;
+            try
+            {
+                var dto = await cache.LoadJsonAsync<SkillNamesCatalogDto>("data/skill_names_en.json");
+                RegisterSkillNames(dto);
+            }
+            catch { }
+            finally { _skillNameCatalogLoading = false; }
+        }
+
+        public static void RegisterSkillNames(SkillNamesCatalogDto dto)
+        {
+            if (dto?.skills == null || dto.skills.Length == 0) return;
+            var map = new Dictionary<string, SkillNameEntry>(dto.skills.Length, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < dto.skills.Length; i++)
+            {
+                var e = dto.skills[i];
+                if (e != null && !string.IsNullOrEmpty(e.k) && !string.IsNullOrEmpty(e.n))
+                    map[e.k] = e;
+            }
+            _skillNameMap = map;
+        }
+
+        private static string StripTrailingRank(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            int idx = s.LastIndexOf('_');
+            if (idx > 0 && idx < s.Length - 1)
+            {
+                bool allDigits = true;
+                for (int i = idx + 1; i < s.Length; i++)
+                    if (!char.IsDigit(s[i])) { allDigits = false; break; }
+                if (allDigits) return s.Substring(0, idx);
+            }
+            return s;
+        }
+
+        public static bool TryGetSkillEntry(string idOrGroup, out SkillNameEntry entry)
+        {
+            entry = null;
+            if (string.IsNullOrEmpty(idOrGroup) || _skillNameMap == null) return false;
+            string raw = idOrGroup.Trim();
+            if (_skillNameMap.TryGetValue(raw, out entry)) return true;
+            string noRank = StripTrailingRank(raw);
+            if (!string.Equals(noRank, raw, StringComparison.OrdinalIgnoreCase) && _skillNameMap.TryGetValue(noRank, out entry)) return true;
+            return false;
+        }
+
+        public static string GetSkillDisplayName(string idOrGroup)
+        {
+            if (string.IsNullOrEmpty(idOrGroup)) return string.Empty;
+            if (TryGetSkillEntry(idOrGroup, out var e) && !string.IsNullOrEmpty(e.n)) return e.n;
+            string noRank = StripTrailingRank(idOrGroup.Trim());
+            if (TryFindSkillByGroup(noRank, out var sd) && !string.IsNullOrEmpty(sd.Name)) return sd.Name;
+            // Friendly fallback stripping raw ch_/eu_/_a suffixes
+            string clean = noRank.Replace("ch_", "").Replace("eu_", "");
+            if (clean.EndsWith("_a", StringComparison.OrdinalIgnoreCase) || clean.EndsWith("_b", StringComparison.OrdinalIgnoreCase)
+                || clean.EndsWith("_c", StringComparison.OrdinalIgnoreCase) || clean.EndsWith("_d", StringComparison.OrdinalIgnoreCase))
+                clean = clean.Substring(0, clean.Length - 2);
+            return FormatItemName(clean);
+        }
+
+        public static string GetSkillKind(string idOrGroup)
+        {
+            if (TryGetSkillEntry(idOrGroup, out var e) && !string.IsNullOrEmpty(e.kind))
+                return e.kind;
+            string s = (idOrGroup ?? string.Empty).ToLowerInvariant();
+            if (s.Contains("passive")) return "passive";
+            if (s.Contains("gigongta") || s.Contains("imbue")) return "imbue";
+            if (s.Contains("shield") || s.Contains("ganggi") || s.Contains("gongup") || s.Contains("gyeonggong") ||
+                s.Contains("gwantong") || s.Contains("icewall") || s.Contains("wall") || s.Contains("hwabyeok") ||
+                s.Contains("bingbyeok") || s.Contains("heal") || s.Contains("cure") || s.Contains("guard") ||
+                s.Contains("buff") || s.Contains("speedup") || s.Contains("harmony") || s.Contains("cycle") || s.Contains("call"))
+                return "buff";
+            return "attack";
+        }
+
+        public static string GetMallItemDisplayName(MallItemDef it)
+        {
+            if (!string.IsNullOrEmpty(it.ItemId) && TryGetItemTooltip(it.ItemId, out var tt) && !string.IsNullOrEmpty(tt.n))
+                return it.Qty > 1 ? $"{tt.n} x{it.Qty}" : tt.n;
+            return !string.IsNullOrEmpty(it.Label) ? it.Label : GetItemDisplayName(it.ItemId);
         }
 
         public static bool TryGetItemTooltip(string itemId, out ItemTooltipEntry entry)

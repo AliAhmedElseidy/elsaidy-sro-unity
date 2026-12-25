@@ -51,6 +51,17 @@ namespace Elsaidy.Sro.UI
         public static Sprite TitleRibbonSprite { get; private set; }
         public static Sprite MallFrameSprite { get; private set; }
         public static bool UsingMediaV31Skins { get; private set; }
+
+        // Run #32 Media.pk2 Social/Chat/Fortress/Macro sprites
+        public static Sprite ChatDarkBgSprite { get; private set; }
+        public static Sprite IcoGuildSprite { get; private set; }
+        public static Sprite IcoPartySprite { get; private set; }
+        public static Sprite IcoTradeSprite { get; private set; }
+        public static Sprite IcoStallSprite { get; private set; }
+        public static Sprite IcoQuestSprite { get; private set; }
+        public static Sprite IcoFortressSprite { get; private set; }
+        public static Sprite IcoMacroSprite { get; private set; }
+        public static bool UsingMediaV32Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -111,7 +122,7 @@ namespace Elsaidy.Sro.UI
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
             if (cache == null) return;
-            if (!forceReload && _mediaLoadStarted && UsingMediaV31Skins) return;
+            if (!forceReload && _mediaLoadStarted && UsingMediaV32Skins) return;
             _mediaLoadStarted = true;
             try
             {
@@ -215,6 +226,17 @@ namespace Elsaidy.Sro.UI
                 var a31R = await cache.LoadSpriteAsync("ui/sro_ui/v31_arrow_right.png");
                 if (a31L != null) OuterArrowLeftSprite = a31L;
                 if (a31R != null) OuterArrowRightSprite = a31R;
+
+                // Run #32 Dark PC vSRO chat frame & social/fortress/macro icons (overrides light-grey v31_chat_bg)
+                var c32 = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v32_chat_bg.png", new Vector4(6, 6, 6, 6));
+                if (c32 != null) { ChatDarkBgSprite = c32; ChatBgSprite = c32; UsingMediaV32Skins = true; }
+                IcoGuildSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_guild.png") ?? IcoGuildSprite;
+                IcoPartySprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_party.png") ?? IcoPartySprite;
+                IcoTradeSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_trade.png") ?? IcoTradeSprite;
+                IcoStallSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_stall.png") ?? IcoStallSprite;
+                IcoQuestSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_quest.png") ?? IcoQuestSprite;
+                IcoFortressSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_fortress.png") ?? IcoFortressSprite;
+                IcoMacroSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_macro.png") ?? IcoMacroSprite;
 
                 onLoaded?.Invoke();
             }

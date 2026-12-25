@@ -295,12 +295,13 @@ namespace Elsaidy.Sro.UI
             CreateThemedButton(rightPanel.transform, "▼", 0.964f, 0.015f, 0.996f, 0.10f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
                 .onClick.AddListener(() => HandleSkillScrollDelta(0.24f));
 
-            // BOTTOM INSPECT & ASSIGN BAR
+            // BOTTOM INSPECT & ASSIGN BAR (strict bounds so text never collides with LEARN/UPGRADE!)
             var inspect = CreateOrnateSlot("InspectBar", _sklModal.transform, 0.285f, 0.035f, 0.982f, 0.162f, false);
             _sklInspectText = CreateNormText(inspect.transform, "Tap any skill icon above to inspect, upgrade, or assign.",
-                0.02f, 0.10f, 0.44f, 0.90f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
+                0.02f, 0.08f, 0.43f, 0.92f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
             _sklInspectText.supportRichText = true;
             _sklInspectText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _sklInspectText.verticalOverflow = VerticalWrapMode.Truncate;
 
             _sklLearnBtn = CreateThemedButton(inspect.transform, "LEARN", 0.45f, 0.16f, 0.60f, 0.84f,
                 SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _sklLearnBtnText, 11);
@@ -374,12 +375,15 @@ namespace Elsaidy.Sro.UI
         private string ResolveSkillDisplayName(string idOrGroup)
         {
             if (string.IsNullOrEmpty(idOrGroup)) return string.Empty;
+            if (GameCatalogs.HasSkillNamesCatalog)
+            {
+                string en = GameCatalogs.GetSkillDisplayName(idOrGroup);
+                if (!string.IsNullOrEmpty(en)) return en;
+            }
             if (_skillNameLookup.TryGetValue(idOrGroup, out string n)) return n;
             string baseId = WorldManager.StripSkillRankSuffix(idOrGroup);
             if (_skillNameLookup.TryGetValue(baseId, out n)) return n;
-            if (GameCatalogs.TryFindSkillByGroup(baseId, out var sd) && !string.IsNullOrEmpty(sd.Name))
-                return sd.Name;
-            return baseId;
+            return GameCatalogs.GetSkillDisplayName(baseId);
         }
 
         private async void EnsureSkillCatalogLoadedAsync()
@@ -669,7 +673,7 @@ namespace Elsaidy.Sro.UI
                         _world.LearnSkill(reqId);
                     };
 
-                    var nm = CreateNormText(tile.transform, sk.n, 0.04f, 0.02f, 0.58f, 0.24f, 7, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 5, 8);
+                    var nm = CreateNormText(tile.transform, ResolveSkillDisplayName(sk.g), 0.04f, 0.02f, 0.58f, 0.24f, 7, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 5, 8);
                     nm.raycastTarget = false;
                     nm.verticalOverflow = VerticalWrapMode.Truncate;
                 }
@@ -697,7 +701,8 @@ namespace Elsaidy.Sro.UI
             }
             int curLv = _world.GetLearnedSkillLevel(_selectedSkillEntry.g);
             bool learned = curLv > 0;
-            _sklInspectText.text = $"<color=#f5d67a>{_selectedSkillEntry.n}</color>  {(learned ? $"<color=#7ef7a5>Lv.{curLv}/{_selectedSkillEntry.max}</color>" : $"0/{_selectedSkillEntry.max}")}\nReq Mastery Lv.{_selectedSkillEntry.req}  •  {_selectedSkillEntry.sp:N0} SP  •  CD {_selectedSkillEntry.cd:F1}s";
+            string enName = ResolveSkillDisplayName(_selectedSkillEntry.g);
+            _sklInspectText.text = $"<color=#f5d67a>{enName}</color>  {(learned ? $"<color=#7ef7a5>Lv.{curLv}/{_selectedSkillEntry.max}</color>" : $"0/{_selectedSkillEntry.max}")}\nReq Mastery Lv.{_selectedSkillEntry.req}  •  {_selectedSkillEntry.sp:N0} SP  •  CD {_selectedSkillEntry.cd:F1}s";
             if (_sklLearnBtnText != null) _sklLearnBtnText.text = learned ? "UPGRADE" : "LEARN";
         }
 
@@ -1000,7 +1005,8 @@ namespace Elsaidy.Sro.UI
                 ico.preserveAspect = true;
                 ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.ItemId, _world.SelfGender), null);
 
-                CreateNormText(card.transform, it.Label, 0.33f, 0.60f, 0.96f, 0.92f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
+                string mallLabel = GameCatalogs.GetMallItemDisplayName(it);
+                CreateNormText(card.transform, mallLabel, 0.33f, 0.60f, 0.96f, 0.92f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
                 CreateNormText(card.transform, $"{it.Jade:N0} Silk", 0.33f, 0.36f, 0.96f, 0.60f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
 
                 bool canPreview = it.ItemId.StartsWith("avatar_", StringComparison.OrdinalIgnoreCase);
@@ -1164,9 +1170,15 @@ namespace Elsaidy.Sro.UI
                 return;
             }
 
-            // 3. Default NPC dialog greeting
-            var greet = CreateNormText(_npcBodyArea, $"\"Greetings, traveler! Welcome to {_world.ZoneName}.\"",
-                0.08f, 0.45f, 0.92f, 0.80f, 16, ColText, TextAnchor.MiddleCenter, FontStyle.Italic, 11, 20);
+            // 3. Default NPC dialog greeting (friendly Magic POP Guide override!)
+            bool isMagicPop = (!string.IsNullOrEmpty(npcId) && npcId.IndexOf("avatar", StringComparison.OrdinalIgnoreCase) >= 0)
+                           || (!string.IsNullOrEmpty(_activeNpc.Name) && (_activeNpc.Name.IndexOf("AvatarNpcGuide", StringComparison.OrdinalIgnoreCase) >= 0 || _activeNpc.Name.IndexOf("Magic POP", StringComparison.OrdinalIgnoreCase) >= 0));
+            if (isMagicPop) _npcTitleText.text = "Magic POP Guide";
+            string greetText = isMagicPop
+                ? "\"Welcome to Jangan, hero! I am the Magic POP Guide.\nOpen the F10 Item Mall anytime to preview & claim avatars, pets, and rare treasures!\""
+                : $"\"Greetings, traveler! Welcome to {_world.ZoneName}.\"";
+            var greet = CreateNormText(_npcBodyArea, greetText,
+                0.08f, 0.45f, 0.92f, 0.80f, 15, ColText, TextAnchor.MiddleCenter, FontStyle.Italic, 11, 20);
             greet.horizontalOverflow = HorizontalWrapMode.Wrap;
             var okBtn = CreateNormButton(_npcBodyArea, "CLOSE", 0.36f, 0.12f, 0.64f, 0.28f, ColGold, new Color(0.08f, 0.09f, 0.11f), out _);
             okBtn.onClick.AddListener(() => _npcModal.SetActive(false));

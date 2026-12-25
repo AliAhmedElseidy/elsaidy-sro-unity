@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #31** (`2026-12-25`)
+> Last updated: **Run #32** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -51,14 +51,15 @@
   - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
   - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
 - **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
-  - **`ui_patch_v31.zip` (Delta Patch v31, Latest)**: **35 files, `209,700` bytes (`204.8 KB`)**, `stamp: ui_patch_v31.done`, `required: true` — unified `Media.pk2` UI pack (13 `v31_*.png` incl. circular alpha-masked Zerk crystal orbs, equip/alchemy backdrops, tooltip card, chat frame, EXP fill, gold badge, title ribbon, golden arrows, Mall frame + all 21 `v30_*.png` 9-slice skins) + **`data/items_tooltip_catalog.json`** (**`2,860` real vSRO items**, `957.1 KB`). Existing `v2–v5` installs skip the 350 MB base pack completely!
+  - **`elsaidy_master_patch_v32_r2.zip` (Master Delta Patch v32, Latest)**: **72 files, `990,923` bytes (`967.7 KB`)**, `id: elsaidy_master_patch_v32`, `stamp: elsaidy_master_patch_v32.done`, `required: true` — `Particles.pk2` alpha-fixed VFX (**`61`** PNGs under `vfx/sro_particles/*.png`), **`data/skill_vfx_manifest.json`** (**`26`** profiles mapped to verified `base.glb` clips: `41` CH / `56` EU), **`data/skill_names_en.json`** (**`3,703`** real English skill names), **`env/sro_sky_day.png`** (`512×256` daytime azure sky + cumulus clouds), **`ui/sro_ui/v32_chat_bg.png`** (dark obsidian-gold PC vSRO chat box), and 7 social/fortress/macro icons (`v32_ico_*.png`). *(Published under `_r2` filename to bypass Cloudflare's immutable edge cache of an earlier `950,378`-byte build; `HTTP/2 200` `content-length: 990923`.)*
+  - `ui_patch_v31.zip` (Delta Patch v31, still active in `"patches"`): **35 files, `209,700` bytes (`204.8 KB`)**, `stamp: ui_patch_v31.done`, `required: true` — unified `Media.pk2` UI pack (13 `v31_*.png` + all 21 `v30_*.png`) + **`data/items_tooltip_catalog.json`** (**`2,860` real vSRO items**, `957.1 KB`). Existing `v31` installs skip both the 350 MB base pack and `v31`, downloading **only `v32` (~968 KB)**!
   - `ui_patch_v30.zip` (superseded Delta Patch v30): **21 files, `68,448` bytes (`66.8 KB`)**, kept on disk for backward compatibility.
   - `jangan_full_v5.zip`: **2,877 files, `366,985,524` bytes (`349.98 MB`)**, `required: true` (permanent base pack) — unified full Jangan pack + Run #27: 44 authentic `Media.pk2` `ui/sro_menu/` assets + horse/pet SFX + all v4 assets.
   - `jangan_full_v4.zip`: **2,830 files, `365,957,454` bytes (`349.00 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v3.zip`: **2,827 files, `365,937,115` bytes (`348.98 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v2.zip`: **2,678 files, `305,403,723` bytes (`291.26 MB`)**, kept on disk for backward compatibility.
   - `jangan_core_v3.zip`: **1,863 files, `64,910,908` bytes (`61.90 MB`)**, `required: false` — lite fallback pack kept on disk for older APKs.
-  - `packs.json`: `version: 9`, lists permanent base `jangan_full_v5`, optional `jangan_core_v3`, and `"patches": [ui_patch_v31]`.
+  - `packs.json`: `version: 10`, lists permanent base `jangan_full_v5`, optional `jangan_core_v3`, and `"patches": [ui_patch_v31, elsaidy_master_patch_v32]`.
   - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
 - **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
   - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).
@@ -125,7 +126,7 @@ Preserves `UnityEngine.PhysicsModule`, `UnityEngine.AnimationModule`, `UnityEngi
 
 ## 4. CRITICAL DO-NOT-BREAK GUARDRAILS
 
-1. **NEVER add `"Standard"` or `"Legacy Shaders/Diffuse"` to `m_AlwaysIncludedShaders`:** It explodes shader variants and hangs GitHub Actions CI for 39+ minutes. Keep ONLY the 6 lightweight shaders in `BuildScript.cs`: `UI/Default`, `Sprites/Default`, `Unlit/Color`, `Unlit/Texture`, `Unlit/Transparent Cutout`, `Mobile/Diffuse`.
+1. **NEVER add `"Standard"` or `"Legacy Shaders/Diffuse"` to `m_AlwaysIncludedShaders`:** It explodes shader variants and hangs GitHub Actions CI for 39+ minutes. Keep ONLY the 8 lightweight shaders in `BuildScript.cs`: `UI/Default`, `Sprites/Default`, `Unlit/Color`, `Unlit/Texture`, `Unlit/Transparent Cutout`, `Mobile/Diffuse`, `Mobile/Particles/Additive`, `Mobile/Particles/Alpha Blended`.
 2. **NEVER use `VerticalLayoutGroup`, `HorizontalLayoutGroup`, `GridLayoutGroup`, `ContentSizeFitter`, `ScrollRect`, or `Mask` in programmatic UI:** Causes Run #8-style blank screens / clipping / GC spikes on Android. Always use normalized `anchorMin`/`anchorMax` inside `SafeAreaFitter`.
 3. **Preserve `Assets/link.xml`:** Removing `PhysicsModule` breaks `CapsuleCollider`; removing `System.IO.Compression*` breaks ZIP pack extraction; removing `glTFast`/`Ktx` breaks `.glb`/KTX2 models on IL2CPP.
 4. **Keep `raycastTarget = false` on non-interactive UI & keep `DynamicHudCanvas` without a `GraphicRaycaster`:** Critical for mobile touch FPS.
@@ -221,7 +222,9 @@ const cfg = JSON.parse(fs.readFileSync("/opt/sro-mobile/app/server/config.json",
 - **Run #17**: `CharacterVisualComposer.cs` (43-joint `Bip01` skinned Avatar/Armor retargeting + weapons/shields/wings in world & 3D Profile), tier-stripping `GameCatalogs.cs`, fixed `24×24` map player arrow, `HasLearnedSkillGroup()` guard against `ERR_UNKNOWN_SKILL`, `"Elsaidy"` upgraded to Lv.80 + Admiral Avatar + Elysium Pegasus gear.
 - **Run #18**: Permanent VPS Android release keystore generated (never committed), GitHub Actions auto-versioning (`BuildInfo.cs`) + optional keystore signing + rolling `latest` GitHub Release (`Elsaidy.apk` + `app-version.json`), `AppUpdater.cs` + `ElsaidyUpdate.androidlib` + dependency-free `UpdateFileProvider.java`, Login & Settings → `ACCOUNT` auto-update UI, and this handoff guide.
 
-### Next Roadmap
+- **Run #32 (latest)**: Master 4-PK2 Delta Patch `elsaidy_master_patch_v32_r2.zip` (`990,923` B / `967.7 KB`, 72 files, `packs.json` v10, keeps `ui_patch_v31`): `61` alpha-fixed `Particles.pk2` PNGs (`vfx/sro_particles/`), `data/skill_vfx_manifest.json` (`26` profiles mapped to verified `base.glb` clips: `41` CH / `56` EU), `data/skill_names_en.json` (`3,703` English skill names), `env/sro_sky_day.png` (`Unlit/Texture` sky dome), dark `ui/sro_ui/v32_chat_bg.png`, and 7 social/fortress/macro icons (`v32_ico_*.png`). Official `Assets/Textures/AppIcon.png` (`512×512`) applied cleanly via `BuildScript.ApplyAndroidAppIcon()`. `GameCatalogs.cs` decoupled from `UnityEngine` (via `AssetCacheManager.LoadJsonAsync<T>`). Multi-layered projectiles + ground magic circles + verified `base.glb` clips in `VfxManager.cs`. Pro 4-Tab Macro (`SETTINGS | ATTACK | BUFF | POTION`), dark PC vSRO chat box (`ALL`/`PARTY`/`GUILD`/`GLOBAL` + `TYPE`), English skill/Mall names everywhere, `SKL` inspect bar & Magic POP greeting fixes, direct 3D NPC tap auto-walk + auto-open, `SphereCastNonAlloc` camera collision, and `SaveCharStatsCache`/`LoadCharStatsCache` real Gold/MaxHP/MaxMP on Character Select.
+
+### Next Roadmap (Run #33+)
 1. **Unique Bosses UI**: Spawn/kill announcements, boss tracker tab on Map/Menu, crown nameplate badge & drop banner for Tiger Girl / Uruchi / Isyutaru / Lord Yarkan / Demon Shaitan.
 2. **Job System (Trader / Hunter / Thief)**: Job suit visual switching via `CharacterVisualComposer`, caravan/NPC trade UI, wanted star/rank HUD badges.
 3. **Alchemy +1..+12 Weapon/Armor Glow**: Socketed/additive particle & emissive shader glow tiers matched to item `optLevel` (using lightweight particle/unlit materials — never `Standard`!).

@@ -334,7 +334,7 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "ui_patch_v31.done";
+        public const string LatestDeltaStampName = "elsaidy_master_patch_v32.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 

@@ -116,6 +116,14 @@ namespace Elsaidy.Sro.World
             return HasStamp(st);
         }
 
+        public async Task<T> LoadJsonAsync<T>(string relativeAssetPath) where T : class
+        {
+            string json = await LoadTextAsync(relativeAssetPath);
+            if (string.IsNullOrEmpty(json)) return null;
+            try { return JsonUtility.FromJson<T>(json); }
+            catch { return null; }
+        }
+
         public bool HasAnyBasePackInstalled()
         {
             return HasStamp("jangan_full_v5.done") || HasStamp("jangan_full_v4.done") || HasStamp("jangan_full_v3.done") || HasStamp("jangan_full_v2.done");

@@ -150,14 +150,15 @@ namespace Elsaidy.Sro.World
                     loadedDress = true;
             }
 
-            // Weapon attachment (Bip01 R HandMid / Bip01 R Hand) + Alchemy Glow (+5/+7/+9+) & Slash Trail
+            // Weapon attachment + exact bone grip orientation + Alchemy Glow (+5/+7/+9+) & Slash Trail
             TrailRenderer newTrail = null;
             if (equip.weapon != null && !string.IsNullOrEmpty(equip.weapon.itemId) &&
                 GameCatalogs.ResolveWeaponGlb(equip.weapon.itemId, out string wRel))
             {
                 if (version != _applyVersion || _charModelRoot == null) { DestroyList(newParts); return; }
+                ResolveWeaponAttachment(equip.weapon.itemId, out string[] boneCands, out Vector3 wPos, out Quaternion wRot);
                 var weaponHost = await LoadBoneAttachmentAsync(equip.weapon.itemId, wRel,
-                    new[] { "Bip01 R HandMid", "Bip01 R Hand" }, Vector3.zero, Quaternion.identity, newParts);
+                    boneCands, wPos, wRot, newParts);
                 if (weaponHost != null)
                 {
                     VfxManager.AttachWeaponEnhancementFx(weaponHost, equip.weapon.plus, _cache, out newTrail);
@@ -323,6 +324,35 @@ namespace Elsaidy.Sro.World
             {
                 Debug.LogWarning($"[CharacterVisualComposer] Attach error ({relPath}): {ex.Message}");
                 return null;
+            }
+        }
+
+        private static void ResolveWeaponAttachment(string itemId, out string[] boneCandidates, out Vector3 localPos, out Quaternion localRot)
+        {
+            string low = (itemId ?? string.Empty).ToLowerInvariant();
+            localPos = Vector3.zero;
+            // Verified against chinaman_bogy/base.glb Bip01 R HandMid (+Y = forward out of fist, +Z = up across knuckles)
+            // and weapon GLB ai_start->ai_end axis (+Z). Rotating -90 on X aligns the blade straight forward/outward!
+            if (low.Contains("bow") || low.Contains("cbow"))
+            {
+                boneCandidates = new[] { "Bip01 L Hand", "Bip01 L Forearm" };
+                localRot = Quaternion.Euler(90f, 180f, 180f);
+            }
+            else if (low.Contains("spear") || low.Contains("glavie") || low.Contains("tblade"))
+            {
+                boneCandidates = new[] { "Bip01 R HandMid", "Bip01 R Hand" };
+                localRot = Quaternion.Euler(-90f, 180f, 180f);
+            }
+            else if (low.Contains("blade"))
+            {
+                boneCandidates = new[] { "Bip01 R HandMid", "Bip01 R Hand" };
+                localRot = Quaternion.Euler(-88.41f, 93.46f, -92.67f);
+            }
+            else
+            {
+                // Chinese / European swords, daggers, staves: align +Z blade straight along Bip01 R HandMid +Y forward
+                boneCandidates = new[] { "Bip01 R HandMid", "Bip01 R Hand" };
+                localRot = Quaternion.Euler(-90f, 0f, 0f);
             }
         }
 

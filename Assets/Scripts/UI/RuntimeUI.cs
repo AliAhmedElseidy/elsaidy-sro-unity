@@ -110,6 +110,7 @@ namespace Elsaidy.Sro.UI
         private GameObject _backdrop;
         private Image _lobbyArtImg;
         private RectTransform _lobbyArtRt;
+        private Image _enteringArtImg;
 
         // Core screens
         private GameObject _loginPanel;
@@ -528,6 +529,9 @@ namespace Elsaidy.Sro.UI
             if (_dynamicHudRoot != null) _dynamicHudRoot.gameObject.SetActive(isHud);
             if (!isHud)
             {
+                LoadLobbyArtAsync(mode == ScreenMode.CharSelect || mode == ScreenMode.CreateChar
+                    ? "ui/sro_art/charselect_bg.jpg"
+                    : "ui/sro_art/login_bg.jpg");
                 CloseOtherModals(null);
                 if (_chatDrawer != null) _chatDrawer.SetActive(false);
                 if (_sleepOverlay != null) _sleepOverlay.SetActive(false);
@@ -1184,6 +1188,12 @@ namespace Elsaidy.Sro.UI
             _enteringFadeOverlay.GetComponent<Image>().raycastTarget = true;
             _enteringFadeGroup = _enteringFadeOverlay.AddComponent<CanvasGroup>();
             _enteringFadeGroup.alpha = 1f;
+            var artGo = CreateNormBox("LoadingArt", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, Color.clear);
+            _enteringArtImg = artGo.GetComponent<Image>();
+            _enteringArtImg.preserveAspect = false;
+            _enteringArtImg.raycastTarget = false;
+            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.02f, 0.03f, 0.06f, 0.55f));
+            shade.GetComponent<Image>().raycastTarget = false;
             CreateNormText(_enteringFadeOverlay.transform, "ENTERING JANGAN...",
                 0.20f, 0.46f, 0.80f, 0.58f, 28, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 16, 36);
             CreateNormText(_enteringFadeOverlay.transform, "Preparing terrain & authentic Silkroad assets",
@@ -1199,6 +1209,7 @@ namespace Elsaidy.Sro.UI
             _enteringFadeAlpha = 1f;
             _enteringFadeHold = 2.5f;
             _waitingForCenterChunk = true;
+            LoadEnteringArtAsync();
             _enteringFadingOut = false;
         }
 
@@ -1578,11 +1589,19 @@ namespace Elsaidy.Sro.UI
 
         private void OnLogoutClicked() { _ws.Disconnect(); _world.ClearWorld(); _api.Logout(_ => { _selectedCharId = null; ShowScreen(ScreenMode.Login); }); }
 
-        private async void LoadLobbyArtAsync()
+        private async void LoadLobbyArtAsync(string preferredPath = "ui/sro_art/login_bg.jpg")
         {
             if (_cache == null || _lobbyArtImg == null) return;
-            var sp = await _cache.LoadSpriteAsync("ground/baked/jangan/s_3_2.jpg");
+            var sp = await _cache.LoadSpriteAsync(preferredPath);
+            if (sp == null) sp = await _cache.LoadSpriteAsync("ground/baked/jangan/s_3_2.jpg");
             if (sp != null && _lobbyArtImg != null) { _lobbyArtImg.sprite = sp; _lobbyArtImg.color = Color.white; }
+        }
+
+        private async void LoadEnteringArtAsync()
+        {
+            if (_cache == null || _enteringArtImg == null) return;
+            var sp = await _cache.LoadSpriteAsync("ui/sro_art/loading_jangan.jpg");
+            if (sp != null && _enteringArtImg != null) { _enteringArtImg.sprite = sp; _enteringArtImg.color = Color.white; }
         }
 
         private void HandleLoadingProgress(bool visible, float progress, string label)
@@ -1928,7 +1947,9 @@ namespace Elsaidy.Sro.UI
         {
             if (dto == null) return;
             string col = string.Equals(dto.ch, "system", StringComparison.OrdinalIgnoreCase) ? "#e5c87b" : "#f0eee6";
-            string line = $"<color={col}>[{dto.ch}]</color> {dto.from}: {dto.text}";
+            string fixedText = ArabicFixer.Fix(dto.text ?? string.Empty);
+            string fixedFrom = ArabicFixer.Fix(dto.from ?? string.Empty);
+            string line = $"<color={col}>[{dto.ch}]</color> {fixedFrom}: {fixedText}";
             if (string.Equals(dto.ch, "system", StringComparison.OrdinalIgnoreCase)) { _chatSys.Add(line); if (_chatSys.Count > 30) _chatSys.RemoveAt(0); }
             _chatAll.Add(line); if (_chatAll.Count > 30) _chatAll.RemoveAt(0);
             RefreshChatViews();
@@ -1937,8 +1958,10 @@ namespace Elsaidy.Sro.UI
         private void HandleChatPm(ChatPmDto dto)
         {
             if (dto == null) return;
-            string pfx = dto.kind == "out" ? $"To {dto.peer}" : $"From {dto.peer}";
-            string line = $"<color=#d98eff>[PM]</color> {pfx}: {dto.text}";
+            string fixedPeer = ArabicFixer.Fix(dto.peer ?? string.Empty);
+            string fixedText = ArabicFixer.Fix(dto.text ?? string.Empty);
+            string pfx = dto.kind == "out" ? $"To {fixedPeer}" : $"From {fixedPeer}";
+            string line = $"<color=#d98eff>[PM]</color> {pfx}: {fixedText}";
             _chatPm.Add(line); if (_chatPm.Count > 30) _chatPm.RemoveAt(0);
             _chatAll.Add(line); if (_chatAll.Count > 30) _chatAll.RemoveAt(0);
             RefreshChatViews();

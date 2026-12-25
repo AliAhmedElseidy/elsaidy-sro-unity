@@ -153,6 +153,13 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class ExchWalletDto
+    {
+        public long jadeUnits;
+        public long jadeLockedUnits;
+    }
+
+    [Serializable]
     public class StatsUpdateDto
     {
         public StatsBaseDto @base;
@@ -474,6 +481,7 @@ namespace Elsaidy.Sro.Net
         public event Action<SkillFireDto> OnSkillFire;
         public event Action<EntityTeleportDto> OnEntityTeleport;
         public event Action<StatsUpdateDto> OnStatsUpdate;
+        public event Action<ExchWalletDto> OnExchWallet;
         public event Action<ChatRecvDto> OnChatRecv;
         public event Action<ChatPmDto> OnChatPm;
         public event Action<ErrDto> OnServerError;
@@ -666,6 +674,9 @@ namespace Elsaidy.Sro.Net
         public int SendBuffCancel(string groupId) =>
             SendFrame("buff.cancel", new GroupIdPayload { groupId = groupId });
 
+        public int SendExchOpen() => SendEnvelope("exch.open", "{}");
+        public int SendExchClose() => SendEnvelope("exch.close", "{}");
+
         public int SendStatsAllocate(int addStr, int addInt)
         {
             int s = Mathf.Clamp(addStr, 0, 1000);
@@ -832,6 +843,12 @@ namespace Elsaidy.Sro.Net
                 {
                     var dto = SafeFromJson<EntityTeleportDto>(dJson);
                     if (dto != null) OnEntityTeleport?.Invoke(dto);
+                    break;
+                }
+                case "exch.wallet":
+                {
+                    var dto = SafeFromJson<ExchWalletDto>(dJson);
+                    if (dto != null) OnExchWallet?.Invoke(dto);
                     break;
                 }
                 case "stats.update":

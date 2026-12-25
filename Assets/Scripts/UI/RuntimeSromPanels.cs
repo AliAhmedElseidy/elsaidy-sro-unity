@@ -368,7 +368,7 @@ namespace Elsaidy.Sro.UI
                     $"Points: <color=#f5d67a>{_world.SelfStatPoints}</color>\n" +
                     $"SP: {_world.SelfSp:N0}\n" +
                     $"Gold: <color=#f5d67a>{_world.SelfGold:N0}</color>\n" +
-                    $"Silk: {_world.SelfJade / 100}";
+                    $"Silk: {_world.SelfSilk:N0}";
             }
             if (_statAllocBox != null && _statAllocBox.activeSelf)
                 RefreshStatAllocLabels();
@@ -834,25 +834,25 @@ namespace Elsaidy.Sro.UI
             {
                 AddSettingsRow("Low  (30 FPS  •  75m draw distance)", _world.GraphicsQuality == 0 ? "ACTIVE" : "SELECT", 0.68f, 0.90f,
                     () => _world.SetGraphicsQuality(0), _world.GraphicsQuality == 0);
-                AddSettingsRow("Medium  (45 FPS  •  110m draw distance)", _world.GraphicsQuality == 1 ? "ACTIVE" : "SELECT", 0.40f, 0.62f,
+                AddSettingsRow("Medium  (45 FPS  •  120m draw distance)", _world.GraphicsQuality == 1 ? "ACTIVE" : "SELECT", 0.40f, 0.62f,
                     () => _world.SetGraphicsQuality(1), _world.GraphicsQuality == 1);
-                AddSettingsRow("High  (60 FPS  •  150m draw distance)", _world.GraphicsQuality == 2 ? "ACTIVE" : "SELECT", 0.12f, 0.34f,
+                AddSettingsRow("High  (60 FPS  •  165m draw distance)", _world.GraphicsQuality == 2 ? "ACTIVE" : "SELECT", 0.12f, 0.34f,
                     () => _world.SetGraphicsQuality(2), _world.GraphicsQuality == 2);
             }
             else if (_settingsTab == "packs")
             {
-                PackInfoDto core = FindPack("jangan_core_v2");
-                PackInfoDto full = FindPack("jangan_full_v1");
-                bool coreDone = _cache != null && _cache.IsPackInstalled("jangan_core_v2");
-                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v1");
+                PackInfoDto full = FindPack("jangan_full_v2");
+                PackInfoDto core = FindPack("jangan_core_v3");
+                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v2");
+                bool coreDone = _cache != null && _cache.IsPackInstalled("jangan_core_v3");
 
-                string coreSize = core != null ? $"{core.sizeBytes / (1024f * 1024f):F1} MB • {core.fileCount} files" : "60.5 MB";
-                string fullSize = full != null ? $"{full.sizeBytes / (1024f * 1024f):F1} MB • {full.fileCount} files" : "287.3 MB";
+                string fullSize = full != null ? $"{full.sizeBytes / (1024f * 1024f):F1} MB • {full.fileCount} files" : "291.3 MB";
+                string coreSize = core != null ? $"{core.sizeBytes / (1024f * 1024f):F1} MB • {core.fileCount} files" : "61.9 MB";
 
-                AddPackCard($"Jangan Core Pack v2 ({coreSize})", coreDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, coreDone,
-                    () => StartPackDownloadFromSettings("jangan_core_v2"));
-                AddPackCard($"Jangan Full HD Pack ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.36f, 0.63f, fullDone,
-                    () => StartPackDownloadFromSettings("jangan_full_v1"));
+                AddPackCard($"Jangan Unified Full Pack v2 ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, fullDone,
+                    () => StartPackDownloadFromSettings("jangan_full_v2"));
+                AddPackCard($"Jangan Core Pack v3 (Lite) ({coreSize})", coreDone ? "INSTALLED" : "DOWNLOAD", 0.36f, 0.63f, coreDone,
+                    () => StartPackDownloadFromSettings("jangan_core_v3"));
 
                 long bytes = _cache != null ? _cache.GetTotalCacheBytes() : 0;
                 var info = CreateNormText(_settingsBody, $"Local Cache: {bytes / (1024f * 1024f):F1} MB", 0.04f, 0.22f, 0.56f, 0.33f,

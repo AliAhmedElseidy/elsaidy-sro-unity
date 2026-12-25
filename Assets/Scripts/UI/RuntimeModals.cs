@@ -317,13 +317,17 @@ namespace Elsaidy.Sro.UI
             bool next = !_mallModal.activeSelf;
             CloseOtherModals(next ? _mallModal : null);
             _mallModal.SetActive(next);
-            if (next) RefreshMallModal();
+            if (next)
+            {
+                _world?.RefreshWalletBalance();
+                RefreshMallModal();
+            }
         }
 
         private void RefreshMallModal()
         {
             if (_mallBalanceText != null)
-                _mallBalanceText.text = $"Silk: {_world.SelfJade / 100}  ({_world.SelfJade} Jade)";
+                _mallBalanceText.text = $"Silk: {_world.SelfSilk:N0}  ({_world.SelfJade:N0} Jade)";
             foreach (var g in _mallDynamic) Destroy(g);
             _mallDynamic.Clear();
 

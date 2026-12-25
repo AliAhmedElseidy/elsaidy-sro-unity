@@ -127,11 +127,11 @@ namespace Elsaidy.Sro.World
         private const int HeightsHeaderSize = 32;
         private const float HeightIntToWorld = 0.01f; // verified against spawns.json (~100 int32 per world Y unit)
 
-        // Terrain chunk streaming
+        // Terrain chunk streaming (512x512 crisp textures + 64x64 tile patterns + mipmaps + anisoLevel=4)
         private const int ChunkCells = 32; // 32 * 3 = 96m per chunk
         private const int TerrainLoadRadiusChunks = 2;
         private const int TerrainUnloadRadiusChunks = 3;
-        private const int ChunkTexSize = 128; // 4x4 texels per cell for crisp real ground tile detail
+        private const int ChunkTexSize = 512; // ~5.33 texels/m (16x sharper than 128!)
 
         // Static prop streaming (runtime-adjustable for Graphics Low/Medium/High)
         private const float BucketSize = 64f;
@@ -202,7 +202,7 @@ namespace Elsaidy.Sro.World
         private int _splatStride;
         private readonly Color32[] _tileColors = new Color32[JanganPalette.Length];
         private readonly Color32[][] _tilePatterns = new Color32[JanganPalette.Length][];
-        private const int TilePatternSize = 16;
+        private const int TilePatternSize = 64;
         private readonly bool[] _tileColorRequested = new bool[JanganPalette.Length];
         private readonly bool[] _tileColorLoaded = new bool[JanganPalette.Length];
 
@@ -325,9 +325,9 @@ namespace Elsaidy.Sro.World
             }
         }
 
-        public const string PatchStampName = "jangan_core_v3.done";
-        private const string CorePackId = "jangan_core_v3";
-        private const float EstimatedTotalPackMb = 62.0f;
+        public const string PatchStampName = "jangan_full_v2.done";
+        private const string CorePackId = "jangan_full_v2";
+        private const float EstimatedTotalPackMb = 291.3f;
 
         public bool SupportsZone(string zoneId)
         {
@@ -824,9 +824,10 @@ namespace Elsaidy.Sro.World
 
         private Texture2D BuildChunkTexture(int startX, int startZ, int cellsX, int cellsZ)
         {
-            var tex = new Texture2D(ChunkTexSize, ChunkTexSize, TextureFormat.RGBA32, false);
+            var tex = new Texture2D(ChunkTexSize, ChunkTexSize, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.filterMode = FilterMode.Bilinear;
+            tex.anisoLevel = 4;
 
             // Pre-fill with neutral earth/grass tone so chunks never flash bright white
             var pixels = new Color32[ChunkTexSize * ChunkTexSize];
@@ -835,11 +836,11 @@ namespace Elsaidy.Sro.World
             for (int py = 0; py < ChunkTexSize; py++)
             {
                 float tz = (float)py / (ChunkTexSize - 1) * cellsZ;
-                int gz = Mathf.Clamp(startZ + Mathf.RoundToInt(tz), 0, _rows);
+                int gz = Mathf.Clamp(startZ + Mathf.FloorToInt(tz), 0, _rows);
                 for (int px = 0; px < ChunkTexSize; px++)
                 {
                     float tx = (float)px / (ChunkTexSize - 1) * cellsX;
-                    int gx = Mathf.Clamp(startX + Mathf.RoundToInt(tx), 0, _cols);
+                    int gx = Mathf.Clamp(startX + Mathf.FloorToInt(tx), 0, _cols);
 
                     int tileIdx = 0;
                     if (_splatBytes != null)
@@ -854,8 +855,9 @@ namespace Elsaidy.Sro.World
                     Color32 c;
                     if (pat != null)
                     {
-                        int u = (gx * 4 + px) & (TilePatternSize - 1);
-                        int v = (gz * 4 + py) & (TilePatternSize - 1);
+                        // Tile 64x64 ground pattern crisply across each 3m cell
+                        int u = (px * 2 + gx * 16) & (TilePatternSize - 1);
+                        int v = (py * 2 + gz * 16) & (TilePatternSize - 1);
                         c = pat[v * TilePatternSize + u];
                     }
                     else
@@ -874,7 +876,7 @@ namespace Elsaidy.Sro.World
             }
 
             tex.SetPixels32(pixels);
-            tex.Apply(false, false);
+            tex.Apply(true, false);
             return tex;
         }
 

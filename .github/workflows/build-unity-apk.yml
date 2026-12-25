@@ -87,6 +87,12 @@ jobs:
           restore-keys: |
             Library-Android-2022.3.62f3-
 
+      - name: Ensure Unity Linux runtime libs (libxml2)
+        run: |
+          if ! ldconfig -p | grep -q libxml2.so.2; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
+          fi
+
       - name: Build Android APK
         run: |
           "${{ steps.unity-setup.outputs.unity-editor-path }}" \

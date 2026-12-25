@@ -174,7 +174,10 @@ namespace Elsaidy.Sro.World
         public int SelfStr { get; private set; }
         public int SelfInt { get; private set; }
         public long SelfGold { get; private set; }
+        public long SelfJadeUnits { get; private set; }
         public long SelfJade { get; private set; }
+        public long SelfSilk => SelfJadeUnits > 0 ? SelfJadeUnits / 10000L : SelfJade / 100L;
+        private bool _walletPeekActive;
         public int SelfZerkOrbs { get; private set; }
         public bool ZerkActive { get; private set; }
         public float ZerkRemainingSec { get; private set; }
@@ -251,6 +254,7 @@ namespace Elsaidy.Sro.World
             _ws.OnSkillFire += HandleSkillFire;
             _ws.OnEntityTeleport += HandleEntityTeleport;
             _ws.OnStatsUpdate += HandleStatsUpdate;
+            _ws.OnExchWallet += HandleExchWallet;
             _ws.OnServerError += HandleServerError;
             _ws.OnKick += HandleKick;
             _ws.OnDisconnected += HandleDisconnected;
@@ -322,6 +326,7 @@ namespace Elsaidy.Sro.World
                 _ws.OnSkillFire -= HandleSkillFire;
                 _ws.OnEntityTeleport -= HandleEntityTeleport;
                 _ws.OnStatsUpdate -= HandleStatsUpdate;
+                _ws.OnExchWallet -= HandleExchWallet;
                 _ws.OnServerError -= HandleServerError;
                 _ws.OnKick -= HandleKick;
                 _ws.OnDisconnected -= HandleDisconnected;
@@ -582,6 +587,26 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        private void HandleExchWallet(ExchWalletDto dto)
+        {
+            if (dto == null) return;
+            SelfJadeUnits = dto.jadeUnits;
+            SelfJade = dto.jadeUnits / 100L;
+            if (_walletPeekActive)
+            {
+                _walletPeekActive = false;
+                _ws?.SendExchClose();
+            }
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void RefreshWalletBalance()
+        {
+            if (_ws == null || !_ws.IsConnected) return;
+            _walletPeekActive = true;
+            _ws.SendExchOpen();
+        }
+
         private void HandleStatsUpdate(StatsUpdateDto dto)
         {
             if (dto == null) return;
@@ -692,7 +717,7 @@ namespace Elsaidy.Sro.World
         private void ApplyGraphicsQuality()
         {
             int fps = GraphicsQuality == 0 ? 30 : GraphicsQuality == 1 ? 45 : 60;
-            float drawDist = GraphicsQuality == 0 ? 75f : GraphicsQuality == 1 ? 110f : 150f;
+            float drawDist = GraphicsQuality == 0 ? 75f : GraphicsQuality == 1 ? 120f : 165f;
             Application.targetFrameRate = fps;
             _janganLoader?.SetStaticLoadDistance(drawDist);
         }
@@ -1206,6 +1231,8 @@ namespace Elsaidy.Sro.World
 
             // Tell server client finished loading zone state
             _ws.SendZoneReady();
+            // Fetch live Silk/Jade wallet balance from WebWallet via exch.wallet (closes right after receipt)
+            RefreshWalletBalance();
             OnStatusMessage?.Invoke($"Entered {ZoneName}");
             OnWorldStateChanged?.Invoke();
 

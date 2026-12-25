@@ -270,22 +270,50 @@ namespace Elsaidy.Sro.World
             if (weaponHost == null) return;
 
             Shader additive = Shader.Find("Mobile/Particles/Additive") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Texture");
-            // Estimate blade span in local space from child mesh bounds
-            Vector3 tipLocal = new Vector3(0f, 6.0f, 0f);
-            Vector3 midLocal = new Vector3(0f, 3.0f, 0f);
-            var rends = weaponHost.GetComponentsInChildren<Renderer>(true);
-            if (rends != null && rends.Length > 0)
+            // Locate exact Joymax blade axis via ai_start -> ai_end child nodes (runs along +Z on vSRO weapons)
+            Vector3 startLocal = new Vector3(0f, 0f, 1.5f);
+            Vector3 tipLocal = new Vector3(0f, 0f, 8.5f);
+            Transform aiStart = FindChildRecursive(weaponHost.transform, "ai_start");
+            Transform aiEnd = FindChildRecursive(weaponHost.transform, "ai_end");
+            if (aiStart != null && aiEnd != null)
             {
-                Bounds combined = rends[0].bounds;
-                for (int i = 1; i < rends.Length; i++) combined.Encapsulate(rends[i].bounds);
-                Vector3 localMax = weaponHost.transform.InverseTransformPoint(combined.max);
-                Vector3 localCenter = weaponHost.transform.InverseTransformPoint(combined.center);
-                if (localMax.sqrMagnitude > 0.5f)
+                startLocal = weaponHost.transform.InverseTransformPoint(aiStart.position);
+                tipLocal = weaponHost.transform.InverseTransformPoint(aiEnd.position);
+            }
+            else
+            {
+                var rends = weaponHost.GetComponentsInChildren<Renderer>(true);
+                if (rends != null && rends.Length > 0)
                 {
-                    midLocal = localCenter;
-                    tipLocal = localCenter + (localMax - localCenter) * 0.85f;
+                    Bounds combined = rends[0].bounds;
+                    for (int i = 1; i < rends.Length; i++) combined.Encapsulate(rends[i].bounds);
+                    Vector3 lMin = weaponHost.transform.InverseTransformPoint(combined.min);
+                    Vector3 lMax = weaponHost.transform.InverseTransformPoint(combined.max);
+                    Vector3 size = new Vector3(Mathf.Abs(lMax.x - lMin.x), Mathf.Abs(lMax.y - lMin.y), Mathf.Abs(lMax.z - lMin.z));
+                    Vector3 center = (lMin + lMax) * 0.5f;
+                    if (size.z >= size.y && size.z >= size.x)
+                    {
+                        startLocal = new Vector3(center.x, center.y, Mathf.Min(lMin.z, lMax.z) + size.z * 0.18f);
+                        tipLocal = new Vector3(center.x, center.y, Mathf.Max(lMin.z, lMax.z));
+                    }
+                    else if (size.y >= size.x)
+                    {
+                        startLocal = new Vector3(center.x, Mathf.Min(lMin.y, lMax.y) + size.y * 0.18f, center.z);
+                        tipLocal = new Vector3(center.x, Mathf.Max(lMin.y, lMax.y), center.z);
+                    }
+                    else
+                    {
+                        startLocal = new Vector3(Mathf.Min(lMin.x, lMax.x) + size.x * 0.18f, center.y, center.z);
+                        tipLocal = new Vector3(Mathf.Max(lMin.x, lMax.x), center.y, center.z);
+                    }
                 }
             }
+            Vector3 midLocal = (startLocal + tipLocal) * 0.5f;
+            Vector3 bladeVec = tipLocal - startLocal;
+            float bladeLen = Mathf.Max(1.8f, bladeVec.magnitude);
+            Quaternion bladeRot = bladeVec.sqrMagnitude > 0.001f
+                ? Quaternion.FromToRotation(Vector3.up, bladeVec.normalized)
+                : Quaternion.identity;
 
             // Crisp slash trail anchored near blade tip (activated during swings/skills)
             var trailGo = new GameObject("WeaponSlashTrail");
@@ -324,6 +352,7 @@ namespace Elsaidy.Sro.World
             var auraGo = new GameObject($"AlchemyGlow_Plus{plus}");
             auraGo.transform.SetParent(weaponHost.transform, false);
             auraGo.transform.localPosition = midLocal;
+            auraGo.transform.localRotation = bladeRot;
             var ps = auraGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
@@ -339,7 +368,7 @@ namespace Elsaidy.Sro.World
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(0.4f, Mathf.Max(2.2f, Vector3.Distance(midLocal, tipLocal) * 1.6f), 0.4f);
+            shape.scale = new Vector3(0.45f, bladeLen, 0.45f);
 
             var colOver = ps.colorOverLifetime;
             colOver.enabled = true;
@@ -363,7 +392,8 @@ namespace Elsaidy.Sro.World
             ribGo.name = "AlchemyBladeRibbon";
             ribGo.transform.SetParent(weaponHost.transform, false);
             ribGo.transform.localPosition = midLocal;
-            ribGo.transform.localScale = new Vector3(0.32f, Mathf.Max(1.4f, Vector3.Distance(midLocal, tipLocal) * 0.85f), 0.32f);
+            ribGo.transform.localRotation = bladeRot;
+            ribGo.transform.localScale = new Vector3(0.32f, bladeLen * 0.52f, 0.32f);
             var col = ribGo.GetComponent<Collider>();
             if (col != null) UnityEngine.Object.Destroy(col);
             var rr = ribGo.GetComponent<Renderer>();
@@ -375,6 +405,20 @@ namespace Elsaidy.Sro.World
             if (ribMat.HasProperty("_Color")) ribMat.color = ribCol;
             rr.material = ribMat;
             if (cache != null) _ = BindTextureToMaterialAsync(cache, ribMat, optionTex);
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var c = root.GetChild(i);
+                if (string.Equals(c.name, targetName, StringComparison.OrdinalIgnoreCase))
+                    return c;
+                var found = FindChildRecursive(c, targetName);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private static async Task BindTextureToMaterialAsync(AssetCacheManager cache, Material mat, string relPath)

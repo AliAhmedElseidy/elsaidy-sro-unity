@@ -58,6 +58,7 @@ namespace Elsaidy.Sro.World
         private GameObject _zerkAura;
         private Transform _zerkTarget;
         private Camera _followCam;
+        public bool HideOtherPlayersVfx { get; set; }
 
         private struct ActiveProjectile
         {
@@ -659,8 +660,9 @@ namespace Elsaidy.Sro.World
             SpawnBurst("HitSparks", pos, tex, true, col, crit ? 18 : 10, 3.8f, 0.32f, crit ? 0.56f : 0.40f, 0.8f);
         }
 
-        public void SpawnSkillVfx(string skillOrGroup, Vector3 casterPos, Vector3 targetPos)
+        public void SpawnSkillVfx(string skillOrGroup, Vector3 casterPos, Vector3 targetPos, bool isSelf = true)
         {
+            if (HideOtherPlayersVfx && !isSelf) return;
             var p = ResolveSkillProfile(skillOrGroup);
             if (p != null && !string.IsNullOrEmpty(p.tex1))
             {
@@ -674,28 +676,30 @@ namespace Elsaidy.Sro.World
                 {
                     // Multi-layered elemental projectile flying from caster to target + ground rune at caster
                     if (!string.IsNullOrEmpty(p.ring))
-                        SpawnGroundMagicCircle(casterPos, p.ring, c1, 0.65f, 0.8f, sc * 0.95f, 110f);
+                        SpawnGroundMagicCircle(casterPos, p.ring, c1, 0.75f, 0.95f, sc * 1.15f, 110f);
                     SpawnProjectile(casterPos + Vector3.up * 1.25f, targetPos + Vector3.up * 1.15f, p, 0.26f);
                     return;
                 }
                 if (anc == "ground" || anc == "body")
                 {
-                    // Rotating Particles.pk2 ground magic circle + rising runes/shields/crystals (ZERO flat yellow sphere!)
+                    // Run #33: 1.5x visibility boost for Buffs / Shields / Grass Walk / River Fire Force
+                    float bSc = sc * 1.50f;
                     if (!string.IsNullOrEmpty(p.ring))
-                        SpawnGroundMagicCircle(casterPos, p.ring, c1, dur, 0.75f, sc * 1.15f, 95f);
-                    SpawnBurst("BuffLayer1", casterPos + Vector3.up * 1.1f, p.tex1, p.add, c1, 10, 1.6f, dur * 0.75f, sc * 0.55f, dur + 0.2f);
+                        SpawnGroundMagicCircle(casterPos, p.ring, c1, dur * 1.18f, 1.05f, bSc * 1.20f, 95f);
+                    SpawnBurst("BuffLayer1", casterPos + Vector3.up * 1.25f, p.tex1, p.add, c1, 14, 1.9f, dur * 0.90f, bSc * 0.56f, dur + 0.3f);
                     if (!string.IsNullOrEmpty(p.tex2))
-                        SpawnBurst("BuffLayer2", casterPos + Vector3.up * 0.5f, p.tex2, p.add, c2, 14, 2.2f, dur * 0.85f, sc * 0.34f, dur + 0.2f);
+                        SpawnBurst("BuffLayer2", casterPos + Vector3.up * 0.55f, p.tex2, p.add, c2, 18, 2.7f, dur * 0.95f, bSc * 0.38f, dur + 0.3f);
                     return;
                 }
                 if (anc == "weapon")
                 {
-                    // Imbue blade flourish around caster
+                    // Run #33: 1.5x visibility boost for Elemental Imbues (River Fire / Ice / Lightning Force)
+                    float iSc = sc * 1.50f;
                     if (!string.IsNullOrEmpty(p.ring))
-                        SpawnGroundMagicCircle(casterPos, p.ring, c1, 0.75f, 0.65f, sc * 0.90f, 130f);
-                    SpawnBurst("ImbueBlade", casterPos + Vector3.up * 1.15f, p.tex1, p.add, c1, 10, 2.0f, dur * 0.7f, sc * 0.48f, dur + 0.2f);
+                        SpawnGroundMagicCircle(casterPos, p.ring, c1, 0.95f, 0.95f, iSc * 0.98f, 130f);
+                    SpawnBurst("ImbueBlade", casterPos + Vector3.up * 1.22f, p.tex1, p.add, c1, 14, 2.2f, dur * 0.85f, iSc * 0.52f, dur + 0.3f);
                     if (!string.IsNullOrEmpty(p.tex2))
-                        SpawnBurst("ImbueSwirl", casterPos + Vector3.up * 1.2f, p.tex2, p.add, c2, 12, 2.6f, dur * 0.6f, sc * 0.35f, dur + 0.2f);
+                        SpawnBurst("ImbueSwirl", casterPos + Vector3.up * 1.25f, p.tex2, p.add, c2, 16, 2.9f, dur * 0.78f, iSc * 0.38f, dur + 0.3f);
                     return;
                 }
 
@@ -776,12 +780,13 @@ namespace Elsaidy.Sro.World
                 new Color(1f, 0.92f, 0.48f, 1f), 26, 4.8f, 1.15f, 0.72f, 1.4f);
         }
 
-        public void SpawnAuraRing(Vector3 pos, Color color, float duration)
+        public void SpawnAuraRing(Vector3 pos, Color color, float duration, bool isSelf = true)
         {
+            if (HideOtherPlayersVfx && !isSelf) return;
             var p = ResolveSkillProfile("force_buff");
-            SpawnGroundMagicCircle(pos, p != null ? p.ring : "vfx/sro_particles/rune_01ring.png", color, duration, 0.7f, 2.3f, 90f);
-            SpawnBurst("AuraRise", pos + Vector3.up * 0.25f, p != null ? p.tex2 : "fx/particles_v23/soft_glow_radial.png", true,
-                color, 16, 2.6f, duration * 0.82f, 0.40f, duration + 0.3f);
+            SpawnGroundMagicCircle(pos, p != null ? p.ring : "vfx/sro_particles/rune_01ring.png", color, duration * 1.20f, 1.05f, 3.45f, 95f);
+            SpawnBurst("AuraRise", pos + Vector3.up * 0.30f, p != null ? p.tex2 : "fx/particles_v23/soft_glow_radial.png", true,
+                color, 22, 3.1f, duration * 0.90f, 0.60f, duration + 0.4f);
         }
 
         public void SetBerserkAura(Transform target, bool active)

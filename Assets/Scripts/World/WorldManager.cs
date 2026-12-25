@@ -163,7 +163,11 @@ namespace Elsaidy.Sro.World
         public string ZoneKind { get; private set; } = string.Empty;
 
         public int SelfEntityId { get; private set; }
+        public string SelfCharId { get; private set; } = string.Empty;
         public string SelfName { get; private set; } = string.Empty;
+        public bool SelfHeroReady { get; private set; }
+        public bool IsReconnecting { get; private set; }
+        public bool HideOtherPlayersVfx { get; private set; }
         public string SelfRace { get; private set; } = "chinese";
         public string SelfGender { get; private set; } = "male";
         public string SelfStyle { get; private set; } = "chinaman_warrior";
@@ -218,7 +222,15 @@ namespace Elsaidy.Sro.World
         private float _macroBuffCooldown;
         private float _macroPillCooldown;
         private float _macroImbueCooldown;
+        private float _macroGcdTimer;
         private bool _macroNoPotsReturned;
+        private string _pendingCastGroup;
+        private int _pendingCastTargetId;
+        private float _pendingCastRange;
+        private float _pendingCastWalkRefresh;
+        private string _delayedVfxGroup;
+        private int _delayedVfxTargetId;
+        private float _delayedVfxTimer;
         private int _pendingOpenNpcId;
         private static readonly RaycastHit[] _camHits = new RaycastHit[12];
 
@@ -241,6 +253,34 @@ namespace Elsaidy.Sro.World
         public event Action<WorldEntity> OnNpcInteractRequested;
         public event Action<string, string> OnZoneBannerRequested;
         public event Action<bool, string> OnAlchemyResult;
+        public event Action OnSocialStateChanged;
+
+        // Run #33: Live Social & Quest State (Guild / Party / Trade / Stall / Quests)
+        public GuildInfoDto CurrentGuild { get; private set; }
+        public List<GuildMemberDto> GuildMembers { get; } = new List<GuildMemberDto>();
+        public int GuildMyPerms { get; private set; }
+        public List<GuildAppDto> GuildApps { get; } = new List<GuildAppDto>();
+        public GuildInvitedDto PendingGuildInvite { get; private set; }
+        public GuildBankStateDto GuildBank { get; private set; }
+        public List<GuildDirRowDto> GuildDirRows { get; } = new List<GuildDirRowDto>();
+        public int GuildDirTotal { get; private set; }
+        public List<GuildLogEntryDto> GuildLogEntries { get; } = new List<GuildLogEntryDto>();
+
+        public PartyUpdateDto CurrentParty { get; private set; }
+        public PartyInvitedDto PendingPartyInvite { get; private set; }
+        public List<PartyMatchRowDto> PartyMatchRows { get; } = new List<PartyMatchRowDto>();
+        public int PartyAppliedMatchId { get; private set; }
+        public PartyApplicantDto PendingPartyApplicant { get; private set; }
+
+        public TradeIncomingDto PendingTradeIncoming { get; private set; }
+        public TradeUpdateDto ActiveTrade { get; private set; }
+
+        public StallOwnInnerDto OwnStall { get; private set; }
+        public StallViewDto ViewingStall { get; private set; }
+        public Dictionary<int, StallBadgeDto> StallBoards { get; } = new Dictionary<int, StallBadgeDto>();
+
+        public List<QuestDefDto> QuestCatalog { get; } = new List<QuestDefDto>();
+        public List<QuestStateEntryDto> QuestStates { get; } = new List<QuestStateEntryDto>();
 
         // Run #27 live system state
         public string LastAlchemyResultText { get; private set; } = string.Empty;
@@ -344,6 +384,27 @@ namespace Elsaidy.Sro.World
             _ws.OnReviveOffer += HandleReviveOffer;
             _ws.OnReviveResult += HandleReviveResult;
             _ws.OnSysNotice += HandleSysNotice;
+            _ws.OnGuildState += HandleGuildState;
+            _ws.OnGuildInvited += HandleGuildInvited;
+            _ws.OnGuildLeft += HandleGuildLeft;
+            _ws.OnGuildBankState += HandleGuildBankState;
+            _ws.OnGuildDirectory += HandleGuildDirectory;
+            _ws.OnGuildLog += HandleGuildLog;
+            _ws.OnPartyInvited += HandlePartyInvited;
+            _ws.OnPartyUpdate += HandlePartyUpdate;
+            _ws.OnPartyLeft += HandlePartyLeft;
+            _ws.OnPartyMatchBoard += HandlePartyMatchBoard;
+            _ws.OnPartyMatchApplication += HandlePartyMatchApplication;
+            _ws.OnTradeIncoming += HandleTradeIncoming;
+            _ws.OnTradeUpdate += HandleTradeUpdate;
+            _ws.OnTradeClose += HandleTradeClose;
+            _ws.OnStallOwn += HandleStallOwn;
+            _ws.OnStallView += HandleStallView;
+            _ws.OnStallViewClosed += HandleStallViewClosed;
+            _ws.OnStallBoard += HandleStallBoard;
+            _ws.OnQuestCatalog += HandleQuestCatalog;
+            _ws.OnQuestState += HandleQuestState;
+            _ws.OnQuestProgress += HandleQuestProgress;
 
             _controls.OnWorldTap += HandleWorldTap;
         }
@@ -457,6 +518,27 @@ namespace Elsaidy.Sro.World
                 _ws.OnReviveOffer -= HandleReviveOffer;
                 _ws.OnReviveResult -= HandleReviveResult;
                 _ws.OnSysNotice -= HandleSysNotice;
+                _ws.OnGuildState -= HandleGuildState;
+                _ws.OnGuildInvited -= HandleGuildInvited;
+                _ws.OnGuildLeft -= HandleGuildLeft;
+                _ws.OnGuildBankState -= HandleGuildBankState;
+                _ws.OnGuildDirectory -= HandleGuildDirectory;
+                _ws.OnGuildLog -= HandleGuildLog;
+                _ws.OnPartyInvited -= HandlePartyInvited;
+                _ws.OnPartyUpdate -= HandlePartyUpdate;
+                _ws.OnPartyLeft -= HandlePartyLeft;
+                _ws.OnPartyMatchBoard -= HandlePartyMatchBoard;
+                _ws.OnPartyMatchApplication -= HandlePartyMatchApplication;
+                _ws.OnTradeIncoming -= HandleTradeIncoming;
+                _ws.OnTradeUpdate -= HandleTradeUpdate;
+                _ws.OnTradeClose -= HandleTradeClose;
+                _ws.OnStallOwn -= HandleStallOwn;
+                _ws.OnStallView -= HandleStallView;
+                _ws.OnStallViewClosed -= HandleStallViewClosed;
+                _ws.OnStallBoard -= HandleStallBoard;
+                _ws.OnQuestCatalog -= HandleQuestCatalog;
+                _ws.OnQuestState -= HandleQuestState;
+                _ws.OnQuestProgress -= HandleQuestProgress;
             }
             if (_controls != null)
             {
@@ -483,6 +565,7 @@ namespace Elsaidy.Sro.World
 
             float dt = Time.deltaTime;
             TickCooldownsAndZerk(dt);
+            StepPendingCastAndDelayedVfx(dt);
             StepEntityMovement(dt);
             StepJoystickMovement(dt);
             StepAutoWalk(dt);
@@ -797,6 +880,82 @@ namespace Elsaidy.Sro.World
             return (float)Math.Max(0d, (expMs - nowMs) / 1000d);
         }
 
+        public static bool IsSelfOrBuffSkill(string groupId)
+        {
+            string s = (groupId ?? string.Empty).ToLowerInvariant();
+            return s.Contains("buff") || s.Contains("shield") || s.Contains("wall") ||
+                   s.Contains("ganggi") || s.Contains("gongup") || s.Contains("gigongta") ||
+                   s.Contains("gyeonggong") || s.Contains("heal") || s.Contains("cure") ||
+                   s.Contains("imbue") || s.Contains("force_cold") || s.Contains("force_fire") ||
+                   s.Contains("force_light") || s.Contains("river") || s.Contains("flame_body") ||
+                   s.Contains("snow") || s.Contains("grass") || s.Contains("concentration") ||
+                   s.Contains("piercing") || s.Contains("harmony") || s.Contains("mental") ||
+                   s.Contains("holy") || s.Contains("bless") || s.Contains("resurrect") ||
+                   s.Contains("speed") || s.Contains("guard");
+        }
+
+        public static float GetSkillCastRange(string normGroup)
+        {
+            if (IsSelfOrBuffSkill(normGroup)) return 0f;
+            string s = (normGroup ?? string.Empty).ToLowerInvariant();
+            if (s.Contains("bow") || s.Contains("pacheon") || s.Contains("crossbow") ||
+                s.Contains("fire_wave") || s.Contains("light_nuke") || s.Contains("cold_nuke") ||
+                s.Contains("lion") || s.Contains("thunder") || s.Contains("bolt") || s.Contains("nuke") ||
+                s.Contains("wave") || s.Contains("meteor") || s.Contains("spear_throw"))
+                return 18f;
+            return 4.8f; // melee range gate for Bicheon / Heuksal / close skills
+        }
+
+        private void StepPendingCastAndDelayedVfx(float dt)
+        {
+            if (_macroGcdTimer > 0f) _macroGcdTimer -= dt;
+
+            // Synchronized Particles.pk2 slash arc (~0.12s into swing impact frame)
+            if (!string.IsNullOrEmpty(_delayedVfxGroup))
+            {
+                _delayedVfxTimer -= dt;
+                if (_delayedVfxTimer <= 0f)
+                {
+                    string vg = _delayedVfxGroup;
+                    int vt = _delayedVfxTargetId;
+                    _delayedVfxGroup = null;
+                    if (_entities.TryGetValue(SelfEntityId, out var se))
+                    {
+                        Vector3 tgtPos = _entities.TryGetValue(vt, out var te) && te != null
+                            ? te.Position
+                            : se.Position + (se.Root != null ? se.Root.transform.forward * 3f : Vector3.forward * 3f);
+                        _vfx?.SpawnSkillVfx(vg, se.Position, tgtPos, true);
+                    }
+                }
+            }
+
+            // Pending melee/ranged skill cast: walk up to range FIRST, never swing in thin air!
+            if (string.IsNullOrEmpty(_pendingCastGroup)) return;
+            if (SelfDead || _ws == null || !_ws.IsConnected) { _pendingCastGroup = null; return; }
+            if (!_entities.TryGetValue(_pendingCastTargetId, out var tgt) || tgt == null || tgt.Dead || tgt.Hp <= 0)
+            {
+                _pendingCastGroup = null;
+                return;
+            }
+            float dx = tgt.Position.x - SelfPosition.x;
+            float dz = tgt.Position.z - SelfPosition.z;
+            float distXZ = Mathf.Sqrt(dx * dx + dz * dz);
+            if (distXZ <= _pendingCastRange + 0.35f)
+            {
+                string g = _pendingCastGroup;
+                int tid = _pendingCastTargetId;
+                _pendingCastGroup = null;
+                ExecuteSkillCastNow(g, tgt);
+                return;
+            }
+            _pendingCastWalkRefresh -= dt;
+            if (_pendingCastWalkRefresh <= 0f)
+            {
+                _pendingCastWalkRefresh = 0.45f;
+                _ws.SendMoveClick(tgt.Position.x, tgt.Position.z);
+            }
+        }
+
         public void CastSkillGroup(string groupId)
         {
             if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(groupId)) return;
@@ -808,25 +967,65 @@ namespace Elsaidy.Sro.World
             }
             if (SkillCooldowns.ContainsKey(normGroup)) return;
 
+            bool isBuff = IsSelfOrBuffSkill(normGroup);
             var target = SelectedTarget;
-            if (target == null || target.Dead || target.Kind != "monster")
+            if (!isBuff)
             {
-                target = FindNearestMonster(35f);
-                if (target != null) SelectTarget(target.Id);
+                if (target == null || target.Dead || target.Hp <= 0 || target.Kind != "monster")
+                {
+                    target = FindNearestMonster(35f);
+                    if (target != null) SelectTarget(target.Id);
+                }
+                if (target == null || target.Dead || target.Hp <= 0)
+                {
+                    if (!AutoHuntEnabled) OnStatusMessage?.Invoke("Select a monster target first");
+                    return;
+                }
+                float range = GetSkillCastRange(normGroup);
+                float dx = target.Position.x - SelfPosition.x;
+                float dz = target.Position.z - SelfPosition.z;
+                float distXZ = Mathf.Sqrt(dx * dx + dz * dz);
+                if (range > 0f && distXZ > range)
+                {
+                    // Queue pending cast & auto-walk into range FIRST — ZERO thin-air swings!
+                    _pendingCastGroup = normGroup;
+                    _pendingCastTargetId = target.Id;
+                    _pendingCastRange = range;
+                    _pendingCastWalkRefresh = 0.45f;
+                    _ws.SendMoveClick(target.Position.x, target.Position.z);
+                    return;
+                }
             }
 
+            _pendingCastGroup = null;
+            ExecuteSkillCastNow(normGroup, isBuff ? null : target);
+        }
+
+        private void ExecuteSkillCastNow(string normGroup, WorldEntity target)
+        {
             _ws.SendSkillCast(normGroup, target != null ? target.Id : 0);
             float cd = GameCatalogs.TryFindSkillByGroup(normGroup, out var def) && def.CooldownSec > 0f ? def.CooldownSec : 3f;
-            SkillCooldowns[normGroup] = cd;
+            SkillCooldowns[normGroup] = cd + 0.15f; // 0.15s cooldown margin prevents ERR_COOLDOWN spam
+            _macroGcdTimer = 0.35f;
             _combatStanceTimer = 4.5f;
             TriggerWeaponTrail(0.45f);
             _sfx?.PlaySkillCast(normGroup);
-            OnStatusMessage?.Invoke($"Cast: {GameCatalogs.GetSkillDisplayName(normGroup)}");
+            if (!AutoHuntEnabled)
+                OnStatusMessage?.Invoke($"Cast: {GameCatalogs.GetSkillDisplayName(normGroup)}");
             if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
             {
                 PlaySkillAnimation(selfEnt, normGroup);
-                Vector3 tgtPos = target != null ? target.Position : selfEnt.Position + selfEnt.Root.transform.forward * 3f;
-                _vfx?.SpawnSkillVfx(normGroup, selfEnt.Position, tgtPos);
+                if (IsSelfOrBuffSkill(normGroup))
+                {
+                    _vfx?.SpawnSkillVfx(normGroup, selfEnt.Position, selfEnt.Position, true);
+                }
+                else
+                {
+                    // Schedule slash VFX ~0.12s into swing impact frame
+                    _delayedVfxGroup = normGroup;
+                    _delayedVfxTargetId = target != null ? target.Id : 0;
+                    _delayedVfxTimer = 0.12f;
+                }
             }
         }
 
@@ -909,10 +1108,11 @@ namespace Elsaidy.Sro.World
                 Vector3 tgtPos = _entities.TryGetValue(dto.targetId, out var tgt)
                     ? tgt.Position
                     : src.Position + (src.Root != null ? src.Root.transform.forward * 3f : Vector3.forward * 3f);
-                if (dto.id == SelfEntityId || dto.targetId == SelfEntityId)
+                if (dto.id == SelfEntityId || dto.targetId == SelfEntityId || !HideOtherPlayersVfx)
                 {
-                    _sfx?.PlaySkillImpact(dto.skillId);
-                    _vfx?.SpawnSkillVfx(dto.skillId, src.Position, tgtPos);
+                    bool isSelfCast = dto.id == SelfEntityId || dto.targetId == SelfEntityId;
+                    if (isSelfCast) _sfx?.PlaySkillImpact(dto.skillId);
+                    _vfx?.SpawnSkillVfx(dto.skillId, src.Position, tgtPos, isSelfCast);
                     if (dto.id == SelfEntityId) TriggerWeaponTrail(0.42f);
                 }
             }
@@ -1376,6 +1576,69 @@ namespace Elsaidy.Sro.World
             MusicEnabled = PlayerPrefs.GetInt("elsaidy_music_on", 1) != 0;
             SfxEnabled = PlayerPrefs.GetInt("elsaidy_sfx_on", 1) != 0;
             GraphicsQuality = Mathf.Clamp(PlayerPrefs.GetInt("elsaidy_gfx_q", 1), 0, 2);
+            HideOtherPlayersVfx = PlayerPrefs.GetInt("elsaidy_hide_other_vfx", 0) != 0;
+        }
+
+        public void SetHideOtherPlayersVfx(bool hide)
+        {
+            HideOtherPlayersVfx = hide;
+            PlayerPrefs.SetInt("elsaidy_hide_other_vfx", hide ? 1 : 0);
+            PlayerPrefs.Save();
+            if (_vfx != null) _vfx.HideOtherPlayersVfx = hide;
+            OnStatusMessage?.Invoke(hide ? "Other players' VFX hidden" : "All players' VFX visible");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void NotifyReconnecting(bool active)
+        {
+            IsReconnecting = active;
+        }
+
+        public int FindFirstEmptyBagSlot()
+        {
+            if (InventoryBag == null) return 0;
+            for (int i = 0; i < InventoryBag.Length; i++)
+            {
+                if (InventoryBag[i] == null || string.IsNullOrEmpty(InventoryBag[i].itemId))
+                    return i;
+            }
+            return -1;
+        }
+
+        public bool EquipBagSlot(int bagSlot)
+        {
+            if (!InWorld || _ws == null || !_ws.IsConnected || InventoryBag == null || bagSlot < 0 || bagSlot >= InventoryBag.Length)
+                return false;
+            var it = InventoryBag[bagSlot];
+            if (it == null || string.IsNullOrEmpty(it.itemId)) return false;
+            int eqIdx = GameCatalogs.ResolveEquipSlotIndex(it.itemId, out bool isRing);
+            if (eqIdx < 0)
+            {
+                OnStatusMessage?.Invoke("Cannot equip this item");
+                return false;
+            }
+            if (isRing)
+            {
+                bool hasL = EquippedSlots?.ringL != null && !string.IsNullOrEmpty(EquippedSlots.ringL.itemId);
+                bool hasR = EquippedSlots?.ringR != null && !string.IsNullOrEmpty(EquippedSlots.ringR.itemId);
+                eqIdx = (!hasL || hasR) ? 13 : 14;
+            }
+            _ws.SendInvMove("bag", bagSlot, "equip", eqIdx);
+            return true;
+        }
+
+        public bool UnequipSlot(int equipIdx)
+        {
+            if (!InWorld || _ws == null || !_ws.IsConnected || equipIdx < 0 || equipIdx >= ServerEquipOrder.Length)
+                return false;
+            int emptyBag = FindFirstEmptyBagSlot();
+            if (emptyBag < 0)
+            {
+                OnStatusMessage?.Invoke("Bag is full — free a slot first");
+                return false;
+            }
+            _ws.SendInvMove("equip", equipIdx, "bag", emptyBag);
+            return true;
         }
 
         public void SetAutoConfig(bool loot, bool zerk, float radius, bool hpPot, int hpPct, bool mpPot, int mpPct)
@@ -1932,29 +2195,33 @@ namespace Elsaidy.Sro.World
                 }
             }
 
-            // 5. Target selection
+            // 5. Target selection (strictly alive & hp > 0)
             WorldEntity target = SelectedTarget;
-            if (target == null || target.Dead || target.Kind != "monster" ||
+            if (target == null || target.Dead || target.Hp <= 0 || target.Kind != "monster" ||
                 (target.Position - SelfPosition).sqrMagnitude > AutoHuntRadius * AutoHuntRadius)
             {
                 if (!AutoTargetEnabled) return;
                 target = FindNearestMonster(AutoHuntRadius);
                 if (target != null) SelectTarget(target.Id);
             }
-            if (target == null) return;
+            if (target == null || target.Dead || target.Hp <= 0) return;
 
-            float dist = Vector3.Distance(SelfPosition, target.Position);
-            if (dist > 5.0f)
+            float dx = target.Position.x - SelfPosition.x;
+            float dz = target.Position.z - SelfPosition.z;
+            float distXZ = Mathf.Sqrt(dx * dx + dz * dz);
+            if (distXZ > 4.8f)
             {
                 _ws.SendMoveClick(target.Position.x, target.Position.z);
                 return;
             }
 
+            if (_macroGcdTimer > 0f) return;
+
             // 6. Auto-Imbue before attacking
             if (!string.IsNullOrEmpty(MacroImbueSkill) && _macroImbueCooldown <= 0f &&
                 HasLearnedSkillGroup(MacroImbueSkill) && !SkillCooldowns.ContainsKey(MacroImbueSkill) && !IsBuffActiveOrFresh(MacroImbueSkill))
             {
-                _macroImbueCooldown = 2.0f;
+                _macroImbueCooldown = 2.2f;
                 CastSkillGroup(MacroImbueSkill);
                 return;
             }
@@ -1974,6 +2241,7 @@ namespace Elsaidy.Sro.World
                     }
                 }
             }
+            _macroGcdTimer = 0.35f;
             _ws.SendCombatAttack(target.Id);
         }
 
@@ -2189,7 +2457,9 @@ namespace Elsaidy.Sro.World
             if (dto.self != null)
             {
                 SelfEntityId = dto.self.entityId;
+                SelfCharId = dto.self.charId ?? string.Empty;
                 SelfName = dto.self.name ?? "Player";
+                SelfHeroReady = false;
                 SelfRace = !string.IsNullOrEmpty(dto.self.race) ? dto.self.race : "chinese";
                 SelfGender = !string.IsNullOrEmpty(dto.self.gender) ? dto.self.gender : "male";
                 SelfStyle = !string.IsNullOrEmpty(dto.self.style) ? dto.self.style : "chinaman_warrior";
@@ -2231,10 +2501,14 @@ namespace Elsaidy.Sro.World
                 if (dto.self.buffs != null) ActiveBuffs.AddRange(dto.self.buffs);
                 if (dto.self.inventory != null)
                 {
-                    SelfGold = dto.self.inventory.gold;
+                    SelfGold = dto.self.inventory.gold > 0 ? dto.self.inventory.gold : dto.self.gold;
                     InventoryBag = dto.self.inventory.bag;
                     EquippedSlots = dto.self.inventory.equip;
                     SaveEquippedLoadoutCache(SelfName, EquippedSlots);
+                }
+                else if (dto.self.gold > 0)
+                {
+                    SelfGold = dto.self.gold;
                 }
                 SaveCharStatsCache(SelfName, SelfGold, SelfMaxHp, SelfMaxMp);
                 LoadMacroPrefsForSelf();
@@ -2469,6 +2743,15 @@ namespace Elsaidy.Sro.World
         private void HandleServerError(ErrDto dto)
         {
             if (dto == null) return;
+            if (AutoHuntEnabled && (dto.code == "ERR_NOT_FOUND" || dto.code == "ERR_COOLDOWN"))
+            {
+                if (dto.code == "ERR_NOT_FOUND")
+                {
+                    SelectedTargetId = 0;
+                    _pendingCastGroup = null;
+                }
+                return;
+            }
             if (dto.code == "ERR_RANGE")
             {
                 var tgt = SelectedTarget;
@@ -2486,15 +2769,195 @@ namespace Elsaidy.Sro.World
 
         private void HandleKick(KickDto dto)
         {
+            IsReconnecting = false;
             OnStatusMessage?.Invoke($"Kicked: {dto.reason}");
             ClearWorld();
         }
 
         private void HandleDisconnected(string reason)
         {
+            if (IsReconnecting)
+            {
+                // Preserve live Jangan scene while RuntimeUI performs silent backoff auto-reconnect
+                _pendingCastGroup = null;
+                return;
+            }
             OnStatusMessage?.Invoke($"Disconnected: {reason}");
             ClearWorld();
         }
+
+        // =================== Run #33: Guild / Party / Trade / Stall / Quest Handlers ===================
+        private void HandleGuildState(GuildStateDto dto)
+        {
+            if (dto == null) return;
+            CurrentGuild = dto.hasGuild ? dto.guild : null;
+            GuildMyPerms = dto.myPerms;
+            GuildMembers.Clear();
+            if (dto.hasGuild && dto.members != null) GuildMembers.AddRange(dto.members);
+            GuildApps.Clear();
+            if (dto.hasGuild && dto.applications != null) GuildApps.AddRange(dto.applications);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleGuildInvited(GuildInvitedDto dto)
+        {
+            PendingGuildInvite = dto;
+            OnStatusMessage?.Invoke($"Guild invite from {dto?.fromName} ({dto?.guildName})");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleGuildLeft(GuildLeftDto dto)
+        {
+            CurrentGuild = null;
+            GuildMembers.Clear();
+            GuildApps.Clear();
+            GuildBank = null;
+            OnStatusMessage?.Invoke($"Left guild ({dto?.reason})");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleGuildBankState(GuildBankStateDto dto)
+        {
+            GuildBank = dto;
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleGuildDirectory(GuildDirectoryDto dto)
+        {
+            GuildDirRows.Clear();
+            GuildDirTotal = dto != null ? dto.total : 0;
+            if (dto?.guilds != null) GuildDirRows.AddRange(dto.guilds);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleGuildLog(GuildLogDto dto)
+        {
+            GuildLogEntries.Clear();
+            if (dto?.entries != null) GuildLogEntries.AddRange(dto.entries);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandlePartyInvited(PartyInvitedDto dto)
+        {
+            PendingPartyInvite = dto;
+            OnStatusMessage?.Invoke($"Party invite from {dto?.fromName} (Lv.{dto?.fromLevel})");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandlePartyUpdate(PartyUpdateDto dto)
+        {
+            CurrentParty = (dto != null && !string.IsNullOrEmpty(dto.partyId)) ? dto : null;
+            OnSocialStateChanged?.Invoke();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandlePartyLeft(PartyLeftDto dto)
+        {
+            CurrentParty = null;
+            OnStatusMessage?.Invoke($"Party ended ({dto?.reason})");
+            OnSocialStateChanged?.Invoke();
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandlePartyMatchBoard(PartyMatchBoardDto dto)
+        {
+            PartyMatchRows.Clear();
+            PartyAppliedMatchId = dto != null ? dto.appliedMatchId : 0;
+            if (dto?.rows != null) PartyMatchRows.AddRange(dto.rows);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandlePartyMatchApplication(PartyApplicantDto dto)
+        {
+            PendingPartyApplicant = dto;
+            if (dto != null) OnStatusMessage?.Invoke($"Party match applicant: {dto.name} Lv.{dto.level}");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleTradeIncoming(TradeIncomingDto dto)
+        {
+            PendingTradeIncoming = dto;
+            OnStatusMessage?.Invoke($"Trade request from {dto?.fromName}");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleTradeUpdate(TradeUpdateDto dto)
+        {
+            PendingTradeIncoming = null;
+            ActiveTrade = dto;
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleTradeClose(TradeCloseDto dto)
+        {
+            PendingTradeIncoming = null;
+            ActiveTrade = null;
+            OnStatusMessage?.Invoke($"Trade closed: {dto?.reason}");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleStallOwn(StallOwnDto dto)
+        {
+            OwnStall = (dto != null && dto.hasStall) ? dto.stall : null;
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleStallView(StallViewDto dto)
+        {
+            ViewingStall = dto;
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleStallViewClosed(StallViewClosedDto dto)
+        {
+            ViewingStall = null;
+            OnStatusMessage?.Invoke($"Stall closed ({dto?.reason})");
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleStallBoard(StallBoardDto dto)
+        {
+            if (dto == null) return;
+            if (dto.hasStall && dto.stall != null) StallBoards[dto.id] = dto.stall;
+            else StallBoards.Remove(dto.id);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleQuestCatalog(QuestCatalogDto dto)
+        {
+            QuestCatalog.Clear();
+            if (dto?.available != null) QuestCatalog.AddRange(dto.available);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleQuestState(QuestStateListDto dto)
+        {
+            QuestStates.Clear();
+            if (dto?.mine != null) QuestStates.AddRange(dto.mine);
+            OnSocialStateChanged?.Invoke();
+        }
+
+        private void HandleQuestProgress(QuestProgressDto dto)
+        {
+            if (dto == null || string.IsNullOrEmpty(dto.questId)) return;
+            for (int i = 0; i < QuestStates.Count; i++)
+            {
+                if (QuestStates[i]?.def != null && QuestStates[i].def.id == dto.questId)
+                {
+                    QuestStates[i].units = dto.units;
+                    QuestStates[i].state = dto.state;
+                    if (dto.state == "completed")
+                        OnStatusMessage?.Invoke($"Quest complete: {QuestStates[i].def.title}!");
+                    break;
+                }
+            }
+            OnSocialStateChanged?.Invoke();
+        }
+
+        public void ClearPendingGuildInvite() { PendingGuildInvite = null; OnSocialStateChanged?.Invoke(); }
+        public void ClearPendingPartyInvite() { PendingPartyInvite = null; OnSocialStateChanged?.Invoke(); }
+        public void ClearPendingTradeInvite() { PendingTradeIncoming = null; OnSocialStateChanged?.Invoke(); }
+        public void ClearPendingPartyApplicant() { PendingPartyApplicant = null; OnSocialStateChanged?.Invoke(); }
 
         #endregion
 
@@ -2560,6 +3023,8 @@ namespace Elsaidy.Sro.World
                 if (e.Hp > 0) SelfHp = e.Hp;
                 if (e.MaxHp > 1) SelfMaxHp = e.MaxHp;
             }
+            if (dto.stall != null && !string.IsNullOrEmpty(dto.stall.title))
+                StallBoards[e.Id] = dto.stall;
         }
 
         private void RemoveEntity(int id)
@@ -2766,7 +3231,14 @@ namespace Elsaidy.Sro.World
             if (!TryResolveEntityGlb(e, out string relPath, out float scale)) return;
 
             var proto = await GetOrLoadEntityPrototypeAsync(relPath);
-            if (proto == null || e.Root == null) return;
+            if (proto == null || e.Root == null)
+            {
+                // Only show fallback capsule if GLB genuinely failed to load
+                if (e.PrimaryRenderer != null) e.PrimaryRenderer.enabled = true;
+                if (e.FacingNose != null) e.FacingNose.SetActive(true);
+                if (e.Id == SelfEntityId) SelfHeroReady = true;
+                return;
+            }
 
             // Entity may have been removed while downloading
             if (!_entities.TryGetValue(e.Id, out var current) || current != e) return;
@@ -2795,7 +3267,10 @@ namespace Elsaidy.Sro.World
             {
                 _selfVisualComposer = new CharacterVisualComposer(_cache, model);
                 if (EquippedSlots != null)
-                    ApplySelfEquipmentVisuals(true);
+                {
+                    await _selfVisualComposer.ApplyEquipmentAsync(SelfGender, EquippedSlots, true);
+                }
+                SelfHeroReady = true;
             }
         }
 
@@ -3036,6 +3511,9 @@ namespace Elsaidy.Sro.World
             if (rend != null)
             {
                 rend.material = CreateSafeMaterial(color);
+                // Hide brown capsule flash while real cached GLB streams in (collider remains active for taps!)
+                if (e.Kind != "ground_item" && _cache != null && _cache.HasAnyBasePackInstalled())
+                    rend.enabled = false;
             }
 
             var tag = meshGo.AddComponent<EntityTag>();
@@ -3056,6 +3534,8 @@ namespace Elsaidy.Sro.World
                 if (nr != null) nr.material = CreateSafeMaterial(new Color(0.95f, 0.92f, 0.80f));
                 var nc = nose.GetComponent<Collider>();
                 if (nc != null) Destroy(nc);
+                if (_cache != null && _cache.HasAnyBasePackInstalled())
+                    nose.SetActive(false);
             }
 
             return root;
@@ -3176,6 +3656,7 @@ namespace Elsaidy.Sro.World
                 vfxGo.transform.SetParent(transform, false);
                 _vfx = vfxGo.AddComponent<VfxManager>();
                 _vfx.Initialize(_cache);
+                _vfx.HideOtherPlayersVfx = HideOtherPlayersVfx;
                 _vfx.EnsureSilkroadSkyDome(_mainCam);
             }
         }

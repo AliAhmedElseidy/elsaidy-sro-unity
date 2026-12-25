@@ -781,11 +781,81 @@ namespace Elsaidy.Sro.World
         public static bool IsEnhanceableEquipment(string itemId)
         {
             if (string.IsNullOrEmpty(itemId)) return false;
+            if (TryGetItemTooltip(itemId, out var e) && !string.IsNullOrEmpty(e.t))
+            {
+                string t = e.t.ToLowerInvariant();
+                if (t == "weapon" || t == "shield" || t == "armor" || t == "accessory") return true;
+                if (t == "avatar" || t == "consumable" || t == "elixir" || t == "powder" || t == "petscroll" || t == "mount" || t == "growthpetflute") return false;
+            }
             string id = itemId.ToLowerInvariant();
             return id.StartsWith("sword") || id.StartsWith("blade") || id.StartsWith("spear") || id.StartsWith("glavie") ||
                    id.StartsWith("bow") || id.StartsWith("shield") || id.StartsWith("heavy") || id.StartsWith("light") ||
                    id.StartsWith("clothes") || id.StartsWith("robe") || id.StartsWith("eu_") ||
                    id.StartsWith("ring") || id.StartsWith("earring") || id.StartsWith("necklace");
+        }
+
+        public static bool IsEquippableItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            if (TryGetItemTooltip(itemId, out var e) && !string.IsNullOrEmpty(e.t))
+            {
+                string t = e.t.ToLowerInvariant();
+                return t == "weapon" || t == "shield" || t == "armor" || t == "accessory" || t == "avatar";
+            }
+            string lo = itemId.ToLowerInvariant();
+            return lo.StartsWith("avatar_") || IsEnhanceableEquipment(itemId);
+        }
+
+        /// <summary>
+        /// Maps itemId to server KUSAM_YUVALARI index (0..14):
+        /// 0 weapon, 1 shield, 2 head, 3 shoulder, 4 chest, 5 gloves, 6 pants, 7 boots,
+        /// 8 avatarDress, 9 avatarHat, 10 avatarAttach, 11 earring, 12 necklace, 13 ringL, 14 ringR.
+        /// </summary>
+        public static int ResolveEquipSlotIndex(string itemId, out bool isRing)
+        {
+            isRing = false;
+            if (string.IsNullOrEmpty(itemId)) return -1;
+            if (TryGetItemTooltip(itemId, out var e) && !string.IsNullOrEmpty(e.sl))
+            {
+                switch (e.sl)
+                {
+                    case "weapon": return 0;
+                    case "shield": return 1;
+                    case "head": return 2;
+                    case "shoulder": return 3;
+                    case "chest": return 4;
+                    case "gloves": return 5;
+                    case "pants": return 6;
+                    case "boots": return 7;
+                    case "avatarDress": return 8;
+                    case "avatarHat": return 9;
+                    case "avatarAttach": return 10;
+                    case "earring": return 11;
+                    case "necklace": return 12;
+                    case "ring": isRing = true; return 13;
+                }
+            }
+            string lo = itemId.ToLowerInvariant();
+            if (lo.StartsWith("avatar_"))
+            {
+                if (lo.Contains("hat") || lo.Contains("helm") || lo.Contains("cap") || lo.Contains("crown")) return 9;
+                if (lo.Contains("attach") || lo.Contains("wing")) return 10;
+                return 8;
+            }
+            if (lo.Contains("shield")) return 1;
+            if (lo.Contains("earring") || lo.Contains("_ear")) return 11;
+            if (lo.Contains("necklace") || lo.Contains("_neck")) return 12;
+            if (lo.Contains("ring")) { isRing = true; return 13; }
+            if (lo.Contains("head") || lo.Contains("helm") || lo.Contains("_ha")) return 2;
+            if (lo.Contains("shoulder") || lo.Contains("_sa")) return 3;
+            if (lo.Contains("chest") || lo.Contains("body") || lo.Contains("_ba")) return 4;
+            if (lo.Contains("glove") || lo.Contains("_aa")) return 5;
+            if (lo.Contains("pant") || lo.Contains("leg") || lo.Contains("_la")) return 6;
+            if (lo.Contains("boot") || lo.Contains("shoe") || lo.Contains("_fa")) return 7;
+            if (lo.Contains("sword") || lo.Contains("blade") || lo.Contains("spear") || lo.Contains("glavie") ||
+                lo.Contains("bow") || lo.Contains("staff") || lo.Contains("dagger") || lo.Contains("harp") ||
+                lo.Contains("axe") || lo.Contains("crossbow")) return 0;
+            return -1;
         }
 
         public static bool IsElixirItem(string itemId) =>

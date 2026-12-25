@@ -265,6 +265,14 @@ namespace Elsaidy.Sro.UI
         private Text _targetName;
         private GameObject _targetHpBarRoot;
         private Image _targetHpFill;
+        private Text _pingText;
+        private GameObject _reconnectBanner;
+        private Text _reconnectBannerText;
+        private int _reconnectAttempts;
+        private bool _reconnectPending;
+        private float _reconnectTimer;
+        private bool _userRequestedLogout;
+        private static readonly float[] ReconnectBackoffs = { 2f, 4f, 6f, 8f, 10f };
         private GameObject _npcTalkBtn;
         private GameObject _autoWalkPill;
         private Text _autoWalkText;
@@ -428,9 +436,14 @@ namespace Elsaidy.Sro.UI
             }
             if (_ws != null)
             {
-                _ws.OnAuthOk += _ => ShowToast("Authenticated — loading Jangan...");
+                _ws.OnAuthOk += _ =>
+                {
+                    CancelAutoReconnect();
+                    ShowToast("Authenticated — loading Jangan...");
+                };
                 _ws.OnZoneInit += dto =>
                 {
+                    CancelAutoReconnect();
                     ShowScreen(ScreenMode.Hud);
                     if (dto != null && _janganLoader != null && _janganLoader.SupportsZone(dto.zoneId))
                     {
@@ -441,18 +454,26 @@ namespace Elsaidy.Sro.UI
                     {
                         ShowZoneBanner(string.IsNullOrEmpty(dto.zoneId) ? "SILKROAD" : dto.zoneId.Replace("_province", "").ToUpperInvariant(), "Enter World");
                     }
+                    RefreshHud();
                 };
+                _ws.OnPingUpdated += UpdatePingDisplay;
                 _ws.OnChatRecv += HandleChatRecv;
                 _ws.OnChatPm += HandleChatPm;
                 _ws.OnDisconnected += reason =>
                 {
-                    if (_hudPanel != null && _hudPanel.activeSelf)
+                    if (_hudPanel != null && _hudPanel.activeSelf && !_userRequestedLogout && !string.IsNullOrEmpty(_ws.LastResumeToken))
                     {
+                        BeginAutoReconnect(reason);
+                    }
+                    else if (_hudPanel != null && _hudPanel.activeSelf)
+                    {
+                        CancelAutoReconnect();
                         ShowScreen(ScreenMode.CharSelect);
                         SetCharStatus($"Disconnected: {reason}");
                     }
                 };
             }
+            BuildSocialModals();
 
             LoadLobbyArtAsync();
             SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
@@ -475,9 +496,11 @@ namespace Elsaidy.Sro.UI
                 _world.OnFloatingDamage -= SpawnFloatingDamage;
                 _world.OnNpcInteractRequested -= OpenNpcModal;
                 _world.OnZoneBannerRequested -= ShowZoneBanner;
+                _world.OnSocialStateChanged -= HandleSocialStateChanged;
             }
             if (_ws != null)
             {
+                _ws.OnPingUpdated -= UpdatePingDisplay;
                 _ws.OnChatRecv -= HandleChatRecv;
                 _ws.OnChatPm -= HandleChatPm;
             }
@@ -535,9 +558,11 @@ namespace Elsaidy.Sro.UI
             if (_waitingForCenterChunk)
             {
                 _enteringFadeHold -= dt;
-                _enteringFakeProgress = Mathf.MoveTowards(_enteringFakeProgress, _janganLoader != null && _janganLoader.CenterChunkReady ? 1f : 0.88f, dt * 0.48f);
+                bool worldReady = _janganLoader == null || _janganLoader.CenterChunkReady;
+                bool heroReady = _world == null || _world.SelfHeroReady;
+                _enteringFakeProgress = Mathf.MoveTowards(_enteringFakeProgress, (worldReady && heroReady) ? 1f : 0.88f, dt * 0.48f);
                 SetBarFill(_enteringBarFill, _enteringFakeProgress);
-                if (_enteringFadeHold <= 0f || (_janganLoader != null && _janganLoader.CenterChunkReady))
+                if ((worldReady && heroReady && _enteringFadeHold <= 1.25f) || _enteringFadeHold <= -0.8f)
                 {
                     _enteringFakeProgress = 1f;
                     SetBarFill(_enteringBarFill, 1f);
@@ -576,6 +601,8 @@ namespace Elsaidy.Sro.UI
             }
 
             UpdateSystemsOverlays();
+            UpdateSocialOverlays();
+            TickAutoReconnect(dt);
 
             if (_hudPanel != null && _hudPanel.activeSelf)
             {
@@ -675,6 +702,7 @@ namespace Elsaidy.Sro.UI
             if (mode == ScreenMode.CreateChar) RefreshCreateCharUi();
             if (isHud)
             {
+                _userRequestedLogout = false;
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
                 EnsureSkillCatalogLoadedAsync();
                 _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
@@ -910,10 +938,12 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 12);
             _loginExitBtn.onClick.AddListener(() => Application.Quit());
 
-            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.06f, 0.09f, 0.56f, 0.17f);
-            _resumeBtn = CreateThemedButton(card.transform, "RESUME", 0.62f, 0.09f, 0.94f, 0.17f,
+            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.06f, 0.095f, 0.56f, 0.168f);
+            // Cleanly hide misaligned RESUME button (Connect already authenticates saved credentials in 1 tap)
+            _resumeBtn = CreateThemedButton(card.transform, "RESUME", 0.66f, 0.095f, 0.94f, 0.168f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10);
             _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
+            _resumeBtn.gameObject.SetActive(false);
 
             _loginStatusText = CreateNormText(card.transform, string.Empty, 0.06f, 0.015f, 0.94f, 0.085f,
                 12, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 15);
@@ -964,8 +994,8 @@ namespace Elsaidy.Sro.UI
 
         private void UpdateResumeButtonVisibility()
         {
-            if (_resumeBtn != null)
-                _resumeBtn.gameObject.SetActive(!_registerMode && _api != null && _api.HasSavedSession);
+            // Keep Login card cleanly aligned: Connect / Sign Up / Exit / Remember me
+            if (_resumeBtn != null) _resumeBtn.gameObject.SetActive(false);
         }
 
         private void BuildPatcherPanel()
@@ -1212,8 +1242,30 @@ namespace Elsaidy.Sro.UI
             // Active Buff icons in a clean Silkroad-style horizontal row to the RIGHT of pmi_window (interactive on StaticHudCanvas!)
             _buffRowArea = CreateNormBox("BuffRow", _staticHudRoot, 0.308f, 0.855f, 0.500f, 0.955f, Color.clear).GetComponent<RectTransform>();
 
-            // 2. EXACT vSRO TOP-CENTER TARGET WINDOW (tw_type1 200x72 aspect-locked, never stretched!)
-            var tZone = CreateNormBox("TargetFrameZone", _dynamicHudRoot, 0.382f, 0.855f, 0.618f, 0.985f, Color.clear);
+            // 1B. LIVE NETWORK PING PILL (Top-center, clear of pmi_window, TargetBar, and Minimap)
+            var pingPill = CreateNormBox("PingPill", _staticHudRoot, 0.448f, 0.957f, 0.552f, 0.994f, new Color(0.04f, 0.04f, 0.06f, 0.78f));
+            var pingBg = pingPill.GetComponent<Image>();
+            pingBg.sprite = SilkroadTheme.TranslucentPillSprite;
+            pingBg.type = Image.Type.Sliced;
+            pingBg.raycastTarget = false;
+            _pingText = CreateNormText(_dynamicHudRoot, "<color=#55f078>●</color> -- ms", 0.448f, 0.957f, 0.552f, 0.994f,
+                10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+            _pingText.supportRichText = true;
+            SilkroadTheme.ApplyHudTextStyle(_pingText, true);
+
+            // Subtle non-blocking Reconnecting banner
+            _reconnectBanner = CreateNormBox("ReconnectBanner", _staticHudRoot, 0.36f, 0.665f, 0.64f, 0.715f, new Color(0.18f, 0.06f, 0.04f, 0.88f));
+            var rbImg = _reconnectBanner.GetComponent<Image>();
+            rbImg.sprite = SilkroadTheme.TranslucentPillSprite;
+            rbImg.type = Image.Type.Sliced;
+            rbImg.raycastTarget = false;
+            _reconnectBannerText = CreateNormText(_reconnectBanner.transform, "Reconnecting...", 0.04f, 0.08f, 0.96f, 0.92f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(_reconnectBannerText, true);
+            _reconnectBanner.SetActive(false);
+
+            // 2. EXACT vSRO TOP-CENTER TARGET WINDOW (tw_type1 200x72 aspect-locked, nudged cleanly below Ping pill!)
+            var tZone = CreateNormBox("TargetFrameZone", _dynamicHudRoot, 0.382f, 0.822f, 0.618f, 0.952f, Color.clear);
             _targetBar = CreateNormBox("TargetBar", tZone.transform, 0f, 0f, 1f, 1f, Color.white);
             _targetFrameBg = _targetBar.GetComponent<Image>();
             _targetFrameBg.sprite = SilkroadTheme.MediaTargetFrameSprite != null ? SilkroadTheme.MediaTargetFrameSprite : SilkroadTheme.OrnatePanelSprite;
@@ -2276,7 +2328,7 @@ namespace Elsaidy.Sro.UI
             });
         }
 
-        private void OnLogoutClicked() { _ws.Disconnect(); _world.ClearWorld(); _api.Logout(_ => { _selectedCharId = null; ShowScreen(ScreenMode.Login); }); }
+        private void OnLogoutClicked() { _userRequestedLogout = true; CancelAutoReconnect(); _ws.Disconnect(); _world.ClearWorld(); _api.Logout(_ => { _selectedCharId = null; ShowScreen(ScreenMode.Login); }); }
 
         private async void LoadLobbyArtAsync(string preferredPath = "ui/sro_art/login_bg.jpg")
         {
@@ -2534,6 +2586,57 @@ namespace Elsaidy.Sro.UI
             }
 
             RefreshOpenModals();
+        }
+
+        private void UpdatePingDisplay(int rttMs)
+        {
+            if (_pingText == null) return;
+            string hex = rttMs < 90 ? "#55f078" : (rttMs <= 180 ? "#ffc84a" : "#ff5252");
+            _pingText.text = $"<color={hex}>●</color> {rttMs} ms";
+        }
+
+        private void BeginAutoReconnect(string reason)
+        {
+            if (_reconnectPending) return;
+            _reconnectAttempts = 0;
+            _reconnectPending = true;
+            _reconnectTimer = ReconnectBackoffs[0];
+            _world?.NotifyReconnecting(true);
+            if (_pingText != null) _pingText.text = "<color=#ff5252>●</color> DROP";
+            if (_reconnectBanner != null) _reconnectBanner.SetActive(true);
+            if (_reconnectBannerText != null) _reconnectBannerText.text = $"Reconnecting (1/{ReconnectBackoffs.Length})...";
+            Debug.Log($"[RuntimeUI] Scheduling silent WS reconnect ({reason})");
+        }
+
+        private void CancelAutoReconnect()
+        {
+            _reconnectPending = false;
+            _reconnectAttempts = 0;
+            _reconnectTimer = 0f;
+            _world?.NotifyReconnecting(false);
+            if (_reconnectBanner != null) _reconnectBanner.SetActive(false);
+        }
+
+        private void TickAutoReconnect(float dt)
+        {
+            if (!_reconnectPending || _ws == null) return;
+            _reconnectTimer -= dt;
+            if (_reconnectTimer > 0f) return;
+
+            if (_reconnectAttempts >= ReconnectBackoffs.Length)
+            {
+                CancelAutoReconnect();
+                ShowScreen(ScreenMode.CharSelect);
+                SetCharStatus("Connection lost — please re-enter world.");
+                return;
+            }
+            _reconnectAttempts++;
+            if (_reconnectBanner != null) _reconnectBanner.SetActive(true);
+            if (_reconnectBannerText != null) _reconnectBannerText.text = $"Reconnecting ({_reconnectAttempts}/{ReconnectBackoffs.Length})...";
+            if (_pingText != null) _pingText.text = "<color=#ff5252>●</color> ...";
+            _ws.ReconnectWithResumeToken(_ws.LastWsUrl, _ws.LastResumeToken);
+            int nextIdx = Mathf.Min(_reconnectAttempts, ReconnectBackoffs.Length - 1);
+            _reconnectTimer = ReconnectBackoffs[nextIdx];
         }
 
         private void RefreshHudCoords()

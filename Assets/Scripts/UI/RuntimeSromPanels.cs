@@ -154,61 +154,67 @@ namespace Elsaidy.Sro.UI
             _menuDrawer.GetComponent<Image>().raycastTarget = true;
             _menuDrawer.AddComponent<Button>().onClick.AddListener(() => _menuDrawer.SetActive(false));
 
-            var panel = CreateOrnatePanel("MenuGridPanel", _menuDrawer.transform, 0.22f, 0.10f, 0.78f, 0.90f, true);
+            var panel = CreateOrnatePanel("MenuGridPanel", _menuDrawer.transform, 0.14f, 0.09f, 0.86f, 0.91f, true);
             var mHdr = CreateOrnateHeader(panel.transform, "ELSAIDY  •  MENU", 0.02f, 0.89f, 0.98f, 0.975f);
             AttachWindowDrag(mHdr, panel);
-            CreateThemedButton(panel.transform, "X", 0.89f, 0.90f, 0.97f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
+            CreateThemedButton(panel.transform, "X", 0.91f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
                 .onClick.AddListener(() => _menuDrawer.SetActive(false));
 
-            // Authentic 4x4 Silkroad Icon Grid (Media.pk2 ui/sro_menu/ sprites + micro-labels)
+            // Authentic 5x4 Silkroad Icon Grid (Media.pk2 ui/sro_menu/ + Run #32 social/quest icons)
             var tiles = new (string label, Func<Sprite> iconFn, Action onClick, bool gold)[]
             {
-                // Row 1
+                // Row 1 — Core Character & Crafting
                 ("CHARACTER", () => SilkroadTheme.MenuCharacterSprite, () => ToggleChar3dModal(), false),
                 ("INVENTORY", () => SilkroadTheme.MenuInventorySprite, () => ToggleInvModal(), false),
                 ("SKILLS (S)", () => SilkroadTheme.MenuSkillSprite, () => ToggleSkillModal(), false),
                 ("ALCHEMY (++)", () => SilkroadTheme.MenuAlchemySprite, () => ToggleAlchemyModal(), true),
-                // Row 2
                 ("STORAGE", () => SilkroadTheme.MenuStorageSprite, () => OpenStorageModal("npc_ch_warehouse"), false),
+                // Row 2 — World & Automation
                 ("PETS & MOUNT", () => SilkroadTheme.MenuPetsSprite ?? SilkroadTheme.MenuHorseSprite, () => TogglePetsModal(), false),
                 ("UNIQUES", () => SilkroadTheme.MenuUniqueSprite, () => ToggleUniquesModal(), false),
                 ("ITEM MALL", () => SilkroadTheme.MenuMallSprite, () => ToggleMallModal(), true),
-                // Row 3
-                ("MACRO AUTO", () => SilkroadTheme.MenuAutoSprite, () => ToggleAutoConfigModal(), false),
+                ("MACRO AUTO", () => SilkroadTheme.IcoMacroSprite ?? SilkroadTheme.MenuAutoSprite, () => ToggleAutoConfigModal(), false),
                 ("JANGAN MAP", () => SilkroadTheme.MenuMapSprite, () => ToggleZoneMapModal(), false),
+                // Row 3 — Run #33 Live Social & Quest Systems (v32 Media.pk2 icons)
+                ("GUILD", () => SilkroadTheme.IcoGuildSprite ?? SilkroadTheme.MenuCharacterSprite, () => ToggleGuildModal(), true),
+                ("PARTY", () => SilkroadTheme.IcoPartySprite ?? SilkroadTheme.MenuCharacterSprite, () => TogglePartyModal(), true),
+                ("TRADE", () => SilkroadTheme.IcoTradeSprite ?? SilkroadTheme.MenuInventorySprite, () => ToggleTradeModal(), true),
+                ("STALL", () => SilkroadTheme.IcoStallSprite ?? SilkroadTheme.MenuMallSprite, () => ToggleStallModal(), true),
+                ("QUESTS", () => SilkroadTheme.IcoQuestSprite ?? SilkroadTheme.MenuMapSprite, () => ToggleQuestsModal(), true),
+                // Row 4 — Utility & System
                 ("RETURN", () => SilkroadTheme.MenuReturnSprite, () => _world?.StartReturnScroll(), false),
                 ("BERSERK", () => SilkroadTheme.MenuBerserkSprite ?? SilkroadTheme.MediaZerkLitSprite, () => _world?.ActivateZerk(), false),
-                // Row 4
                 ("NEARBY NPC", () => SilkroadTheme.MenuNpcSprite, () =>
                 {
                     var npc = _world?.FindNearestNpc(45f);
                     if (npc != null) OpenNpcModal(npc);
                     else ShowToast("No NPC nearby");
                 }, false),
-                ("SLEEP MODE", () => SilkroadTheme.MenuSleepSprite, () => _sleepOverlay?.SetActive(true), false),
                 ("SETTINGS", () => SilkroadTheme.MenuSettingsSprite, () => ToggleSettingsModal(), false),
                 ("SWITCH CHAR", () => SilkroadTheme.MenuLogoutSprite, () =>
                 {
+                    _userRequestedLogout = true;
+                    CancelAutoReconnect();
                     _world?.SwitchCharacter();
                     ShowScreen(ScreenMode.CharSelect);
                     LoadCharacters();
                 }, false),
             };
 
-            const float padX = 0.04f;
+            const float padX = 0.03f;
             const float padTop = 0.865f;
             const float padBot = 0.115f;
-            float cellW = (1f - padX * 2f) / 4f;
+            float cellW = (1f - padX * 2f) / 5f;
             float cellH = (padTop - padBot) / 4f;
 
             for (int i = 0; i < tiles.Length; i++)
             {
-                int col = i % 4;
-                int row = i / 4;
-                float x0 = padX + col * cellW + 0.008f;
-                float x1 = padX + (col + 1) * cellW - 0.008f;
-                float y1 = padTop - row * cellH - 0.010f;
-                float y0 = padTop - (row + 1) * cellH + 0.010f;
+                int col = i % 5;
+                int row = i / 5;
+                float x0 = padX + col * cellW + 0.006f;
+                float x1 = padX + (col + 1) * cellW - 0.006f;
+                float y1 = padTop - row * cellH - 0.009f;
+                float y0 = padTop - (row + 1) * cellH + 0.009f;
 
                 var t = tiles[i];
                 var btnGo = CreateOrnateSlot($"MTile_{i}", panel.transform, x0, y0, x1, y1, t.gold);
@@ -227,13 +233,16 @@ namespace Elsaidy.Sro.UI
                 else { _menuTileFallbackIcons.Add((ico, t.iconFn)); }
 
                 var lbl = CreateNormText(btnGo.transform, t.label, 0.04f, 0.04f, 0.96f, 0.30f,
-                    10, t.gold ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+                    9, t.gold ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
                 lbl.raycastTarget = false;
                 SilkroadTheme.ApplyHudTextStyle(lbl, false);
             }
 
-            // Bottom quick action bar with direct Logout button
-            CreateThemedButton(panel.transform, "LOGOUT TO LOGIN", 0.30f, 0.025f, 0.70f, 0.095f,
+            // Bottom bar: SLEEP MODE + LOGOUT TO LOGIN
+            CreateThemedButton(panel.transform, "SLEEP MODE", 0.16f, 0.025f, 0.47f, 0.095f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+                .onClick.AddListener(() => { _menuDrawer.SetActive(false); _sleepOverlay?.SetActive(true); });
+            CreateThemedButton(panel.transform, "LOGOUT TO LOGIN", 0.53f, 0.025f, 0.84f, 0.095f,
                 SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                 .onClick.AddListener(() => { _menuDrawer.SetActive(false); OnLogoutClicked(); });
 
@@ -428,35 +437,35 @@ namespace Elsaidy.Sro.UI
             _char3dDynamic.Clear();
 
             var eq = _world.EquippedSlots;
-            (string lbl, Net.InvItemDto it, string sil)[] left =
+            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] left =
             {
-                ("WPN", eq?.weapon, "slot_weapon"), ("SHD", eq?.shield, "slot_shield"),
-                ("HEAD", eq?.head, "slot_head"), ("SHLD", eq?.shoulder, "slot_shoulder"),
-                ("CHST", eq?.chest, "slot_chest"), ("GLOV", eq?.gloves, "slot_gloves"),
-                ("PANT", eq?.pants, "slot_pants"), ("BOOT", eq?.boots, "slot_boots")
+                ("WPN", eq?.weapon, "slot_weapon", 0), ("SHD", eq?.shield, "slot_shield", 1),
+                ("HEAD", eq?.head, "slot_head", 2), ("SHLD", eq?.shoulder, "slot_shoulder", 3),
+                ("CHST", eq?.chest, "slot_chest", 4), ("GLOV", eq?.gloves, "slot_gloves", 5),
+                ("PANT", eq?.pants, "slot_pants", 6), ("BOOT", eq?.boots, "slot_boots", 7)
             };
             for (int i = 0; i < left.Length; i++)
             {
                 int col = i % 2, row = i / 2;
                 float x0 = 0.06f + col * 0.46f, y1 = 0.96f - row * 0.235f;
-                SpawnEquipSlotCell(_char3dLeftEquip, left[i].lbl, left[i].it, left[i].sil, x0, y1 - 0.21f, x0 + 0.42f, y1);
+                SpawnEquipSlotCell(_char3dLeftEquip, left[i].lbl, left[i].it, left[i].sil, left[i].eqIdx, x0, y1 - 0.21f, x0 + 0.42f, y1);
             }
 
-            (string lbl, Net.InvItemDto it, string sil)[] right =
+            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] right =
             {
-                ("EAR", eq?.earring, "slot_earring"), ("NECK", eq?.necklace, "slot_necklace"),
-                ("RINGL", eq?.ringL, "slot_ring_l"), ("RINGR", eq?.ringR, "slot_ring_r"),
-                ("AVDR", eq?.avatarDress, null), ("AVHT", eq?.avatarHat, null), ("AVAT", eq?.avatarAttach, null)
+                ("EAR", eq?.earring, "slot_earring", 11), ("NECK", eq?.necklace, "slot_necklace", 12),
+                ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14),
+                ("AVDR", eq?.avatarDress, null, 8), ("AVHT", eq?.avatarHat, null, 9), ("AVAT", eq?.avatarAttach, null, 10)
             };
             for (int i = 0; i < right.Length; i++)
             {
                 int col = i % 2, row = i / 2;
                 float x0 = 0.06f + col * 0.46f, y1 = 0.96f - row * 0.235f;
-                SpawnEquipSlotCell(_char3dRightEquip, right[i].lbl, right[i].it, right[i].sil, x0, y1 - 0.21f, x0 + 0.42f, y1);
+                SpawnEquipSlotCell(_char3dRightEquip, right[i].lbl, right[i].it, right[i].sil, right[i].eqIdx, x0, y1 - 0.21f, x0 + 0.42f, y1);
             }
         }
 
-        private void SpawnEquipSlotCell(RectTransform parent, string label, Net.InvItemDto item, string silhouetteName, float x0, float y0, float x1, float y1)
+        private void SpawnEquipSlotCell(RectTransform parent, string label, Net.InvItemDto item, string silhouetteName, int equipIdx, float x0, float y0, float x1, float y1)
         {
             bool has = item != null && !string.IsNullOrEmpty(item.itemId);
             var cell = CreateOrnateSlot("EqCell_" + label, parent, x0, y0, x1, y1, has);
@@ -467,8 +476,13 @@ namespace Elsaidy.Sro.UI
             {
                 var eqItem = item;
                 string eqLbl = label;
+                int eqIdx = equipIdx;
                 cell.GetComponent<Image>().raycastTarget = true;
-                cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "CLOSE", null));
+                cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "UNEQUIP", () =>
+                {
+                    if (_world.UnequipSlot(eqIdx))
+                        ShowToast($"Unequipped {GameCatalogs.GetItemDisplayName(eqItem.itemId)}");
+                }));
                 ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
                 if (eqItem.plus > 0)
                 {
@@ -1106,12 +1120,14 @@ namespace Elsaidy.Sro.UI
             }
             else if (_settingsTab == "graphics")
             {
-                AddSettingsRow("Low  (30 FPS  •  75m draw distance)", _world.GraphicsQuality == 0 ? "ACTIVE" : "SELECT", 0.68f, 0.90f,
+                AddSettingsRow("Low  (30 FPS  •  75m draw distance)", _world.GraphicsQuality == 0 ? "ACTIVE" : "SELECT", 0.72f, 0.92f,
                     () => _world.SetGraphicsQuality(0), _world.GraphicsQuality == 0);
-                AddSettingsRow("Medium  (45 FPS  •  120m draw distance)", _world.GraphicsQuality == 1 ? "ACTIVE" : "SELECT", 0.40f, 0.62f,
+                AddSettingsRow("Medium  (45 FPS  •  120m draw distance)", _world.GraphicsQuality == 1 ? "ACTIVE" : "SELECT", 0.49f, 0.69f,
                     () => _world.SetGraphicsQuality(1), _world.GraphicsQuality == 1);
-                AddSettingsRow("High  (60 FPS  •  165m draw distance)", _world.GraphicsQuality == 2 ? "ACTIVE" : "SELECT", 0.12f, 0.34f,
+                AddSettingsRow("High  (60 FPS  •  165m draw distance)", _world.GraphicsQuality == 2 ? "ACTIVE" : "SELECT", 0.26f, 0.46f,
                     () => _world.SetGraphicsQuality(2), _world.GraphicsQuality == 2);
+                AddSettingsRow("Hide Other Players' VFX  (Anti-Lag)", _world.HideOtherPlayersVfx ? "ON" : "OFF", 0.03f, 0.23f,
+                    () => _world.SetHideOtherPlayersVfx(!_world.HideOtherPlayersVfx), _world.HideOtherPlayersVfx);
             }
             else if (_settingsTab == "packs")
             {

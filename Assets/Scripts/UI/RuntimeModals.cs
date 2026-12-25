@@ -108,6 +108,7 @@ namespace Elsaidy.Sro.UI
             if (_npcModal != null && _npcModal != keep) _npcModal.SetActive(false);
             CloseOtherSromPanels(keep);
             CloseOtherSystemsModals(keep);
+            CloseOtherSocialModals(keep);
             SyncPreview3DState();
         }
 
@@ -119,6 +120,7 @@ namespace Elsaidy.Sro.UI
             if (_npcModal != null && _npcModal.activeSelf) RefreshNpcModal();
             RefreshOpenSromPanels();
             RefreshOpenSystemsModals();
+            RefreshOpenSocialModals();
         }
 
         #region INV / CHAR Modal
@@ -172,13 +174,14 @@ namespace Elsaidy.Sro.UI
             _invDynamic.Clear();
 
             var eq = _world.EquippedSlots;
-            (string lbl, Net.InvItemDto it, string sil)[] slots =
+            // Exact server equip index mapping (KUSAM_YUVALARI 0..14)
+            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] slots =
             {
-                ("WPN", eq?.weapon, "slot_weapon"), ("SHD", eq?.shield, "slot_shield"), ("HEAD", eq?.head, "slot_head"),
-                ("SHLD", eq?.shoulder, "slot_shoulder"), ("CHST", eq?.chest, "slot_chest"), ("GLOV", eq?.gloves, "slot_gloves"),
-                ("PANT", eq?.pants, "slot_pants"), ("BOOT", eq?.boots, "slot_boots"), ("EAR", eq?.earring, "slot_earring"),
-                ("NECK", eq?.necklace, "slot_necklace"), ("RINGL", eq?.ringL, "slot_ring_l"), ("RINGR", eq?.ringR, "slot_ring_r"),
-                ("AVDR", eq?.avatarDress, null), ("AVHT", eq?.avatarHat, null), ("AVAT", eq?.avatarAttach, null)
+                ("WPN", eq?.weapon, "slot_weapon", 0), ("SHD", eq?.shield, "slot_shield", 1), ("HEAD", eq?.head, "slot_head", 2),
+                ("SHLD", eq?.shoulder, "slot_shoulder", 3), ("CHST", eq?.chest, "slot_chest", 4), ("GLOV", eq?.gloves, "slot_gloves", 5),
+                ("PANT", eq?.pants, "slot_pants", 6), ("BOOT", eq?.boots, "slot_boots", 7), ("EAR", eq?.earring, "slot_earring", 11),
+                ("NECK", eq?.necklace, "slot_necklace", 12), ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14),
+                ("AVDR", eq?.avatarDress, null, 8), ("AVHT", eq?.avatarHat, null, 9), ("AVAT", eq?.avatarAttach, null, 10)
             };
             for (int i = 0; i < slots.Length; i++)
             {
@@ -192,8 +195,13 @@ namespace Elsaidy.Sro.UI
                 {
                     var eqItem = slots[i].it;
                     string eqLbl = slots[i].lbl;
+                    int eqSlotIdx = slots[i].eqIdx;
                     cell.GetComponent<Image>().raycastTarget = true;
-                    cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "CLOSE", null));
+                    cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "UNEQUIP", () =>
+                    {
+                        if (_world.UnequipSlot(eqSlotIdx))
+                            ShowToast($"Unequipped {GameCatalogs.GetItemDisplayName(eqItem.itemId)}");
+                    }));
                     ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
                     if (eqItem.plus > 0)
                     {
@@ -223,11 +231,19 @@ namespace Elsaidy.Sro.UI
                 cell.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     if (!has) return;
-                    bool isEq = GameCatalogs.IsEnhanceableEquipment(bItem.itemId) || bItem.itemId.StartsWith("avatar_", StringComparison.OrdinalIgnoreCase);
+                    bool isEq = GameCatalogs.IsEquippableItem(bItem.itemId);
                     ShowItemTooltip(bItem, bItem.itemId, $"Bag Slot {slotIdx + 1}", isEq ? "EQUIP" : "USE", () =>
                     {
-                        _world.UseBagSlot(slotIdx);
-                        ShowToast($"{(isEq ? "Equipped" : "Used")} {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
+                        if (isEq)
+                        {
+                            if (_world.EquipBagSlot(slotIdx))
+                                ShowToast($"Equipped {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
+                        }
+                        else
+                        {
+                            _world.UseBagSlot(slotIdx);
+                            ShowToast($"Used {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
+                        }
                     });
                 });
                 if (has)

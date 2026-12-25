@@ -387,6 +387,7 @@ namespace Elsaidy.Sro.Net
         public int hp;
         public int mp;
         public bool dead;
+        public long gold;
         public long jade;
         public DerivedStatsDto derived;
         public InvUpdateDto inventory;
@@ -425,6 +426,8 @@ namespace Elsaidy.Sro.Net
         public long gold;
         public MovingDto moving;
         public MountInfoDto mount;
+        public string guild;
+        public StallBadgeDto stall;
     }
 
     [Serializable]
@@ -510,7 +513,393 @@ namespace Elsaidy.Sro.Net
     public class ErrDto
     {
         public string code;
+        public string key;
+        public string msg;
         public int q;
+    }
+
+    [Serializable]
+    public class PongDto
+    {
+        public long t;
+        public double serverTime;
+    }
+
+    // =================== Run #33: Guild / Party / Trade / Stall / Quests DTOs ===================
+
+    [Serializable]
+    public class GuildInfoDto
+    {
+        public string id;
+        public string name;
+        public int level;
+        public int xp;
+        public int nextLevelXp;
+        public int rating;
+        public string notice;
+        public string masterId;
+        public int memberCap;
+    }
+
+    [Serializable]
+    public class GuildMemberDto
+    {
+        public string charId;
+        public string name;
+        public int level;
+        public string rank;
+        public int perms;
+        public bool online;
+        public int contributedXp;
+        public string race;
+    }
+
+    [Serializable]
+    public class GuildAppDto
+    {
+        public string charId;
+        public string name;
+        public int level;
+        public double at;
+    }
+
+    [Serializable]
+    public class GuildStateDto
+    {
+        public GuildInfoDto guild;
+        public GuildMemberDto[] members;
+        public int myPerms;
+        public GuildAppDto[] applications;
+        public bool hasGuild;
+    }
+
+    [Serializable]
+    public class GuildInvitedDto
+    {
+        public string guildId;
+        public string guildName;
+        public string fromName;
+        public double expiresAt;
+    }
+
+    [Serializable]
+    public class GuildLeftDto
+    {
+        public string reason;
+        public double penaltyUntil;
+    }
+
+    [Serializable]
+    public class GuildBankStateDto
+    {
+        public long gold;
+        public int capacity;
+        public BankSlotDto[] items;
+    }
+
+    [Serializable]
+    public class GuildDirRowDto
+    {
+        public string id;
+        public string name;
+        public int level;
+        public int memberCount;
+        public int memberCap;
+        public int rating;
+        public string masterName;
+        public bool applied;
+    }
+
+    [Serializable]
+    public class GuildDirectoryDto
+    {
+        public int page;
+        public int total;
+        public GuildDirRowDto[] guilds;
+    }
+
+    [Serializable]
+    public class GuildLogEntryDto
+    {
+        public double at;
+        public string actorName;
+        public string action;
+        public string itemDefId;
+        public int quantity;
+        public long gold;
+    }
+
+    [Serializable]
+    public class GuildLogDto
+    {
+        public int page;
+        public int total;
+        public GuildLogEntryDto[] entries;
+    }
+
+    [Serializable]
+    public class PartyMemberDto
+    {
+        public string charId;
+        public string name;
+        public int level;
+        public int entityId;
+        public string zoneId;
+        public int x;
+        public int z;
+        public int hp;
+        public int maxHp;
+        public int mp;
+        public int maxMp;
+        public bool dead;
+        public bool linkdead;
+        public string style;
+        public string race;
+    }
+
+    [Serializable]
+    public class PartyUpdateDto
+    {
+        public string partyId;
+        public string leaderCharId;
+        public PartyMemberDto[] members;
+        public bool expShare;
+        public bool itemShare;
+        public int matchId;
+    }
+
+    [Serializable]
+    public class PartyInvitedDto
+    {
+        public string fromCharId;
+        public string fromName;
+        public int fromLevel;
+        public int partySize;
+        public int partyCap;
+        public double expiresAt;
+    }
+
+    [Serializable]
+    public class PartyLeftDto
+    {
+        public string reason;
+    }
+
+    [Serializable]
+    public class PartyMatchRowDto
+    {
+        public int matchId;
+        public string title;
+        public string leaderName;
+        public string raceReq;
+        public int minLevel;
+        public int maxLevel;
+        public int memberCount;
+        public int maxMembers;
+        public bool expShare;
+        public bool itemShare;
+        public bool ltp;
+    }
+
+    [Serializable]
+    public class PartyMatchBoardDto
+    {
+        public PartyMatchRowDto[] rows;
+        public int appliedMatchId;
+    }
+
+    [Serializable]
+    public class PartyApplicantDto
+    {
+        public string charId;
+        public string name;
+        public int level;
+        public string race;
+        public double expiresAt;
+    }
+
+    [Serializable]
+    internal class PartyMatchAppWrapDto
+    {
+        public PartyApplicantDto applicant;
+    }
+
+    [Serializable]
+    public class TradeIncomingDto
+    {
+        public int fromId;
+        public string fromName;
+    }
+
+    [Serializable]
+    public class TradeOfferItemDto
+    {
+        public int bagSlot;
+        public InvItemDto stack;
+    }
+
+    [Serializable]
+    public class TradeSideDto
+    {
+        public TradeOfferItemDto[] items;
+        public long gold;
+        public bool approved;
+    }
+
+    [Serializable]
+    public class TradeUpdateDto
+    {
+        public int partnerId;
+        public string partnerName;
+        public int rev;
+        public TradeSideDto self;
+        public TradeSideDto other;
+    }
+
+    [Serializable]
+    public class TradeCloseDto
+    {
+        public string reason;
+    }
+
+    [Serializable]
+    public class StallListingDto
+    {
+        public int bagSlot;
+        public InvItemDto item;
+        public int qty;
+        public long price;
+    }
+
+    [Serializable]
+    public class StallLogDto
+    {
+        public string itemName;
+        public int qty;
+        public long price;
+        public string buyer;
+        public double at;
+    }
+
+    [Serializable]
+    public class StallOwnInnerDto
+    {
+        public string mode;
+        public string title;
+        public string notice;
+        public int color;
+        public StallListingDto[] listings;
+        public long earned;
+        public StallLogDto[] log;
+    }
+
+    [Serializable]
+    public class StallOwnDto
+    {
+        public StallOwnInnerDto stall;
+        public bool hasStall;
+    }
+
+    [Serializable]
+    public class StallViewDto
+    {
+        public int ownerId;
+        public string ownerName;
+        public string title;
+        public string notice;
+        public StallListingDto[] listings;
+    }
+
+    [Serializable]
+    public class StallViewClosedDto
+    {
+        public int ownerId;
+        public string reason;
+    }
+
+    [Serializable]
+    public class StallBadgeDto
+    {
+        public string title;
+        public int color;
+    }
+
+    [Serializable]
+    public class StallBoardDto
+    {
+        public int id;
+        public StallBadgeDto stall;
+        public bool hasStall;
+    }
+
+    [Serializable]
+    public class QuestRewardItemDto
+    {
+        public string itemDefId;
+        public string name;
+        public int qty;
+    }
+
+    [Serializable]
+    public class QuestRewardsDto
+    {
+        public long gold;
+        public long xp;
+        public int sp;
+        public QuestRewardItemDto[] items;
+    }
+
+    [Serializable]
+    public class QuestRepeatDto
+    {
+        public string type;
+        public float hours;
+    }
+
+    [Serializable]
+    public class QuestDefDto
+    {
+        public string id;
+        public string title;
+        public string description;
+        public string mobId;
+        public string mobName;
+        public int mobLevel;
+        public int count;
+        public int minLevel;
+        public int maxLevel;
+        public QuestRewardsDto rewards;
+        public QuestRepeatDto repeat;
+    }
+
+    [Serializable]
+    public class QuestStateEntryDto
+    {
+        public QuestDefDto def;
+        public long units;
+        public long targetUnits;
+        public string state;
+        public double cooldownUntil;
+    }
+
+    [Serializable]
+    public class QuestCatalogDto
+    {
+        public QuestDefDto[] available;
+    }
+
+    [Serializable]
+    public class QuestStateListDto
+    {
+        public QuestStateEntryDto[] mine;
+    }
+
+    [Serializable]
+    public class QuestProgressDto
+    {
+        public string questId;
+        public long units;
+        public string state;
     }
 
     [Serializable]
@@ -648,22 +1037,28 @@ namespace Elsaidy.Sro.Net
     /// </summary>
     public class SroWsClient : MonoBehaviour
     {
-        private const float PingIntervalSeconds = 15f;
+        private const float PingIntervalSeconds = 3f;
 
         private WebSocket _ws;
         private string _pendingTicket;
         private string _resumeToken;
+        private string _lastWsUrl;
         private int _seq;
         private float _pingTimer;
+        private long _lastPingSentMs;
         private bool _intentionalClose;
 
         public bool IsConnected => _ws != null && _ws.State == WebSocketState.Open;
         public bool IsAuthenticated { get; private set; }
         public string LastResumeToken => _resumeToken;
+        public string LastWsUrl => _lastWsUrl;
+        public int PingMs { get; private set; }
+        public bool HasPing { get; private set; }
         public string StateLabel { get; private set; } = "Disconnected";
 
         public event Action OnConnected;
         public event Action<string> OnDisconnected;
+        public event Action<int> OnPingUpdated;
         public event Action<HelloDto> OnHello;
         public event Action<AuthOkDto> OnAuthOk;
         public event Action<ZoneInitDto> OnZoneInit;
@@ -701,6 +1096,28 @@ namespace Elsaidy.Sro.Net
         public event Action<ReviveOfferDto> OnReviveOffer;
         public event Action<ReviveResultDto> OnReviveResult;
         public event Action<SysNoticeDto> OnSysNotice;
+        // Run #33: Guild / Party / Trade / Stall / Quests
+        public event Action<GuildStateDto> OnGuildState;
+        public event Action<GuildInvitedDto> OnGuildInvited;
+        public event Action<GuildLeftDto> OnGuildLeft;
+        public event Action<GuildBankStateDto> OnGuildBankState;
+        public event Action<GuildDirectoryDto> OnGuildDirectory;
+        public event Action<GuildLogDto> OnGuildLog;
+        public event Action<PartyInvitedDto> OnPartyInvited;
+        public event Action<PartyUpdateDto> OnPartyUpdate;
+        public event Action<PartyLeftDto> OnPartyLeft;
+        public event Action<PartyMatchBoardDto> OnPartyMatchBoard;
+        public event Action<PartyApplicantDto> OnPartyMatchApplication;
+        public event Action<TradeIncomingDto> OnTradeIncoming;
+        public event Action<TradeUpdateDto> OnTradeUpdate;
+        public event Action<TradeCloseDto> OnTradeClose;
+        public event Action<StallOwnDto> OnStallOwn;
+        public event Action<StallViewDto> OnStallView;
+        public event Action<StallViewClosedDto> OnStallViewClosed;
+        public event Action<StallBoardDto> OnStallBoard;
+        public event Action<QuestCatalogDto> OnQuestCatalog;
+        public event Action<QuestStateListDto> OnQuestState;
+        public event Action<QuestProgressDto> OnQuestProgress;
 
         private void Update()
         {
@@ -713,8 +1130,8 @@ namespace Elsaidy.Sro.Net
                 if (_pingTimer >= PingIntervalSeconds)
                 {
                     _pingTimer = 0f;
-                    long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = nowMs });
+                    _lastPingSentMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = _lastPingSentMs });
                 }
             }
         }
@@ -749,7 +1166,8 @@ namespace Elsaidy.Sro.Net
 
             _intentionalClose = false;
             IsAuthenticated = false;
-            _pingTimer = 0f;
+            _pingTimer = 2.4f; // fire first ping shortly after auth
+            _lastWsUrl = wsUrl;
             StateLabel = "Connecting";
 
             _ws = new WebSocket(wsUrl);
@@ -982,12 +1400,115 @@ namespace Elsaidy.Sro.Net
         public int SendReviveRespond(int offerId, bool accept) =>
             SendEnvelope("revive.respond", $"{{\"offerId\":{offerId},\"accept\":{(accept ? "true" : "false")}}}");
 
+        public void SendPingNow()
+        {
+            if (!IsConnected || !IsAuthenticated) return;
+            _pingTimer = 0f;
+            _lastPingSentMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = _lastPingSentMs });
+        }
+
         public int SendStatsAllocate(int addStr, int addInt)
         {
             int s = Mathf.Clamp(addStr, 0, 1000);
             int i = Mathf.Clamp(addInt, 0, 1000);
             return SendEnvelope("stats.allocate", $"{{\"str\":{s},\"int\":{i}}}");
         }
+
+        // =================== Run #33: Guild (sistem_lonca.js) ===================
+        public int SendGuildCreate(string guildName) =>
+            SendEnvelope("guild.create", $"{{\"name\":\"{EscapeJsonString(guildName ?? string.Empty)}\"}}");
+        public int SendGuildInvite(int targetEntityId) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"invite\",\"targetId\":{targetEntityId}}}");
+        public int SendGuildRespond(bool accept) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"respond\",\"accept\":{(accept ? "true" : "false")}}}");
+        public int SendGuildLeave() => SendEnvelope("guild.manage", "{\"op\":\"leave\"}");
+        public int SendGuildDisband() => SendEnvelope("guild.manage", "{\"op\":\"disband\"}");
+        public int SendGuildKick(string charId) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"kick\",\"charId\":\"{EscapeJsonString(charId ?? string.Empty)}\"}}");
+        public int SendGuildSetRank(string charId, string rank) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"setRank\",\"charId\":\"{EscapeJsonString(charId ?? string.Empty)}\",\"rank\":\"{EscapeJsonString(rank ?? "member")}\"}}");
+        public int SendGuildNotice(string text) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"notice\",\"text\":\"{EscapeJsonString(text ?? string.Empty)}\"}}");
+        public int SendGuildTransfer(string charId) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"transfer\",\"charId\":\"{EscapeJsonString(charId ?? string.Empty)}\"}}");
+        public int SendGuildApply(string guildId) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"apply\",\"guildId\":\"{EscapeJsonString(guildId ?? string.Empty)}\"}}");
+        public int SendGuildApplyRespond(string charId, bool accept) =>
+            SendEnvelope("guild.manage", $"{{\"op\":\"applyRespond\",\"charId\":\"{EscapeJsonString(charId ?? string.Empty)}\",\"accept\":{(accept ? "true" : "false")}}}");
+        public int SendGuildBankOpen(string npcId = "npc_ch_warehouse") =>
+            SendEnvelope("guild.bank", $"{{\"op\":\"open\",\"npcId\":\"{EscapeJsonString(npcId)}\"}}");
+        public int SendGuildBankDepositGold(string npcId, long amount) =>
+            SendEnvelope("guild.bank", $"{{\"op\":\"depositGold\",\"npcId\":\"{EscapeJsonString(npcId)}\",\"amount\":{Math.Max(1L, amount)}}}");
+        public int SendGuildBankWithdrawGold(string npcId, long amount) =>
+            SendEnvelope("guild.bank", $"{{\"op\":\"withdrawGold\",\"npcId\":\"{EscapeJsonString(npcId)}\",\"amount\":{Math.Max(1L, amount)}}}");
+        public int SendGuildQueryDirectory(int page = 0, string search = null) =>
+            string.IsNullOrEmpty(search)
+                ? SendEnvelope("guild.query", $"{{\"op\":\"directory\",\"page\":{Math.Max(0, page)}}}")
+                : SendEnvelope("guild.query", $"{{\"op\":\"directory\",\"page\":{Math.Max(0, page)},\"search\":\"{EscapeJsonString(search)}\"}}");
+        public int SendGuildQueryLog(int page = 0) =>
+            SendEnvelope("guild.query", $"{{\"op\":\"log\",\"page\":{Math.Max(0, page)}}}");
+
+        // =================== Run #33: Party (sistem_parti.js) ===================
+        public int SendPartyCreate(bool expShare, bool itemShare) =>
+            SendEnvelope("party.create", $"{{\"expShare\":{(expShare ? "true" : "false")},\"itemShare\":{(itemShare ? "true" : "false")}}}");
+        public int SendPartyInvite(int targetEntityId) =>
+            SendEnvelope("party.invite", $"{{\"targetId\":{targetEntityId}}}");
+        public int SendPartyRespond(bool accept) =>
+            SendEnvelope("party.respond", $"{{\"accept\":{(accept ? "true" : "false")}}}");
+        public int SendPartyLeave() => SendEnvelope("party.leave", "{}");
+        public int SendPartyKick(string charId) =>
+            SendEnvelope("party.kick", $"{{\"charId\":\"{EscapeJsonString(charId ?? string.Empty)}\"}}");
+        public int SendPartyLead(string charId) =>
+            SendEnvelope("party.lead", $"{{\"charId\":\"{EscapeJsonString(charId ?? string.Empty)}\"}}");
+        public int SendPartyMatchSub() => SendEnvelope("party.match", "{\"op\":\"sub\"}");
+        public int SendPartyMatchUnsub() => SendEnvelope("party.match", "{\"op\":\"unsub\"}");
+        public int SendPartyMatchRegister(string title, string raceReq, int minLv, int maxLv) =>
+            SendEnvelope("party.match", $"{{\"op\":\"register\",\"title\":\"{EscapeJsonString(title ?? "Party")}\",\"raceReq\":\"{EscapeJsonString(raceReq ?? "both")}\",\"minLevel\":{Mathf.Clamp(minLv, 1, 200)},\"maxLevel\":{Mathf.Clamp(maxLv, 1, 200)}}}");
+        public int SendPartyMatchUnregister() => SendEnvelope("party.match", "{\"op\":\"unregister\"}");
+        public int SendPartyMatchApply(int matchId) =>
+            SendEnvelope("party.match", $"{{\"op\":\"apply\",\"matchId\":{matchId}}}");
+        public int SendPartyMatchApplyRespond(string applicantCharId, bool accept) =>
+            SendEnvelope("party.match", $"{{\"op\":\"applyRespond\",\"applicantCharId\":\"{EscapeJsonString(applicantCharId ?? string.Empty)}\",\"accept\":{(accept ? "true" : "false")}}}");
+
+        // =================== Run #33: Trade (sistem_ticaret.js) ===================
+        public int SendTradeRequest(int targetEntityId) =>
+            SendEnvelope("trade.request", $"{{\"targetId\":{targetEntityId}}}");
+        public int SendTradeRespond(bool accept) =>
+            SendEnvelope("trade.respond", $"{{\"accept\":{(accept ? "true" : "false")}}}");
+        public int SendTradeOfferItem(int bagSlot, int qty = 999) =>
+            SendEnvelope("trade.offerItem", $"{{\"bagSlot\":{bagSlot},\"qty\":{Mathf.Clamp(qty, 1, 1000)}}}");
+        public int SendTradeRetract(int bagSlot) =>
+            SendEnvelope("trade.retract", $"{{\"bagSlot\":{bagSlot}}}");
+        public int SendTradeSetGold(long gold) =>
+            SendEnvelope("trade.setGold", $"{{\"gold\":{Math.Max(0L, gold)}}}");
+        public int SendTradeApprove(int rev) =>
+            SendEnvelope("trade.approve", $"{{\"rev\":{Math.Max(0, rev)}}}");
+        public int SendTradeUnapprove() => SendEnvelope("trade.unapprove", "{}");
+        public int SendTradeConfirm(int rev) =>
+            SendEnvelope("trade.confirm", $"{{\"rev\":{Math.Max(0, rev)}}}");
+        public int SendTradeCancel() => SendEnvelope("trade.cancel", "{}");
+
+        // =================== Run #33: Stall (sistem_tezgah.js) ===================
+        public int SendStallOpen(string title, string notice, int color, string itemsJsonArray) =>
+            SendEnvelope("stall.open", $"{{\"title\":\"{EscapeJsonString(title ?? "My Stall")}\",\"notice\":\"{EscapeJsonString(notice ?? string.Empty)}\",\"color\":{Mathf.Clamp(color, 0, 7)},\"items\":{itemsJsonArray}}}");
+        public int SendStallClose() => SendEnvelope("stall.close", "{}");
+        public int SendStallModify() => SendEnvelope("stall.modify", "{}");
+        public int SendStallUpdate(string title, string notice, int color, string itemsJsonArray) =>
+            SendEnvelope("stall.update", $"{{\"title\":\"{EscapeJsonString(title ?? "My Stall")}\",\"notice\":\"{EscapeJsonString(notice ?? string.Empty)}\",\"color\":{Mathf.Clamp(color, 0, 7)},\"items\":{itemsJsonArray}}}");
+        public int SendStallEnter(int ownerEntityId) =>
+            SendEnvelope("stall.enter", $"{{\"ownerId\":{ownerEntityId}}}");
+        public int SendStallLeave() => SendEnvelope("stall.leave", "{}");
+        public int SendStallBuy(int ownerEntityId, int bagSlot) =>
+            SendEnvelope("stall.buy", $"{{\"ownerId\":{ownerEntityId},\"bagSlot\":{bagSlot}}}");
+
+        // =================== Run #33: Quests (sistem_gorev.js) ===================
+        public int SendQuestAccept(string questId) =>
+            SendEnvelope("quest.accept", $"{{\"questId\":\"{EscapeJsonString(questId ?? string.Empty)}\"}}");
+        public int SendQuestAbandon(string questId) =>
+            SendEnvelope("quest.abandon", $"{{\"questId\":\"{EscapeJsonString(questId ?? string.Empty)}\"}}");
+        public int SendQuestClaim(string questId) =>
+            SendEnvelope("quest.claim", $"{{\"questId\":\"{EscapeJsonString(questId ?? string.Empty)}\"}}");
 
         private int SendRawEmpty(string messageType) => SendEnvelope(messageType, "{}");
 
@@ -1061,7 +1582,19 @@ namespace Elsaidy.Sro.Net
                     break;
                 }
                 case ProtocolConfig.MsgPong:
+                {
+                    var dto = SafeFromJson<PongDto>(dJson);
+                    long sent = (dto != null && dto.t > 0) ? dto.t : _lastPingSentMs;
+                    if (sent > 0)
+                    {
+                        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        int rtt = (int)Math.Max(1L, Math.Min(9999L, nowMs - sent));
+                        PingMs = rtt;
+                        HasPing = true;
+                        OnPingUpdated?.Invoke(rtt);
+                    }
                     break;
+                }
                 case ProtocolConfig.MsgZoneInit:
                 {
                     var dto = SafeFromJson<ZoneInitDto>(dJson);
@@ -1282,6 +1815,149 @@ namespace Elsaidy.Sro.Net
                 {
                     var dto = SafeFromJson<SysNoticeDto>(dJson);
                     if (dto != null) OnSysNotice?.Invoke(dto);
+                    break;
+                }
+                case "guild.state":
+                {
+                    var dto = SafeFromJson<GuildStateDto>(dJson);
+                    if (dto != null)
+                    {
+                        dto.hasGuild = dJson != null && !dJson.Contains("\"guild\":null") && dto.guild != null && !string.IsNullOrEmpty(dto.guild.id);
+                        OnGuildState?.Invoke(dto);
+                    }
+                    break;
+                }
+                case "guild.invited":
+                {
+                    var dto = SafeFromJson<GuildInvitedDto>(dJson);
+                    if (dto != null) OnGuildInvited?.Invoke(dto);
+                    break;
+                }
+                case "guild.left":
+                {
+                    var dto = SafeFromJson<GuildLeftDto>(dJson);
+                    if (dto != null) OnGuildLeft?.Invoke(dto);
+                    break;
+                }
+                case "guild.bankState":
+                {
+                    var dto = SafeFromJson<GuildBankStateDto>(dJson);
+                    if (dto != null) OnGuildBankState?.Invoke(dto);
+                    break;
+                }
+                case "guild.directory":
+                {
+                    var dto = SafeFromJson<GuildDirectoryDto>(dJson);
+                    if (dto != null) OnGuildDirectory?.Invoke(dto);
+                    break;
+                }
+                case "guild.log":
+                {
+                    var dto = SafeFromJson<GuildLogDto>(dJson);
+                    if (dto != null) OnGuildLog?.Invoke(dto);
+                    break;
+                }
+                case "party.invited":
+                {
+                    var dto = SafeFromJson<PartyInvitedDto>(dJson);
+                    if (dto != null) OnPartyInvited?.Invoke(dto);
+                    break;
+                }
+                case "party.update":
+                {
+                    var dto = SafeFromJson<PartyUpdateDto>(dJson);
+                    if (dto != null) OnPartyUpdate?.Invoke(dto);
+                    break;
+                }
+                case "party.left":
+                {
+                    var dto = SafeFromJson<PartyLeftDto>(dJson);
+                    if (dto != null) OnPartyLeft?.Invoke(dto);
+                    break;
+                }
+                case "party.matchBoard":
+                {
+                    var dto = SafeFromJson<PartyMatchBoardDto>(dJson);
+                    if (dto != null) OnPartyMatchBoard?.Invoke(dto);
+                    break;
+                }
+                case "party.matchApplication":
+                {
+                    if (dJson != null && dJson.Contains("\"applicant\":null"))
+                        OnPartyMatchApplication?.Invoke(null);
+                    else
+                    {
+                        var app = SafeFromJson<PartyMatchAppWrapDto>(dJson);
+                        OnPartyMatchApplication?.Invoke(app != null && app.applicant != null && !string.IsNullOrEmpty(app.applicant.charId) ? app.applicant : null);
+                    }
+                    break;
+                }
+                case "trade.incoming":
+                {
+                    var dto = SafeFromJson<TradeIncomingDto>(dJson);
+                    if (dto != null) OnTradeIncoming?.Invoke(dto);
+                    break;
+                }
+                case "trade.update":
+                {
+                    var dto = SafeFromJson<TradeUpdateDto>(dJson);
+                    if (dto != null) OnTradeUpdate?.Invoke(dto);
+                    break;
+                }
+                case "trade.close":
+                {
+                    var dto = SafeFromJson<TradeCloseDto>(dJson);
+                    if (dto != null) OnTradeClose?.Invoke(dto);
+                    break;
+                }
+                case "stall.own":
+                {
+                    var dto = SafeFromJson<StallOwnDto>(dJson);
+                    if (dto != null)
+                    {
+                        dto.hasStall = dJson != null && !dJson.Contains("\"stall\":null") && dto.stall != null && !string.IsNullOrEmpty(dto.stall.title);
+                        OnStallOwn?.Invoke(dto);
+                    }
+                    break;
+                }
+                case "stall.view":
+                {
+                    var dto = SafeFromJson<StallViewDto>(dJson);
+                    if (dto != null) OnStallView?.Invoke(dto);
+                    break;
+                }
+                case "stall.viewClosed":
+                {
+                    var dto = SafeFromJson<StallViewClosedDto>(dJson);
+                    if (dto != null) OnStallViewClosed?.Invoke(dto);
+                    break;
+                }
+                case "stall.board":
+                {
+                    var dto = SafeFromJson<StallBoardDto>(dJson);
+                    if (dto != null)
+                    {
+                        dto.hasStall = dJson != null && !dJson.Contains("\"stall\":null") && dto.stall != null && !string.IsNullOrEmpty(dto.stall.title);
+                        OnStallBoard?.Invoke(dto);
+                    }
+                    break;
+                }
+                case "quest.catalog":
+                {
+                    var dto = SafeFromJson<QuestCatalogDto>(dJson);
+                    if (dto != null) OnQuestCatalog?.Invoke(dto);
+                    break;
+                }
+                case "quest.state":
+                {
+                    var dto = SafeFromJson<QuestStateListDto>(dJson);
+                    if (dto != null) OnQuestState?.Invoke(dto);
+                    break;
+                }
+                case "quest.progress":
+                {
+                    var dto = SafeFromJson<QuestProgressDto>(dJson);
+                    if (dto != null) OnQuestProgress?.Invoke(dto);
                     break;
                 }
             }

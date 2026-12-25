@@ -119,6 +119,11 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
   - **VFX, Animations & Zero Raw Codenames**: `VfxManager.cs` projectiles + rotating ground magic circles + verified `base.glb` clips; `GameCatalogs.cs` decoupled from `UnityEngine` via `AssetCacheManager.LoadJsonAsync<T>`; English skill/Mall names everywhere; `SKL` inspect bar & Magic POP greeting fixes
   - **Pro 4-Tab Macro (`SETTINGS | ATTACK | BUFF | POTION`)**: ordered rotation queue, auto-imbue (`IMB`), auto-rebuff queue, Universal Pill & Pet Recovery, Auto-Return no pots, synced with HUD `AUTO`
   - **Dark PC vSRO Chat & UX**: dark `v32_chat_bg.png` + `ALL`/`PARTY`/`GUILD`/`GLOBAL` tabs + `TYPE`; direct 3D NPC tap auto-walk + auto-open; `SphereCastNonAlloc` camera collision; `SaveCharStatsCache`/`LoadCharStatsCache` real Gold/MaxHP/MaxMP on Character Select
+- [x] **Run #33 — Full Equip/Unequip, Live Ping (ms), 6 v0.1.32 Fixes, Anti-Lag & 5 Live Social/Quest Modals**
+  - **Full Equip / Unequip (`inv.move`)**: `GameCatalogs.ResolveEquipSlotIndex` + `WorldManager.EquipBagSlot`/`UnequipSlot` for all 15 slots (`WPN`, `SHD`, armor, accessories, `AVDR`, `AVHT`, `AVAT`) from both BAG & CHAR Profile tooltips with instant 3D swap + cache
+  - **Live Ping (ms) & Anti-Lag**: top-center color-coded RTT pill (`3s` interval: `<90ms` green, `90–180ms` yellow, `>180ms` red); `Hide Other Players' VFX` toggle in Settings → `GRAPHICS`; silent WS auto-reconnect (`2/4/6/8/10s` backoff, up to 5 attempts)
+  - **6 v0.1.32 Live Fixes**: melee range gate + auto-walk + `0.12s` impact slash sync, Gold sync (`dto.self.gold` fallback + immediate `RefreshHud()`), Macro `0.35s` GCD / `0.15s` CD margin / silent `ERR_NOT_FOUND` & `ERR_COOLDOWN` suppression, hidden brown spawn capsule + `SelfHeroReady` fade hold, `1.5×` Buff/Imbue VFX scale, clean Login card alignment
+  - **5 Live Social & Quest Modals** ([RuntimeSocialModals.cs](Assets/Scripts/UI/RuntimeSocialModals.cs), **5×4** Menu Grid with `v32_ico_*.png`): **Guild** (`guild.*`), **Party + Left-Side HP HUD** (`party.*`), **Trade** (`trade.*`), **Stall** (`stall.*`), **Quests — 81/16 daily** (`quest.*`), and shared **Invite Popup**
   - GitHub Actions auto-versioning (`github.run_number` → `BuildInfo.cs` + `bundleVersionCode`/`bundleVersion`), optional permanent release keystore signing (graceful debug fallback), `permissions: contents: write`, and rolling `latest` GitHub Release (`Elsaidy.apk` + `app-version.json`)
   - New `Assets/Scripts/Core/AppUpdater.cs` checking GitHub Releases (with VPS fallback at `https://hag.elsaidy.org/assets/downloads/app-version.json`), streaming via `DownloadHandlerFile`, handling Android 8+ unknown-apps prompt, and installing via dependency-free `UpdateFileProvider.java` + `ElsaidyUpdate.androidlib`
   - Wired into Login screen (`v{BuildInfo.VersionName}` badge, silent check, glowing gold `UPDATE AVAILABLE` button + progress bar) and Settings → `ACCOUNT` (`CHECK FOR UPDATE` + progress bar)
@@ -130,7 +135,7 @@ Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, 
 - `Assets/Scripts/Net/` — `SroApiClient.cs`, `SroWsClient.cs`
 - `Assets/Scripts/World/` — `AssetCacheManager.cs`, `JanganWorldLoader.cs`, `CharacterPreview3D.cs`, `CharacterVisualComposer.cs`, `GameCatalogs.cs`, `WorldManager.cs`
 - `Assets/Scripts/Input/` — `TouchControls.cs`
-- `Assets/Scripts/UI/` — `SilkroadTheme.cs`, `ArabicFixer.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`, `RuntimeSystemsModals.cs`
+- `Assets/Scripts/UI/` — `SilkroadTheme.cs`, `ArabicFixer.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`, `RuntimeSromPanels.cs`, `RuntimeSystemsModals.cs`, `RuntimeSocialModals.cs`
 - `Assets/Plugins/Android/` — `ElsaidyUpdate.androidlib/`, `UpdateFileProvider.java`
 - `Assets/Editor/` — `BuildScript.cs` (`BuildScript.BuildAndroid`)
 

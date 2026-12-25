@@ -182,18 +182,19 @@ namespace Elsaidy.Sro.UI
                 ("SHLD", eq?.shoulder, "slot_shoulder", 3), ("CHST", eq?.chest, "slot_chest", 4), ("GLOV", eq?.gloves, "slot_gloves", 5),
                 ("PANT", eq?.pants, "slot_pants", 6), ("BOOT", eq?.boots, "slot_boots", 7), ("EAR", eq?.earring, "slot_earring", 11),
                 ("NECK", eq?.necklace, "slot_necklace", 12), ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14),
-                ("AVDR", eq?.avatarDress, null, 8), ("AVHT", eq?.avatarHat, null, 9), ("AVAT", eq?.avatarAttach, null, 10)
+                ("AVDR", eq?.avatarDress, "slot_dress", 8), ("AVHT", eq?.avatarHat, "slot_dress", 9), ("AVAT", eq?.avatarAttach, "slot_dress", 10)
             };
             for (int i = 0; i < slots.Length; i++)
             {
                 float x0 = 0.03f + (i % 3) * 0.32f, y1 = 0.96f - (i / 3) * 0.188f;
                 bool has = slots[i].it != null && !string.IsNullOrEmpty(slots[i].it.itemId);
                 var cell = CreateOrnateSlot($"Eq_{i}", _invEquipArea, x0, y1 - 0.165f, x0 + 0.29f, y1, has);
-                CreateNormText(cell.transform, slots[i].lbl, 0.06f, 0.05f, 0.94f, 0.34f, 9, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
-                var ico = CreateNormBox("Icon", cell.transform, 0.16f, 0.34f, 0.84f, 0.93f, Color.clear).GetComponent<Image>();
+                var eqLblTxt = CreateNormText(cell.transform, slots[i].lbl, 0.06f, 0.05f, 0.94f, 0.34f, 9, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
+                var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.10f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
                 ico.preserveAspect = true; ico.raycastTarget = false;
                 if (has)
                 {
+                    SetAnchors(ico.rectTransform, 0.16f, 0.34f, 0.84f, 0.93f);
                     var eqItem = slots[i].it;
                     string eqLbl = slots[i].lbl;
                     int eqSlotIdx = slots[i].eqIdx;
@@ -213,8 +214,17 @@ namespace Elsaidy.Sro.UI
                 else if (!string.IsNullOrEmpty(slots[i].sil))
                 {
                     Sprite eqSil = GetEquipmentSilhouetteSprite(slots[i].sil);
-                    if (eqSil != null) { ico.sprite = eqSil; ico.color = Color.white; }
-                    else { ico.color = new Color(1f, 1f, 1f, 0.42f); ApplyTintedIconAsync(ico, $"ui/equip/{slots[i].sil}.png", new Color(1f, 1f, 1f, 0.38f)); }
+                    if (eqSil != null)
+                    {
+                        ico.sprite = eqSil;
+                        ico.color = new Color(1f, 1f, 1f, 0.88f);
+                        eqLblTxt.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        SetAnchors(ico.rectTransform, 0.16f, 0.34f, 0.84f, 0.93f);
+                        ApplyTintedIconAsync(ico, $"ui/equip/{slots[i].sil}.png", new Color(1f, 1f, 1f, 0.55f));
+                    }
                 }
                 _invDynamic.Add(cell);
             }

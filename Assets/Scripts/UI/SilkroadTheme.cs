@@ -145,6 +145,7 @@ namespace Elsaidy.Sro.UI
         public static Sprite EqLRingSil { get; private set; }
         public static Sprite EqRRingSil { get; private set; }
         public static Sprite EqDressSil { get; private set; }
+        public static Sprite ElsaidyTitleSprite { get; private set; }
         public static bool UsingMediaV36Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
@@ -322,75 +323,21 @@ namespace Elsaidy.Sro.UI
                 IcoFortressSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_fortress.png") ?? IcoFortressSprite;
                 IcoMacroSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_macro.png") ?? IcoMacroSprite;
 
-                // Run #34 Complete PC vSRO 1.188 Joymax Bronze/Gold/Engraved UI Overhaul (wins over all earlier skins!)
-                var v34Win = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_win_frame.png", new Vector4(38, 38, 38, 38));
-                var v34Hdr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_win_header.png", new Vector4(16, 6, 16, 6));
-                var v34Inner = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_panel_inner.png", new Vector4(8, 8, 8, 8));
-                var v34Sub = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_subbox.png", new Vector4(8, 8, 8, 8));
-                var v34Div = await cache.LoadSpriteAsync("ui/sro_ui/v34_divider.png");
-                var v34Slot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_slot_empty.png", new Vector4(6, 6, 6, 6));
+                // Run #34/#35: keep ONLY sharp button/tab/icon/special-window sprites — NEVER load blurry small tile panels!
+                // (Removed v34/v35 win_frame, panel_inner, subbox, and slot_empty so blurry stretched panels can NEVER appear!)
                 var v34SlotSel = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_slot_selected.png", new Vector4(8, 8, 8, 8));
                 var v34SlotEq = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_slot_equip.png", new Vector4(6, 6, 6, 6));
-                var v34BtnG = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_gold.png", new Vector4(10, 6, 10, 6));
-                var v34BtnGP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_gold_down.png", new Vector4(10, 6, 10, 6));
-                var v34BtnD = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_dark.png", new Vector4(10, 6, 10, 6));
-                var v34BtnDP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_dark_down.png", new Vector4(10, 6, 10, 6));
-                var v34BtnR = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_red.png", new Vector4(8, 6, 8, 6));
-                var v34BtnRP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_red_down.png", new Vector4(8, 6, 8, 6));
-                var v34Close = await cache.LoadSpriteAsync("ui/sro_ui/v34_btn_close.png");
-                var v34CloseP = await cache.LoadSpriteAsync("ui/sro_ui/v34_btn_close_down.png");
-                var v34TabOn = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_tab_active.png", new Vector4(10, 6, 10, 6));
-                var v34TabOff = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_tab_inactive.png", new Vector4(10, 6, 10, 6));
                 var v34CharBg = await cache.LoadSpriteAsync("ui/sro_ui/v34_char_sheet_bg.png");
-                var v34GoldBar = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_inv_gold_bar.png", new Vector4(26, 6, 10, 6));
-                var v34Alcm = await cache.LoadSpriteAsync("ui/sro_ui/v34_alchemy_plate.png");
-                var v34SklBg = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_skill_tree_bg.png", new Vector4(8, 8, 8, 8));
                 var v34SklSlot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_skill_slot.png", new Vector4(6, 6, 6, 6));
-                var v34Tip = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_tooltip_frame.png", new Vector4(20, 20, 20, 20));
-                var v34Chat = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_chat_frame.png", new Vector4(8, 8, 8, 8));
-                var v34ExpFr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_exp_bar_frame.png", new Vector4(8, 4, 8, 4));
-                var v34ExpFi = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_exp_bar_fill.png", new Vector4(6, 2, 6, 2));
-                var v34Wheel = await cache.LoadSpriteAsync("ui/sro_ui/v34_skill_wheel_slot.png");
-                var v34Login = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_login_card.png", new Vector4(42, 42, 42, 42));
-
-                if (v34Win != null) { OrnatePanelSprite = v34Win; UsingMediaV34Skins = true; }
-                if (v34Hdr != null) OrnateHeaderSprite = v34Hdr;
-                if (v34Inner != null) PanelInnerSprite = v34Inner;
-                if (v34Sub != null) { SubboxSprite = v34Sub; InputBoxSprite = v34Sub; }
-                if (v34Div != null) DividerSprite = v34Div;
-                if (v34Slot != null) OrnateSlotSprite = v34Slot;
-                if (v34SlotSel != null) OrnateSlotSelectedSprite = v34SlotSel;
+                if (v34SlotSel != null) { OrnateSlotSelectedSprite = v34SlotSel; UsingMediaV34Skins = true; }
                 if (v34SlotEq != null) SlotEquipSprite = v34SlotEq;
-                if (v34BtnG != null) GoldButtonSprite = v34BtnG;
-                if (v34BtnGP != null) GoldButtonPressSprite = v34BtnGP;
-                if (v34BtnD != null) DarkButtonSprite = v34BtnD;
-                if (v34BtnDP != null) DarkButtonPressSprite = v34BtnDP;
-                if (v34BtnR != null) RedButtonSprite = v34BtnR;
-                if (v34BtnRP != null) RedButtonPressSprite = v34BtnRP;
-                if (v34Close != null) CloseButtonSprite = v34Close;
-                if (v34CloseP != null) CloseButtonPressSprite = v34CloseP;
-                if (v34TabOn != null) TabActiveSprite = v34TabOn;
-                if (v34TabOff != null) TabIdleSprite = v34TabOff;
                 if (v34CharBg != null) { CharSheetBgSprite = v34CharBg; EquipBgSprite = v34CharBg; }
-                if (v34GoldBar != null) { InvGoldBarSprite = v34GoldBar; GoldBadgeSprite = v34GoldBar; }
-                if (v34Alcm != null) { AlchemyPlateSprite = v34Alcm; AlchemyBgSprite = v34Alcm; }
-                if (v34SklBg != null) SkillTreeBgSprite = v34SklBg;
                 if (v34SklSlot != null) SkillSlotSprite = v34SklSlot;
-                if (v34Tip != null) TooltipBgSprite = v34Tip;
-                if (v34Chat != null) { ChatDarkBgSprite = v34Chat; ChatBgSprite = v34Chat; }
-                if (v34ExpFr != null) ExpBarFrameSprite = v34ExpFr;
-                if (v34ExpFi != null) ExpFillSprite = v34ExpFi;
-                if (v34Wheel != null) SkillWheelSlotSprite = v34Wheel;
-                if (v34Login != null) { LoginCardSprite = v34Login; MediaLoginBoxSprite = v34Login; }
 
-                // Run #35 RAW Untouched Media.pk2/resinfo Authentic Joymax vSRO 1.188 UI (always rendered at Color.white!)
-                var v35Win = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_win_frame.png", new Vector4(42, 42, 42, 42));
+                // Run #35 RAW Untouched Media.pk2/resinfo Buttons, Tabs, Close, Stall, Alchemy, Mall, Wheel (always Color.white!)
                 var v35Hdr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_win_header.png", new Vector4(12, 4, 12, 4));
                 var v35HdrBr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_header_bronze.png", new Vector4(18, 6, 18, 6));
-                var v35Inner = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_panel_inner.png", new Vector4(8, 8, 8, 8));
-                var v35Sub = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_subbox.png", new Vector4(8, 8, 8, 8));
                 var v35Div = await cache.LoadSpriteAsync("ui/sro_ui/v35_divider.png");
-                var v35Slot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_slot_empty.png", new Vector4(8, 8, 8, 8));
                 var v35QSlot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_quick_slot.png", new Vector4(6, 6, 6, 6));
                 var v35Tip = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_tooltip_frame.png", new Vector4(8, 8, 8, 8));
                 var v35BtnG = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_btn_gold.png", new Vector4(10, 6, 10, 6));
@@ -432,13 +379,9 @@ namespace Elsaidy.Sro.UI
                 var v35Chat = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v35_chat_bg.png", new Vector4(8, 8, 8, 8));
                 var v35Wheel = await cache.LoadSpriteAsync("ui/sro_ui/v35_skill_wheel_socket.png");
 
-                if (v35Win != null) { OrnatePanelSprite = v35Win; LoginCardSprite = v35Win; MediaLoginBoxSprite = v35Win; UsingMediaV35Skins = true; }
-                if (v35Hdr != null) OrnateHeaderSprite = v35Hdr;
+                if (v35Hdr != null) { OrnateHeaderSprite = v35Hdr; UsingMediaV35Skins = true; }
                 if (v35HdrBr != null) HeaderBronzeSprite = v35HdrBr;
-                if (v35Inner != null) PanelInnerSprite = v35Inner;
-                if (v35Sub != null) { SubboxSprite = v35Sub; InputBoxSprite = v35Sub; }
                 if (v35Div != null) DividerSprite = v35Div;
-                if (v35Slot != null) OrnateSlotSprite = v35Slot;
                 if (v35QSlot != null) QuickSlotSprite = v35QSlot;
                 if (v35Tip != null) TooltipBgSprite = v35Tip;
                 if (v35BtnG != null) GoldButtonSprite = v35BtnG;
@@ -518,9 +461,10 @@ namespace Elsaidy.Sro.UI
                 EqRRingSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_r_ring.png") ?? EqRRingSil;
                 EqDressSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_dress.png") ?? EqDressSil;
 
-                if (v36Dark != null) { PanelTiledDarkSprite = v36Dark; UsingMediaV36Skins = true; }
-                if (v36Inner != null) PanelTiledInnerSprite = v36Inner;
-                if (v36Sub != null) { SubboxTiledSprite = v36Sub; InputBoxSprite = v36Sub; }
+                ElsaidyTitleSprite = await cache.LoadSpriteAsync("ui/sro_ui/v36b_elsaidy_title.png") ?? ElsaidyTitleSprite;
+                if (v36Dark != null) { PanelTiledDarkSprite = v36Dark; TooltipBgSprite = v36Dark; UsingMediaV36Skins = true; }
+                if (v36Inner != null) { PanelTiledInnerSprite = v36Inner; SkillTreeBgSprite = v36Inner; }
+                if (v36Sub != null) { SubboxTiledSprite = v36Sub; OrnateSlotSprite = v36Sub; InputBoxSprite = v36Dark ?? v36Sub; }
                 if (v36Win != null) { OrnatePanelSprite = v36Win; LoginCardSprite = v36Win; MediaLoginBoxSprite = v36Win; }
                 if (v36OBtn != null) OuterBtnSprite = v36OBtn;
                 if (v36OBtnP != null) OuterBtnPressSprite = v36OBtnP;

@@ -458,7 +458,7 @@ namespace Elsaidy.Sro.UI
             {
                 ("EAR", eq?.earring, "slot_earring", 11), ("NECK", eq?.necklace, "slot_necklace", 12),
                 ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14),
-                ("AVDR", eq?.avatarDress, null, 8), ("AVHT", eq?.avatarHat, null, 9), ("AVAT", eq?.avatarAttach, null, 10)
+                ("AVDR", eq?.avatarDress, "slot_dress", 8), ("AVHT", eq?.avatarHat, "slot_dress", 9), ("AVAT", eq?.avatarAttach, "slot_dress", 10)
             };
             for (int i = 0; i < right.Length; i++)
             {
@@ -472,11 +472,12 @@ namespace Elsaidy.Sro.UI
         {
             bool has = item != null && !string.IsNullOrEmpty(item.itemId);
             var cell = CreateOrnateSlot("EqCell_" + label, parent, x0, y0, x1, y1, has);
-            CreateNormText(cell.transform, label, 0.04f, 0.04f, 0.96f, 0.30f, 9, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 10);
-            var ico = CreateNormBox("Ico", cell.transform, 0.14f, 0.30f, 0.86f, 0.93f, Color.clear).GetComponent<Image>();
+            var slotLblTxt = CreateNormText(cell.transform, label, 0.04f, 0.04f, 0.96f, 0.30f, 9, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 10);
+            var ico = CreateNormBox("Ico", cell.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear).GetComponent<Image>();
             ico.preserveAspect = true; ico.raycastTarget = false;
             if (has)
             {
+                SetAnchors(ico.rectTransform, 0.14f, 0.30f, 0.86f, 0.93f);
                 var eqItem = item;
                 string eqLbl = label;
                 int eqIdx = equipIdx;
@@ -496,8 +497,17 @@ namespace Elsaidy.Sro.UI
             else if (!string.IsNullOrEmpty(silhouetteName))
             {
                 Sprite eqSil = GetEquipmentSilhouetteSprite(silhouetteName);
-                if (eqSil != null) { ico.sprite = eqSil; ico.color = Color.white; }
-                else ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.36f));
+                if (eqSil != null)
+                {
+                    ico.sprite = eqSil;
+                    ico.color = new Color(1f, 1f, 1f, 0.88f);
+                    slotLblTxt.gameObject.SetActive(false);
+                }
+                else
+                {
+                    SetAnchors(ico.rectTransform, 0.14f, 0.30f, 0.86f, 0.93f);
+                    ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.55f));
+                }
             }
             _char3dDynamic.Add(cell);
         }
@@ -1167,7 +1177,7 @@ namespace Elsaidy.Sro.UI
                 else
                 {
                     bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
-                    AddPackCard("Delta: Complete Authentic vSRO 1.188 v36 (~5.0 MB)", pDone ? "INSTALLED" : "UPDATE",
+                    AddPackCard("Delta: vSRO Lobby, Zero-Blur UI, Real Stall/Cow/Camel & Town BGM v36b (~2.3 MB)", pDone ? "INSTALLED" : "UPDATE",
                         0.37f, 0.63f, pDone,
                         async () =>
                         {

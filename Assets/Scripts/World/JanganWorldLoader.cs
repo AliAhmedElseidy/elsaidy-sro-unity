@@ -334,7 +334,7 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "authentic_vsro_complete_v36.done";
+        public const string LatestDeltaStampName = "authentic_vsro_fix_v36b.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 

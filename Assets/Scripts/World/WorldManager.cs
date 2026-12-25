@@ -132,7 +132,13 @@ namespace Elsaidy.Sro.World
                 { "p_myowon", ("p_myowon", 0.15f) },
                 { "pet_wolf", ("p_wolf_01", 0.15f) },
                 { "p_wolf_01", ("p_wolf_01", 0.15f) },
-                { "p_wolf_02", ("p_wolf_02", 0.15f) }
+                { "p_wolf_02", ("p_wolf_02", 0.15f) },
+                { "t_cow1", ("t_cow1", 0.065f) },
+                { "transport_cow", ("t_cow1", 0.065f) },
+                { "cow", ("t_cow1", 0.065f) },
+                { "t_camel1", ("t_camel1", 0.088f) },
+                { "transport_camel", ("t_camel1", 0.088f) },
+                { "camel", ("t_camel1", 0.088f) }
             };
 
         private readonly Dictionary<string, GameObject> _entityProtoCache = new Dictionary<string, GameObject>();
@@ -349,7 +355,7 @@ namespace Elsaidy.Sro.World
 
         // Run #30 Live 3D Jangan Lobby Stage (Login orbit + CharSelect / CreateChar hero directly on Jangan Plaza!)
         public enum LobbyStageMode { Off, LoginOrbit, CharHero, CreateHero }
-        public static readonly Vector3 LobbyPlazaAnchor = new Vector3(9649.35f, -4.85f, 1645.35f);
+        public static readonly Vector3 LobbyPlazaAnchor = new Vector3(9650.9f, -4.85f, 1550.0f);
         public LobbyStageMode LobbyStage { get; private set; } = LobbyStageMode.Off;
         public bool IsLobby3DReady => _janganLoader != null && _janganLoader.CenterChunkReady;
 
@@ -744,19 +750,22 @@ namespace Elsaidy.Sro.World
             if (_mainCam == null) return;
             if (LobbyStage == LobbyStageMode.LoginOrbit)
             {
-                float rad = _lobbyOrbitYawDeg * Mathf.Deg2Rad;
-                Vector3 pivot = LobbyPlazaAnchor + Vector3.up * 3.0f;
-                Vector3 camPos = LobbyPlazaAnchor + new Vector3(Mathf.Sin(rad) * 22f, 7.2f, Mathf.Cos(rad) * 22f);
+                // Gentle cinematic ±12° pan framing the iconic Jangan Dragon Gate monument (NEVER empty dirt!)
+                float sway = Mathf.Sin(Time.unscaledTime * 0.18f) * 12f;
+                float rad = sway * Mathf.Deg2Rad;
+                float gy = ResolveGroundY(9650.9f, 1542f, LobbyPlazaAnchor.y);
+                Vector3 gatePivot = new Vector3(9651.0f, gy + 5.2f, 1574.0f);
+                Vector3 camPos = new Vector3(9651.0f + Mathf.Sin(rad) * 14f, gy + 4.4f, 1538.0f + Mathf.Cos(rad) * 2.5f);
                 _mainCam.transform.position = camPos;
-                _mainCam.transform.LookAt(pivot);
+                _mainCam.transform.LookAt(gatePivot);
             }
             else if (LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero)
             {
                 float gy = ResolveGroundY(LobbyPlazaAnchor.x, LobbyPlazaAnchor.z, LobbyPlazaAnchor.y);
                 Vector3 heroBase = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
                 bool shiftRight = LobbyStage == LobbyStageMode.CreateHero;
-                Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.38f, 0f);
-                Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.72f, -4.9f);
+                Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.55f, 2.0f);
+                Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.85f, -4.9f);
                 _mainCam.transform.position = camPos;
                 _mainCam.transform.LookAt(pivot);
             }
@@ -2372,9 +2381,10 @@ namespace Elsaidy.Sro.World
         private void LoadZoneMusicAsync(string zoneId, string zoneKind)
         {
             if (_cache == null || _bgmSource == null) return;
-            string track = string.Equals(zoneKind, "safe", StringComparison.OrdinalIgnoreCase)
-                ? "music/jangan_town.ogg"
-                : "music/jangan_field.ogg";
+            bool inTownWalls = JanganTownWallRect.Contains(new Vector2(SelfPosition.x, SelfPosition.z));
+            string track = (inTownWalls || string.Equals(zoneKind, "safe", StringComparison.OrdinalIgnoreCase))
+                ? "music/v36b_jangan_town.ogg"
+                : "music/v36b_jangan_field.ogg";
             CrossfadeMusic(track);
         }
 
@@ -2401,9 +2411,15 @@ namespace Elsaidy.Sro.World
             var task = _cache.LoadAudioClipAsync(track, AudioType.OGGVORBIS);
             while (!task.IsCompleted) yield return null;
             var clip = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
-            if (clip == null && track == "music/maintheme_cut.ogg")
+            if (clip == null && (track == "music/maintheme_cut.ogg" || track == "music/v36b_jangan_town.ogg"))
             {
                 var fb = _cache.LoadAudioClipAsync("music/jangan_town.ogg", AudioType.OGGVORBIS);
+                while (!fb.IsCompleted) yield return null;
+                clip = fb.Status == TaskStatus.RanToCompletion ? fb.Result : null;
+            }
+            else if (clip == null && track == "music/v36b_jangan_field.ogg")
+            {
+                var fb = _cache.LoadAudioClipAsync("music/jangan_field.ogg", AudioType.OGGVORBIS);
                 while (!fb.IsCompleted) yield return null;
                 clip = fb.Status == TaskStatus.RanToCompletion ? fb.Result : null;
             }
@@ -3254,7 +3270,7 @@ namespace Elsaidy.Sro.World
                     else if (inWalls != _wasInJanganWalls)
                     {
                         _wasInJanganWalls = inWalls;
-                        CrossfadeMusic(inWalls ? "music/jangan_town.ogg" : "music/jangan_field.ogg");
+                        CrossfadeMusic(inWalls ? "music/v36b_jangan_town.ogg" : "music/v36b_jangan_field.ogg");
                         string gateName = SelfPosition.z < 1400f ? "Jangan South Gate"
                             : SelfPosition.z > 1750f ? "Jangan North Gate"
                             : SelfPosition.x < 9480f ? "Jangan West Gate"
@@ -3972,89 +3988,46 @@ namespace Elsaidy.Sro.World
             tag.Kind = "stall";
             tag.EntityName = StallBoards.TryGetValue(e.Id, out var sb) && !string.IsNullOrEmpty(sb.title) ? sb.title : "Player Stall";
 
-            Shader diffShader = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture");
-            var mat = new Material(diffShader);
-            mat.color = Color.white;
-            if (_stallMatTex != null) mat.mainTexture = _stallMatTex;
-
-            // Authentic Silkroad merchant mat carpet under seated vendor (textured with Data.pk2 euro_streetstall01.ddj!)
-            var rug = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            rug.name = "StallRug";
-            rug.transform.SetParent(prop.transform, false);
-            rug.transform.localPosition = new Vector3(0f, 0.04f, 0.65f);
-            rug.transform.localScale = new Vector3(2.4f, 0.08f, 2.2f);
-            var rr = rug.GetComponent<Renderer>();
-            rr.sharedMaterial = mat;
-            rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            rr.receiveShadows = false;
-            _stallMatRenderers.Add(rr);
-
-            // Low wooden goods table in front of seated merchant
-            var tbl = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tbl.name = "StallTable";
-            tbl.transform.SetParent(prop.transform, false);
-            tbl.transform.localPosition = new Vector3(0f, 0.34f, 1.05f);
-            tbl.transform.localScale = new Vector3(1.85f, 0.42f, 0.68f);
-            var tr = tbl.GetComponent<Renderer>();
-            tr.sharedMaterial = mat;
-            tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            tr.receiveShadows = false;
-            _stallMatRenderers.Add(tr);
-
-            // Left & right warm wood posts + cloth awning
-            var woodMat = new Material(diffShader);
-            woodMat.color = new Color(0.42f, 0.27f, 0.14f, 1f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                var post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                post.name = side < 0 ? "PostL" : "PostR";
-                post.transform.SetParent(prop.transform, false);
-                post.transform.localPosition = new Vector3(side * 1.12f, 1.10f, 0.72f);
-                post.transform.localScale = new Vector3(0.08f, 1.10f, 0.08f);
-                var pc = post.GetComponent<Collider>(); if (pc != null) Destroy(pc);
-                var pr = post.GetComponent<Renderer>();
-                pr.sharedMaterial = woodMat;
-                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            var canopy = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            canopy.name = "StallCanopy";
-            canopy.transform.SetParent(prop.transform, false);
-            canopy.transform.localPosition = new Vector3(0f, 2.22f, 0.72f);
-            canopy.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
-            canopy.transform.localScale = new Vector3(2.55f, 0.08f, 1.65f);
-            var cr = canopy.GetComponent<Renderer>();
-            cr.sharedMaterial = mat;
-            cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _stallMatRenderers.Add(cr);
-
-            // Ensure generous clickable trigger collider covering whole stall for effortless mobile tapping
+            // Generous clickable trigger collider covering whole stall for effortless mobile tapping
             var bc = prop.AddComponent<BoxCollider>();
-            bc.center = new Vector3(0f, 1.0f, 0.72f);
-            bc.size = new Vector3(2.6f, 2.2f, 2.2f);
+            bc.center = new Vector3(0f, 1.15f, 0.75f);
+            bc.size = new Vector3(2.8f, 2.5f, 2.4f);
 
             e.StallPropGo = prop;
-            EnsureStallMatTextureAsync();
+            _ = LoadRealStallGlbAsync(prop);
         }
 
-        private async void EnsureStallMatTextureAsync()
+        private async Task LoadRealStallGlbAsync(GameObject propHost)
         {
-            if (_stallMatTex != null || _stallMatLoadStarted || _vfx == null) return;
-            _stallMatLoadStarted = true;
+            if (propHost == null || _cache == null) return;
             try
             {
-                var tex = await _vfx.LoadTextureAsync("models/stall_mat_tex.png");
-                if (tex != null)
+                string local = await _cache.EnsureFileAsync("models/stall_real.glb");
+                if (propHost == null || string.IsNullOrEmpty(local)) return;
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
+                if (!await gltf.Load(new Uri(local).AbsoluteUri)) return;
+                if (propHost == null) return;
+
+                var holder = new GameObject("StallRealMesh");
+                holder.transform.SetParent(propHost.transform, false);
+                // Center real Data.pk2 euro_streetstall01.glb cleanly framing the seated vendor!
+                holder.transform.localPosition = new Vector3(1.10f, 0f, 0.95f);
+                holder.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                holder.transform.localScale = Vector3.one * 0.21f;
+                if (await gltf.InstantiateMainSceneAsync(holder.transform))
                 {
-                    _stallMatTex = tex;
-                    for (int i = _stallMatRenderers.Count - 1; i >= 0; i--)
+                    var rends = holder.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < rends.Length; i++)
                     {
-                        var r = _stallMatRenderers[i];
-                        if (r == null) { _stallMatRenderers.RemoveAt(i); continue; }
-                        if (r.sharedMaterial != null) r.sharedMaterial.mainTexture = _stallMatTex;
+                        rends[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        rends[i].receiveShadows = false;
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[WorldManager] stall_real.glb load failed: {ex.Message}");
+            }
         }
 
         public void NotifyLevelUp(int newLevel)

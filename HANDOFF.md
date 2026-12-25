@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #36** (`2026-12-25`)
+> Last updated: **Run #36B** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -248,6 +248,14 @@ const cfg = JSON.parse(fs.readFileSync("/opt/sro-mobile/app/server/config.json",
     1. **Stall Minimize (`-`) & `APPLY CHANGES`**: `-` and `X` hide the Stall modal while keeping `OwnStall`, seated `sit_breath` pose, 3D stall prop, and clickable overhead signboard active; tapping own character/stall/signboard or `STALL` icon reopens; `MODIFY` renamed to **`APPLY CHANGES`**.
     2. **Quests `AVAILABLE` & `DAILY` (Lv.80 root cause confirmed in `quest-defs.json`)**: Only `3` quests match Lv.80 (`chain_40/41/42_niya*`) and all `16` dailies cap at `Lv.<=79`; exported read-only `data/quests_catalog_all.json` (81 quests / 16 dailies) so players see live acceptable quests at top plus the full catalog with `[Lv.X-Y]` badges.
     3. **Party Matching `REGISTER`**: Server `sistem_parti.js:827` rejects solo players (`ERR_PARTY_NOT_MEMBER`); tapping `REGISTER` solo now auto-creates a party first, then automatically sends `party.match register` + `sub` refresh once `ActiveParty` arrives!
+
+- **Run #36B (latest)**: **True PC vSRO Login/Lobby, Zero-Blur Compact Semi-Transparent UI, Visible Equipment Silhouettes, Genuine `v36b` Jangan BGM & Real `Data.pk2` 3D Stall/Cow/Camel GLBs** (`/opt/sro-mobile/tools/extract_v36b_fix.py`): fresh immutable delta patch **`authentic_vsro_fix_v36b.zip`** (`2,457,422` B / `2.34 MB`, `6` files, CRC PASS, `packs.json` v14 keeping base + `v31` + `v32_r2` + `v34` + `v35` + `v36`, stamp `authentic_vsro_fix_v36b.done`, `HTTP/2 200` `immutable`).
+  - **Root causes fixed from `40160.mp4`**:
+    1. **Blurry panels**: `SilkroadTheme.cs` was still loading `v34/v35` `win_frame`, `panel_inner`, `subbox`, and **`v35_slot_empty.png` (`48×48`!)** and stretching `OrnateSlotSprite` across entire modal boxes! Completely removed all 8 blurry tile references from `SilkroadTheme.cs` and wired ONLY crisp `512×512` 1:1 pre-tiled `v36` sprites (`OrnatePanelSprite = v36_win_frame` at `alpha=0.92`, `OrnateSlotSprite = v36_subbox_tiled` at `alpha=0.88`, `PanelTiledInner/Dark` on `SkillTreeBg`/`TooltipBg`/`InputBox`).
+    2. **Missing empty equipment silhouettes**: Expanded empty-slot silhouette `Image` across `(0.08..0.92)` at `Color(1,1,1,0.88f)`, hid overlapping text labels when loaded, and mapped `AVDR`/`AVHT`/`AVAT` to `slot_dress` (`EqDressSil`) on both `CHARACTER PROFILE` and `CHARACTER & INVENTORY`.
+    3. **Wrong Jangan Town BGM**: `Music.pk2` MD5 matched existing files (`jangan_town.ogg` `64.0s`, `jangan_field.ogg` `61.4s`), but `LoadZoneMusicAsync` checked `ZoneKind == "safe"` (server uses non-`"safe"` for `jangan_province`), playing the field track inside town! Extracted collision-free `music/v36b_jangan_town.ogg` (`470,512B`) & `music/v36b_jangan_field.ogg` (`475,571B`) and switched `LoadZoneMusicAsync` to check `JanganTownWallRect.Contains(...)` directly on spawn and wall crossing.
+    4. **Empty dirt Login scene**: `LobbyPlazaAnchor` (`9649, 1645`) orbited 360° behind walls/dirt! Re-anchored to `(9650.9, -4.85, 1550.0)` with a gentle ±12° cinematic pan facing the iconic Jangan Dragon Gate (`wall_cj_jang_gate_dragon` at `9651, 1567.7`), added embossed golden `ui/sro_ui/v36b_elsaidy_title.png` (`768×180`), compact semi-transparent Login & CharSelect cards, and real `interface/outer/` blue-gold Joymax buttons (`v36_outer_btn` / `_press`).
+    5. **Primitive cube Stall + missing Cow/Camel GLBs**: Wrote pure-Python `JMXVBMS 0110` → binary glTF 2.0 `.glb` converter with embedded PNG textures (`stall_real.glb` `96,680B` / `619` tris, `t_cow1.glb` `968,800B` / `1,578` tris, `t_camel1.glb` `487,972B` / `1,312` tris); replaced the 4-stick Unity cube stall with `models/stall_real.glb` (`scale=0.21f`) and registered `t_cow1` (`0.065f`) + `t_camel1` (`0.088f`) in `WorldManager.ModelMap`.
 
 ### Next Roadmap (Run #37+)
 1. **Unique Bosses UI**: Spawn/kill announcements, boss tracker tab on Map/Menu, crown nameplate badge & drop banner for Tiger Girl / Uruchi / Isyutaru / Lord Yarkan / Demon Shaitan.

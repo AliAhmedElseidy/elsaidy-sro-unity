@@ -114,6 +114,12 @@ namespace Elsaidy.Sro.World
     }
 
     /// <summary>
+    /// Marker component on walkable static architectural MeshColliders (stairs, bridges, plazas, gates)
+    /// so ResolveGroundY raycasts keep players standing solidly on elevated Jangan geometry.
+    /// </summary>
+    public class WalkableSurface : MonoBehaviour { }
+
+    /// <summary>
     /// Streams real Jangan (jangan_province) 3D terrain and static buildings/props:
     /// - Parses exact MMHF v1 heights.bin (originX=5760, originZ=-864, cell=3, 1920x1344, int32/100f).
     /// - Parses exact splat/jangan_province.bin (1921x1345x2 bytes) with real ground/tiles/*.png palette.
@@ -1208,8 +1214,35 @@ namespace Elsaidy.Sro.World
             float sy = (p.scale != null && p.scale.Length > 1 && p.scale[1] > 0.001f) ? p.scale[1] : sx;
             float sz = (p.scale != null && p.scale.Length > 2 && p.scale[2] > 0.001f) ? p.scale[2] : sx;
             go.transform.localScale = new Vector3(sx, sy, sz);
+            if (IsWalkableStaticKey(p.modelKey))
+            {
+                var mfs = go.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < mfs.Length; i++)
+                {
+                    var mf = mfs[i];
+                    if (mf == null || mf.sharedMesh == null || mf.gameObject.GetComponent<Collider>() != null) continue;
+                    var mc = mf.gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                    mf.gameObject.AddComponent<WalkableSurface>();
+                }
+            }
             go.SetActive(true);
             _activeStatics[idx] = go;
+        }
+
+        private static bool IsWalkableStaticKey(string modelKey)
+        {
+            if (string.IsNullOrEmpty(modelKey)) return false;
+            string low = modelKey.ToLowerInvariant();
+            // Skip tiny foliage/trees/grass/rocks/props that should never catch ground raycasts
+            if (low.Contains("tree") || low.Contains("bush") || low.Contains("grass") || low.Contains("flower") ||
+                low.Contains("lantern") || low.Contains("banner") || low.Contains("flag") || low.Contains("weed"))
+                return false;
+            return low.Contains("stair") || low.Contains("step") || low.Contains("bridge") || low.Contains("gate") ||
+                   low.Contains("plaza") || low.Contains("floor") || low.Contains("road") || low.Contains("palace") ||
+                   low.Contains("ramp") || low.Contains("terrace") || low.Contains("court") || low.Contains("pier") ||
+                   low.Contains("dock") || low.Contains("platform") || low.Contains("wall") || low.Contains("bld_ch") ||
+                   low.Contains("jangan") || low.Contains("ch_house") || low.Contains("fort") || low.Contains("tower");
         }
 
         #endregion

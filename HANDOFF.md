@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #25** (`2026-12-25`)
+> Last updated: **Run #26** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---

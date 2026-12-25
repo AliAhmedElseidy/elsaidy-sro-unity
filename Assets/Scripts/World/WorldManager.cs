@@ -284,13 +284,30 @@ namespace Elsaidy.Sro.World
             SnapCameraToTarget();
         }
 
-        private float ResolveGroundY(float x, float z, float serverY)
+        private static readonly RaycastHit[] _groundHits = new RaycastHit[16];
+
+        private float ResolveGroundY(float x, float z, float refY)
         {
-            if (_janganLoader != null && _janganLoader.HasHeights)
+            float terrainY = (_janganLoader != null && _janganLoader.HasHeights)
+                ? _janganLoader.SampleHeight(x, z)
+                : refY;
+
+            // Cast downward against walkable architectural MeshColliders (Jangan stairs, bridges, plazas, gates)
+            // taking the highest valid walkable surface within step-up range of refY so players never sink under steps!
+            float bestY = terrainY;
+            float rayStart = Mathf.Max(terrainY, refY) + 2.2f;
+            float stepLimit = Mathf.Max(terrainY, refY) + 1.8f;
+            int count = Physics.RaycastNonAlloc(new Vector3(x, rayStart, z), Vector3.down, _groundHits, 6.5f);
+            for (int i = 0; i < count; i++)
             {
-                return _janganLoader.SampleHeight(x, z);
+                var col = _groundHits[i].collider;
+                if (col == null) continue;
+                if (col.GetComponent<WalkableSurface>() == null) continue;
+                float hitY = _groundHits[i].point.y;
+                if (hitY <= stepLimit && hitY > bestY)
+                    bestY = hitY;
             }
-            return serverY;
+            return bestY;
         }
 
         private void SnapEntitiesToTerrain()
@@ -493,15 +510,40 @@ namespace Elsaidy.Sro.World
             return best;
         }
 
+        public static string StripSkillRankSuffix(string idOrGroup)
+        {
+            if (string.IsNullOrEmpty(idOrGroup)) return string.Empty;
+            int idx = idOrGroup.LastIndexOf('_');
+            if (idx > 0 && idx < idOrGroup.Length - 1)
+            {
+                string tail = idOrGroup.Substring(idx + 1);
+                bool allDigits = true;
+                for (int i = 0; i < tail.Length; i++)
+                    if (!char.IsDigit(tail[i])) { allDigits = false; break; }
+                if (allDigits) return idOrGroup.Substring(0, idx);
+            }
+            return idOrGroup;
+        }
+
+        public static float GetBuffRemainingSeconds(BuffDto b)
+        {
+            if (b == null || b.expiresAt <= 0d) return 0f;
+            double nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            // Server sends Unix milliseconds; guard gracefully if seconds are ever sent
+            double expMs = b.expiresAt < 10_000_000_000d ? b.expiresAt * 1000d : b.expiresAt;
+            return (float)Math.Max(0d, (expMs - nowMs) / 1000d);
+        }
+
         public void CastSkillGroup(string groupId)
         {
             if (_ws == null || !_ws.IsConnected || string.IsNullOrEmpty(groupId)) return;
-            if (!HasLearnedSkillGroup(groupId))
+            string normGroup = StripSkillRankSuffix(groupId);
+            if (!HasLearnedSkillGroup(normGroup))
             {
                 OnStatusMessage?.Invoke("Learn this skill first in SKL");
                 return;
             }
-            if (SkillCooldowns.ContainsKey(groupId)) return;
+            if (SkillCooldowns.ContainsKey(normGroup)) return;
 
             var target = SelectedTarget;
             if (target == null || target.Dead || target.Kind != "monster")
@@ -510,17 +552,17 @@ namespace Elsaidy.Sro.World
                 if (target != null) SelectTarget(target.Id);
             }
 
-            _ws.SendSkillCast(groupId, target != null ? target.Id : 0);
-            float cd = GameCatalogs.TryFindSkillByGroup(groupId, out var def) && def.CooldownSec > 0f ? def.CooldownSec : 3f;
-            SkillCooldowns[groupId] = cd;
+            _ws.SendSkillCast(normGroup, target != null ? target.Id : 0);
+            float cd = GameCatalogs.TryFindSkillByGroup(normGroup, out var def) && def.CooldownSec > 0f ? def.CooldownSec : 3f;
+            SkillCooldowns[normGroup] = cd;
             _combatStanceTimer = 4.5f;
             TriggerWeaponTrail(0.45f);
-            _sfx?.PlaySkillCast(groupId);
+            _sfx?.PlaySkillCast(normGroup);
             if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
             {
-                PlaySkillAnimation(selfEnt, groupId);
+                PlaySkillAnimation(selfEnt, normGroup);
                 Vector3 tgtPos = target != null ? target.Position : selfEnt.Position + selfEnt.Root.transform.forward * 3f;
-                _vfx?.SpawnSkillVfx(groupId, selfEnt.Position, tgtPos);
+                _vfx?.SpawnSkillVfx(normGroup, selfEnt.Position, tgtPos);
             }
         }
 
@@ -1627,9 +1669,11 @@ namespace Elsaidy.Sro.World
                 if (e.IsMoving)
                 {
                     Vector3 target = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
-                    e.Position = Vector3.MoveTowards(e.Position, target, e.MoveSpeed * dt);
-                    if (_janganLoader != null && _janganLoader.HasHeights)
-                        e.Position = new Vector3(e.Position.x, _janganLoader.SampleHeight(e.Position.x, e.Position.z), e.Position.z);
+                    Vector3 next = Vector3.MoveTowards(e.Position, target, e.MoveSpeed * dt);
+                    float surfY = ResolveGroundY(next.x, next.z, e.Position.y);
+                    // Smooth Y transitions across Jangan stairs, bridges, and elevated plazas
+                    next.y = Mathf.MoveTowards(e.Position.y, surfY, 18f * dt);
+                    e.Position = next;
                     Vector3 delta = target - e.Position;
                     delta.y = 0f;
                     if (delta.sqrMagnitude < 0.002f)

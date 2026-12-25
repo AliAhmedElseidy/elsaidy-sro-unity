@@ -208,6 +208,17 @@ namespace Elsaidy.Sro.UI
         private RectTransform _buffRowArea;
         private readonly List<GameObject> _buffIcons = new List<GameObject>();
 
+        private struct ActiveBuffSlot
+        {
+            public GameObject Root;
+            public Image Icon;
+            public Text Timer;
+            public BuffDto Data;
+        }
+        private readonly List<ActiveBuffSlot> _buffSlots = new List<ActiveBuffSlot>();
+        private float _buffTickTimer;
+        private int _lastBuffCount = -1;
+
         // Target frame (exact vSRO tw_type1 200x72 layout) + Ornate Zone Banner + Berserk Vignette
         private GameObject _targetBar;
         private Image _targetFrameBg;
@@ -549,6 +560,13 @@ namespace Elsaidy.Sro.UI
                     UpdateSkillCooldownTexts();
                 }
 
+                _buffTickTimer += dt;
+                if (_buffTickTimer >= 0.5f)
+                {
+                    _buffTickTimer = 0f;
+                    UpdateActiveBuffTimers();
+                }
+
                 _hudTickTimer += dt;
                 if (_hudTickTimer >= DynamicHudRefreshSec)
                 {
@@ -593,9 +611,12 @@ namespace Elsaidy.Sro.UI
             if (isHud)
             {
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
+                EnsureSkillCatalogLoadedAsync();
+                AutoPopulateHotbarIfEmpty();
                 if (_miniTownSrc == null || _townSrc == null)
                     LoadMinimapSourceMapsAsync();
                 RefreshHotbarVisuals();
+                RefreshActiveBuffBar(true);
                 RefreshHud();
             }
         }
@@ -989,18 +1010,20 @@ namespace Elsaidy.Sro.UI
             pfAsp.aspectRatio = 220f / 76f;
             frameGo.GetComponent<RectTransform>().pivot = new Vector2(0f, 1f);
 
-            // Portrait strictly inside pmi_window's EXACT circular hole (px 15..62, 7..54 of 220x76; CPU circular alpha mask!)
+            // Portrait strictly INSIDE pmi_window's left circular hole (NO AspectRatioFitter!
+            // Frame is already 220:76, so 0.218*220 x 0.632*76 = EXACT 48x48 1:1 square inside the left black circle!)
             var pCirc = CreateNormBox("Portrait", frameGo.transform, 0.068f, 0.276f, 0.286f, 0.908f, Color.clear);
+            var pCircRt = pCirc.GetComponent<RectTransform>();
+            pCircRt.offsetMin = Vector2.zero;
+            pCircRt.offsetMax = Vector2.zero;
             var pImg = pCirc.GetComponent<Image>();
             pImg.raycastTarget = true;
-            var pAsp = pCirc.AddComponent<AspectRatioFitter>();
-            pAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            pAsp.aspectRatio = 1f;
             var pBtn = pCirc.AddComponent<Button>();
             pBtn.targetGraphic = pImg;
             pBtn.onClick.AddListener(ToggleChar3dModal);
-            _hudPortraitImg = CreateNormBox("Img", pCirc.transform, 0.04f, 0.04f, 0.96f, 0.96f, Color.clear).GetComponent<Image>();
+            _hudPortraitImg = CreateNormBox("Img", pCirc.transform, 0f, 0f, 1f, 1f, Color.clear).GetComponent<Image>();
             _hudPortraitImg.preserveAspect = true;
+            _hudPortraitImg.raycastTarget = false;
 
             // Name (left) & gold Lv (right) strictly INSIDE top header bar of pmi_window
             _hudNameText = CreateNormText(frameGo.transform, "Elsaidy", 0.34f, 0.72f, 0.77f, 0.96f,
@@ -1037,8 +1060,8 @@ namespace Elsaidy.Sro.UI
                 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
             SilkroadTheme.ApplyHudTextStyle(_hudGoldText, true);
 
-            // Active Buff icons in a clean horizontal row to the RIGHT of the HP/MP frame
-            _buffRowArea = CreateNormBox("BuffRow", _dynamicHudRoot, 0.306f, 0.880f, 0.400f, 0.942f, Color.clear).GetComponent<RectTransform>();
+            // Active Buff icons in a clean Silkroad-style horizontal row to the RIGHT of pmi_window (interactive on StaticHudCanvas!)
+            _buffRowArea = CreateNormBox("BuffRow", _staticHudRoot, 0.308f, 0.855f, 0.500f, 0.955f, Color.clear).GetComponent<RectTransform>();
 
             // 2. EXACT vSRO TOP-CENTER TARGET WINDOW (tw_type1 200x72 aspect-locked, never stretched!)
             var tZone = CreateNormBox("TargetFrameZone", _dynamicHudRoot, 0.382f, 0.855f, 0.618f, 0.985f, Color.clear);
@@ -1231,12 +1254,13 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_toastText, true);
 
             // 6. BOTTOM-RIGHT ERGONOMIC 2-RING CURVED ARC SKILL WHEEL around main Attack button!
+            //    Tightened Slot 4 & 8 cleanly away from the purple ZERK crystal button so ZERO overlap occurs.
             (float cx, float cy)[] arcPos =
             {
                 // Inner arc (slots 1-4 hugging Attack button)
-                (0.818f, 0.088f), (0.822f, 0.194f), (0.862f, 0.284f), (0.920f, 0.320f),
+                (0.816f, 0.088f), (0.814f, 0.186f), (0.838f, 0.278f), (0.884f, 0.312f),
                 // Outer arc (slots 5-8 fanning cleanly outside)
-                (0.758f, 0.100f), (0.762f, 0.214f), (0.806f, 0.312f), (0.870f, 0.390f),
+                (0.758f, 0.100f), (0.758f, 0.208f), (0.788f, 0.312f), (0.830f, 0.388f),
             };
             for (int s = 0; s < 8; s++)
             {
@@ -1266,8 +1290,8 @@ namespace Elsaidy.Sro.UI
                 _pageTabRings[p] = null;
             }
 
-            // Glowing single crystal ZERK orb button tucked neatly above Attack
-            var zerkZone = CreateNormBox("BtnZERK_Zone", _staticHudRoot, 0.930f, 0.258f, 0.986f, 0.354f, Color.clear);
+            // Glowing single crystal ZERK orb button cleanly separated above Attack & right of Slot 4
+            var zerkZone = CreateNormBox("BtnZERK_Zone", _staticHudRoot, 0.934f, 0.276f, 0.988f, 0.372f, Color.clear);
             var zerkGo = CreateNormBox("BtnZERK", zerkZone.transform, 0f, 0f, 1f, 1f, Color.white);
             _zerkBtnBg = zerkGo.GetComponent<Image>();
             _zerkBtnBg.sprite = SilkroadTheme.ZerkOrbEmptySprite;
@@ -1485,16 +1509,7 @@ namespace Elsaidy.Sro.UI
                 for (int s = 0; s < 8; s++)
                     _hotbarSlots[p, s] = PlayerPrefs.GetString($"elsaidy_hb_{p}_{s}", string.Empty);
             }
-            // Sensible starter defaults on F1 if completely empty
-            if (string.IsNullOrEmpty(_hotbarSlots[0, 0]))
-            {
-                _hotbarSlots[0, 0] = "sword_smash_a";
-                _hotbarSlots[0, 1] = "sword_chain_a";
-                _hotbarSlots[0, 2] = "sword_geomgi_a";
-                _hotbarSlots[0, 3] = "cold_gigongta_a";
-                _hotbarSlots[0, 4] = "lightning_gigongta_a";
-                _hotbarSlots[0, 5] = "fire_gigongta_a";
-            }
+            // Keep F1 empty if never saved so AutoPopulateHotbarIfEmpty() fills slots 1-8 with the player's REAL learned skills & buffs!
         }
 
         private void AssignSkillToActiveSlot(int slotIdx, string groupId, string displayName = null)
@@ -1506,7 +1521,7 @@ namespace Elsaidy.Sro.UI
             RefreshHotbarVisuals();
             string label = !string.IsNullOrEmpty(displayName)
                 ? displayName
-                : (GameCatalogs.TryFindSkillByGroup(groupId, out var sd) ? sd.Name : groupId);
+                : ResolveSkillDisplayName(groupId);
             ShowToast($"Assigned {label} to F{_activeHotbarPage + 1} Slot {slotIdx + 1}");
         }
 
@@ -1540,8 +1555,9 @@ namespace Elsaidy.Sro.UI
                 if (_skillSlotIcons[s] != null)
                 {
                     _skillSlotIcons[s].color = Color.clear;
-                    if (!string.IsNullOrEmpty(grp) && GameCatalogs.TryFindSkillByGroup(grp, out var def))
-                        ApplyIconAsync(_skillSlotIcons[s], $"icons/{def.Icon}.png", _skillSlotLabels[s]);
+                    string iconPath = ResolveSkillIconPath(grp);
+                    if (!string.IsNullOrEmpty(iconPath))
+                        ApplyIconAsync(_skillSlotIcons[s], iconPath, _skillSlotLabels[s]);
                 }
             }
         }
@@ -1559,7 +1575,7 @@ namespace Elsaidy.Sro.UI
                 if (sec != _lastSlotCdSec[s])
                 {
                     _lastSlotCdSec[s] = sec;
-                    _skillSlotCds[s].text = sec > 0 ? sec.ToString() : string.Empty;
+                    _skillSlotCds[s].text = sec > 0 ? $"{sec}s" : string.Empty;
                 }
             }
         }
@@ -1945,6 +1961,93 @@ namespace Elsaidy.Sro.UI
             target.color = Color.white;
         }
 
+        private void RefreshActiveBuffBar(bool force)
+        {
+            if (_buffRowArea == null || _world == null) return;
+            int bCount = Mathf.Min(6, _world.ActiveBuffs.Count);
+            if (!force && bCount == _lastBuffCount && _buffSlots.Count == bCount)
+            {
+                bool same = true;
+                for (int i = 0; i < bCount; i++)
+                {
+                    if (_buffSlots[i].Data == null || _buffSlots[i].Data.groupId != _world.ActiveBuffs[i].groupId)
+                    { same = false; break; }
+                }
+                if (same) { UpdateActiveBuffTimers(); return; }
+            }
+            _lastBuffCount = bCount;
+            foreach (var go in _buffIcons) Destroy(go);
+            _buffIcons.Clear();
+            _buffSlots.Clear();
+
+            for (int i = 0; i < bCount; i++)
+            {
+                var b = _world.ActiveBuffs[i];
+                float rem = WorldManager.GetBuffRemainingSeconds(b);
+                if (b.expiresAt > 0d && rem <= 0.1f) continue;
+
+                int idx = _buffSlots.Count;
+                float x0 = idx * 0.168f;
+                var bx = CreateOrnateSlot($"Buff_{idx}", _buffRowArea, x0, 0.26f, x0 + 0.155f, 0.96f, true);
+                bx.GetComponent<Image>().raycastTarget = true;
+                var bCopy = b;
+                bx.AddComponent<Button>().onClick.AddListener(() =>
+                {
+                    float r = WorldManager.GetBuffRemainingSeconds(bCopy);
+                    int m = Mathf.FloorToInt(r / 60f);
+                    int s = Mathf.FloorToInt(r % 60f);
+                    ShowToast($"{ResolveSkillDisplayName(bCopy.groupId)} • {m:00}:{s:00} remaining");
+                });
+                var img = CreateNormBox("Ico", bx.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear).GetComponent<Image>();
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+                string iconPath = ResolveSkillIconPath(b.groupId);
+                if (!string.IsNullOrEmpty(iconPath))
+                    ApplyIconAsync(img, iconPath, null);
+
+                var tLbl = CreateNormText(_buffRowArea, FormatBuffTimer(rem), x0 - 0.01f, 0f, x0 + 0.165f, 0.26f,
+                    8, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 10);
+                SilkroadTheme.ApplyHudTextStyle(tLbl, true);
+
+                _buffIcons.Add(bx);
+                _buffIcons.Add(tLbl.gameObject);
+                _buffSlots.Add(new ActiveBuffSlot { Root = bx, Icon = img, Timer = tLbl, Data = b });
+            }
+        }
+
+        private void UpdateActiveBuffTimers()
+        {
+            bool expiredAny = false;
+            for (int i = 0; i < _buffSlots.Count; i++)
+            {
+                var sl = _buffSlots[i];
+                if (sl.Root == null || sl.Data == null) continue;
+                float rem = WorldManager.GetBuffRemainingSeconds(sl.Data);
+                if (sl.Data.expiresAt > 0d && rem <= 0f)
+                {
+                    expiredAny = true;
+                    continue;
+                }
+                if (sl.Timer != null) sl.Timer.text = sl.Data.expiresAt > 0d ? FormatBuffTimer(rem) : string.Empty;
+                if (sl.Icon != null)
+                {
+                    float a = (sl.Data.expiresAt > 0d && rem <= 10f)
+                        ? 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f))
+                        : 1f;
+                    var c = sl.Icon.color;
+                    if (c.a > 0.01f) { c.a = a; sl.Icon.color = c; }
+                }
+            }
+            if (expiredAny) RefreshActiveBuffBar(true);
+        }
+
+        private static string FormatBuffTimer(float sec)
+        {
+            if (sec <= 0f) return string.Empty;
+            if (sec >= 60f) return $"{Mathf.CeilToInt(sec / 60f)}m";
+            return $"{Mathf.CeilToInt(sec)}s";
+        }
+
         private void RefreshHud()
         {
             if (_hudNameText == null || _world == null) return;
@@ -2013,20 +2116,8 @@ namespace Elsaidy.Sro.UI
                 }
             }
 
-            // Buff icons row
-            foreach (var go in _buffIcons) Destroy(go);
-            _buffIcons.Clear();
-            int bCount = Mathf.Min(4, _world.ActiveBuffs.Count);
-            for (int i = 0; i < bCount; i++)
-            {
-                var b = _world.ActiveBuffs[i];
-                var bx = CreateOrnateSlot($"Buff_{i}", _buffRowArea, i * 0.25f, 0f, i * 0.25f + 0.22f, 1f, true);
-                var img = CreateNormBox("Ico", bx.transform, 0.12f, 0.12f, 0.88f, 0.88f, Color.clear).GetComponent<Image>();
-                img.preserveAspect = true;
-                if (GameCatalogs.TryFindSkillByGroup(b.groupId, out var sd))
-                    ApplyIconAsync(img, $"icons/{sd.Icon}.png", null);
-                _buffIcons.Add(bx);
-            }
+            // Silkroad-style Active Buff Bar (uses unified catalog icon lookup + live countdown timers!)
+            RefreshActiveBuffBar(false);
 
             // Target frame (tw_type1 layout) + TALK/OPEN button for friendly NPCs
             var target = _world.SelectedTarget;

@@ -57,7 +57,10 @@ namespace Elsaidy.Sro.UI
         private string _pendingAssignGroupId;
         private SkillCatalogEntry _selectedSkillEntry;
         private List<SkillCatalogEntry> _allCatalogSkills;
+        private readonly Dictionary<string, string> _skillIconLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _skillNameLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private bool _catalogLoadStarted;
+        private bool _hotbarAutoPopulated;
         private float _sklScrollY;
         private float _sklScrollMax;
         private float _sklScrollVel;
@@ -214,7 +217,14 @@ namespace Elsaidy.Sro.UI
         private void BuildSkillModal()
         {
             _sklModal = CreateOrnatePanel("SkillModal", _modalCanvasRoot, 0.05f, 0.06f, 0.95f, 0.94f, true);
-            CreateOrnateHeader(_sklModal.transform, "SKILLS  (S)", 0.015f, 0.905f, 0.985f, 0.982f);
+            var sklHdr = CreateOrnateHeader(_sklModal.transform, "SKILLS  (S)  •  Drag to move", 0.015f, 0.905f, 0.985f, 0.982f);
+            // Make SKILLS (S) modal draggable anywhere on screen via its top title bar!
+            var hdrBox = sklHdr.transform.parent.gameObject;
+            var hdrImg = hdrBox.GetComponent<Image>();
+            if (hdrImg != null) hdrImg.raycastTarget = true;
+            var winDrag = hdrBox.AddComponent<ModalWindowDragHandler>();
+            winDrag.WindowRt = _sklModal.GetComponent<RectTransform>();
+            winDrag.BoundsRt = _modalCanvasRoot;
             CreateThemedButton(_sklModal.transform, "X", 0.925f, 0.912f, 0.978f, 0.975f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => { _pendingAssignGroupId = null; _sklModal.SetActive(false); });
 
@@ -237,9 +247,13 @@ namespace Elsaidy.Sro.UI
             vpDrag.OnPress = () => _sklScrollVel = 0f;
             vpDrag.OnScrollDelta = HandleSkillScrollDelta;
 
-            // Right-edge scroll thumb indicator
-            var track = CreateNormBox("ScrollTrack", rightPanel.transform, 0.974f, 0.03f, 0.990f, 0.97f, new Color(0.06f, 0.07f, 0.09f, 0.8f));
+            // Right-edge scroll thumb indicator + small ▲ / ▼ backup scroll buttons
+            var track = CreateNormBox("ScrollTrack", rightPanel.transform, 0.972f, 0.11f, 0.992f, 0.89f, new Color(0.06f, 0.07f, 0.09f, 0.8f));
             _sklScrollThumb = CreateNormBox("ScrollThumb", track.transform, 0.05f, 0.72f, 0.95f, 1f, SilkroadTheme.GoldMain).GetComponent<RectTransform>();
+            CreateThemedButton(rightPanel.transform, "▲", 0.964f, 0.90f, 0.996f, 0.985f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
+                .onClick.AddListener(() => HandleSkillScrollDelta(-0.24f));
+            CreateThemedButton(rightPanel.transform, "▼", 0.964f, 0.015f, 0.996f, 0.10f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
+                .onClick.AddListener(() => HandleSkillScrollDelta(0.24f));
 
             // BOTTOM INSPECT & ASSIGN BAR
             var inspect = CreateOrnateSlot("InspectBar", _sklModal.transform, 0.285f, 0.035f, 0.982f, 0.162f, false);
@@ -282,8 +296,55 @@ namespace Elsaidy.Sro.UI
             _sklModal.SetActive(false);
         }
 
+        private void SeedStarterLookup()
+        {
+            for (int i = 0; i < GameCatalogs.StarterSkills.Length; i++)
+            {
+                var s = GameCatalogs.StarterSkills[i];
+                RegisterSkillLookup(s.GroupId, s.SkillId, s.Icon, s.Name);
+            }
+        }
+
+        private void RegisterSkillLookup(string groupId, string skillId, string icon, string name)
+        {
+            string iconPath = string.IsNullOrEmpty(icon) ? null : $"icons/{icon}.png";
+            void Put(string key)
+            {
+                if (string.IsNullOrEmpty(key)) return;
+                if (!string.IsNullOrEmpty(iconPath)) _skillIconLookup[key] = iconPath;
+                if (!string.IsNullOrEmpty(name)) _skillNameLookup[key] = name;
+            }
+            Put(groupId);
+            Put(skillId);
+            Put(WorldManager.StripSkillRankSuffix(groupId));
+            Put(WorldManager.StripSkillRankSuffix(skillId));
+        }
+
+        private string ResolveSkillIconPath(string idOrGroup)
+        {
+            if (string.IsNullOrEmpty(idOrGroup)) return null;
+            if (_skillIconLookup.TryGetValue(idOrGroup, out string p)) return p;
+            string baseId = WorldManager.StripSkillRankSuffix(idOrGroup);
+            if (_skillIconLookup.TryGetValue(baseId, out p)) return p;
+            if (GameCatalogs.TryFindSkillByGroup(baseId, out var sd) && !string.IsNullOrEmpty(sd.Icon))
+                return $"icons/{sd.Icon}.png";
+            return null;
+        }
+
+        private string ResolveSkillDisplayName(string idOrGroup)
+        {
+            if (string.IsNullOrEmpty(idOrGroup)) return string.Empty;
+            if (_skillNameLookup.TryGetValue(idOrGroup, out string n)) return n;
+            string baseId = WorldManager.StripSkillRankSuffix(idOrGroup);
+            if (_skillNameLookup.TryGetValue(baseId, out n)) return n;
+            if (GameCatalogs.TryFindSkillByGroup(baseId, out var sd) && !string.IsNullOrEmpty(sd.Name))
+                return sd.Name;
+            return baseId;
+        }
+
         private async void EnsureSkillCatalogLoadedAsync()
         {
+            if (_skillIconLookup.Count == 0) SeedStarterLookup();
             if (_catalogLoadStarted || _cache == null) return;
             _catalogLoadStarted = true;
             try
@@ -295,12 +356,67 @@ namespace Elsaidy.Sro.UI
                     if (wrap != null && wrap.skills != null && wrap.skills.Length > 0)
                     {
                         _allCatalogSkills = new List<SkillCatalogEntry>(wrap.skills);
+                        for (int i = 0; i < _allCatalogSkills.Count; i++)
+                        {
+                            var sk = _allCatalogSkills[i];
+                            RegisterSkillLookup(sk.g, sk.id1, sk.ic, sk.n);
+                        }
+                        AutoPopulateHotbarIfEmpty();
+                        RefreshHotbarVisuals();
+                        RefreshActiveBuffBar(true);
                         if (_sklModal != null && _sklModal.activeSelf)
                             RefreshSkillModal();
                     }
                 }
             }
             catch { }
+        }
+
+        private void AutoPopulateHotbarIfEmpty()
+        {
+            if (_hotbarAutoPopulated || _world == null || _world.KnownSkills.Count == 0) return;
+            bool anyAssigned = false;
+            for (int s = 0; s < 8; s++)
+                if (!string.IsNullOrEmpty(_hotbarSlots[0, s])) { anyAssigned = true; break; }
+            if (anyAssigned) { _hotbarAutoPopulated = true; return; }
+
+            // Preferred authentic Chinese combat & buff loadout for F1 slots 1..8
+            string[] preferred =
+            {
+                "sword_smash", "sword_chain", "sword_geomgi", "sword_shield",
+                "fire_gongup", "fire_gigongta", "lightning_gyeonggong", "cold_ganggi",
+                "spear_pierce", "spear_spin", "bow_critical", "bow_chain"
+            };
+            var picked = new List<string>();
+            for (int i = 0; i < preferred.Length && picked.Count < 8; i++)
+            {
+                foreach (string sk in _world.KnownSkills)
+                {
+                    if (sk.StartsWith(preferred[i], StringComparison.OrdinalIgnoreCase))
+                    {
+                        string grp = WorldManager.StripSkillRankSuffix(sk);
+                        if (!picked.Contains(grp)) { picked.Add(grp); break; }
+                    }
+                }
+            }
+            // Top up any remaining slots with any other learned skills
+            if (picked.Count < 8)
+            {
+                foreach (string sk in _world.KnownSkills)
+                {
+                    string grp = WorldManager.StripSkillRankSuffix(sk);
+                    if (!picked.Contains(grp)) picked.Add(grp);
+                    if (picked.Count >= 8) break;
+                }
+            }
+            for (int i = 0; i < picked.Count && i < 8; i++)
+            {
+                _hotbarSlots[0, i] = picked[i];
+                PlayerPrefs.SetString($"elsaidy_hb_0_{i}", picked[i]);
+            }
+            PlayerPrefs.Save();
+            _hotbarAutoPopulated = true;
+            RefreshHotbarVisuals();
         }
 
         private void ToggleSkillModal()
@@ -481,11 +597,13 @@ namespace Elsaidy.Sro.UI
                     };
                     var ico = CreateNormBox("Icon", tile.transform, 0.06f, 0.14f, 0.56f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true;
+                    ico.raycastTarget = false;
                     ApplyIconAsync(ico, $"icons/{sk.ic}.png", null);
 
-                    // Learned level badge ("Lv.9") or "0"
+                    // Learned level badge ("Lv.9") or "0" — non-blocking raycast
                     var lvBadge = CreateNormText(tile.transform, learned ? $"Lv.{curLv}" : "0",
                         0.56f, 0.50f, 0.96f, 0.92f, 9, learned ? new Color(0.55f, 0.98f, 0.72f) : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
+                    lvBadge.raycastTarget = false;
                     SilkroadTheme.ApplyHudTextStyle(lvBadge, true);
 
                     // Crisp small [+] upgrade/learn button right on each tile (forwards drags too!)
@@ -496,6 +614,7 @@ namespace Elsaidy.Sro.UI
                     pImg.raycastTarget = true;
                     var pTxt = CreateNormText(plusGo.transform, "+", 0.05f, 0.05f, 0.95f, 0.95f, 10,
                         learned ? SilkroadTheme.GoldBright : new Color(0.10f, 0.07f, 0.03f), TextAnchor.MiddleCenter, FontStyle.Bold, 7, 13);
+                    pTxt.raycastTarget = false;
                     if (learned) SilkroadTheme.ApplyHudTextStyle(pTxt, false);
                     var plusDrag = plusGo.AddComponent<SkillScrollDragHandler>();
                     plusDrag.ViewportRt = _sklListArea;
@@ -511,6 +630,7 @@ namespace Elsaidy.Sro.UI
                     };
 
                     var nm = CreateNormText(tile.transform, sk.n, 0.04f, 0.02f, 0.58f, 0.24f, 7, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 5, 8);
+                    nm.raycastTarget = false;
                     nm.verticalOverflow = VerticalWrapMode.Truncate;
                 }
 
@@ -816,10 +936,10 @@ namespace Elsaidy.Sro.UI
 
     /// <summary>
     /// Non-blocking touch-drag vertical scroll + sub-threshold tap helper (ZERO ScrollRect / ZERO Mask).
-    /// Sub-threshold taps (&lt; 14px movement) fire OnTap cleanly on skill icons and [+] buttons,
-    /// while drags (&gt;= 14px) scroll the skill series viewport smoothly with inertia.
+    /// Sub-threshold taps (&lt; 15px movement) fire OnTap reliably in OnPointerUp on Android touchscreens,
+    /// while drags (&gt;= 15px) scroll the skill series viewport smoothly with inertia.
     /// </summary>
-    public class SkillScrollDragHandler : MonoBehaviour, IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
+    public class SkillScrollDragHandler : MonoBehaviour, IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerUpHandler
     {
         public RectTransform ViewportRt;
         public Action OnPress;
@@ -827,12 +947,14 @@ namespace Elsaidy.Sro.UI
         public Action OnTap;
         private Vector2 _downPos;
         private bool _dragged;
-        private const float DragThresholdPx = 14f;
+        private bool _pointerDown;
+        private const float DragThresholdPx = 15f;
 
         public void OnPointerDown(PointerEventData eventData)
         {
             _downPos = eventData.position;
             _dragged = false;
+            _pointerDown = true;
             OnPress?.Invoke();
         }
 
@@ -854,13 +976,40 @@ namespace Elsaidy.Sro.UI
 
         public void OnEndDrag(PointerEventData eventData)
         {
-            // Keeps _dragged flag set so OnPointerClick suppresses accidental selection after a swipe
+            // Keep _dragged true so OnPointerUp suppresses accidental tap after a swipe
         }
 
-        public void OnPointerClick(PointerEventData eventData)
+        public void OnPointerUp(PointerEventData eventData)
         {
-            if (!_dragged && (eventData.position - _downPos).magnitude < DragThresholdPx)
+            if (_pointerDown && !_dragged && (eventData.position - _downPos).magnitude < DragThresholdPx)
                 OnTap?.Invoke();
+            _pointerDown = false;
+        }
+    }
+
+    /// <summary>
+    /// Lightweight draggable title-bar handler allowing modal windows (e.g. SKILLS) to be dragged on screen.
+    /// </summary>
+    public class ModalWindowDragHandler : MonoBehaviour, IDragHandler
+    {
+        public RectTransform WindowRt;
+        public RectTransform BoundsRt;
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (WindowRt == null) return;
+            float scale = 1f;
+            var canvas = WindowRt.GetComponentInParent<Canvas>();
+            if (canvas != null && canvas.scaleFactor > 0.01f) scale = canvas.scaleFactor;
+            Vector2 next = WindowRt.anchoredPosition + eventData.delta / scale;
+            if (BoundsRt != null)
+            {
+                float maxX = BoundsRt.rect.width * 0.42f;
+                float maxY = BoundsRt.rect.height * 0.36f;
+                next.x = Mathf.Clamp(next.x, -maxX, maxX);
+                next.y = Mathf.Clamp(next.y, -maxY, maxY);
+            }
+            WindowRt.anchoredPosition = next;
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Elsaidy.Sro.World;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Elsaidy.Sro.UI
@@ -23,13 +24,44 @@ namespace Elsaidy.Sro.UI
         private RectTransform _invBagArea;
         private readonly List<GameObject> _invDynamic = new List<GameObject>();
 
-        // SKL modal
+        // SKL modal (Authentic vSRO "S" window with custom touch-drag vertical scrolling — ZERO ScrollRect/Mask)
+        [Serializable]
+        private class SkillCatalogEntry
+        {
+            public string m;
+            public string s;
+            public string g;
+            public string id1;
+            public string n;
+            public string ic;
+            public int req;
+            public int sp;
+            public float cd;
+            public int max;
+        }
+        [Serializable]
+        private class SkillCatalogWrapper
+        {
+            public SkillCatalogEntry[] skills;
+        }
         private GameObject _sklModal;
         private Text _sklSpText;
+        private Text _sklCapText;
         private RectTransform _sklTabsArea;
         private RectTransform _sklListArea;
+        private RectTransform _sklScrollThumb;
+        private Text _sklInspectText;
+        private Button _sklLearnBtn;
+        private Text _sklLearnBtnText;
         private string _activeMasteryId = "bicheon";
         private string _pendingAssignGroupId;
+        private SkillCatalogEntry _selectedSkillEntry;
+        private List<SkillCatalogEntry> _allCatalogSkills;
+        private bool _catalogLoadStarted;
+        private float _sklScrollY;
+        private float _sklScrollMax;
+        private float _sklScrollVel;
+        private readonly List<(GameObject go, float yTop, float yBot)> _sklScrollRows = new List<(GameObject, float, float)>();
         private readonly List<GameObject> _sklDynamic = new List<GameObject>();
 
         // F10 Mall modal
@@ -177,39 +209,102 @@ namespace Elsaidy.Sro.UI
 
         #endregion
 
-        #region SKL (Skills & Masteries) Modal
+        #region Authentic vSRO "S" Skills Window (Smooth Touch-Drag Scrolling — ZERO ScrollRect/Mask)
 
         private void BuildSkillModal()
         {
-            _sklModal = CreateOrnatePanel("SkillModal", _modalCanvasRoot, 0.12f, 0.11f, 0.88f, 0.89f, true);
-            CreateOrnateHeader(_sklModal.transform, "SKILLS & MASTERIES", 0.015f, 0.885f, 0.985f, 0.975f);
-            _sklSpText = CreateNormText(_sklModal.transform, "SP: 0", 0.62f, 0.89f, 0.89f, 0.97f, 15, SilkroadTheme.GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, 10, 18);
-            SilkroadTheme.ApplyHudTextStyle(_sklSpText, false);
-            CreateThemedButton(_sklModal.transform, "X", 0.915f, 0.895f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            _sklModal = CreateOrnatePanel("SkillModal", _modalCanvasRoot, 0.05f, 0.06f, 0.95f, 0.94f, true);
+            CreateOrnateHeader(_sklModal.transform, "SKILLS  (S)", 0.015f, 0.905f, 0.985f, 0.982f);
+            CreateThemedButton(_sklModal.transform, "X", 0.925f, 0.912f, 0.978f, 0.975f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => { _pendingAssignGroupId = null; _sklModal.SetActive(false); });
 
-            _sklTabsArea = CreateOrnateSlot("MasteryTabs", _sklModal.transform, 0.03f, 0.74f, 0.97f, 0.865f, false).GetComponent<RectTransform>();
-            _sklListArea = CreateOrnateSlot("SkillList", _sklModal.transform, 0.03f, 0.14f, 0.97f, 0.72f, false).GetComponent<RectTransform>();
+            // LEFT COLUMN (~26% width): Vertical Masteries list + Cap + SP + [LEVEL UP MASTERY]
+            var leftCol = CreateOrnateSlot("MasteryColumn", _sklModal.transform, 0.018f, 0.035f, 0.270f, 0.892f, false);
+            _sklTabsArea = CreateNormBox("MasteryRows", leftCol.transform, 0.03f, 0.23f, 0.97f, 0.98f, Color.clear).GetComponent<RectTransform>();
+            _sklCapText = CreateNormText(leftCol.transform, "Total: 0 / 300", 0.05f, 0.165f, 0.95f, 0.225f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+            _sklSpText = CreateNormText(leftCol.transform, "SP: 0", 0.05f, 0.110f, 0.95f, 0.165f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 15);
+            SilkroadTheme.ApplyHudTextStyle(_sklSpText, false);
+            CreateThemedButton(leftCol.transform, "LEVEL UP MASTERY", 0.04f, 0.025f, 0.96f, 0.105f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 11)
+                .onClick.AddListener(() => _world.RaiseMastery(_activeMasteryId));
 
-            // Assign target row (slots 1-8 on active F1-F4 page)
-            var albl = CreateNormText(_sklModal.transform, "Assign to Slot:", 0.03f, 0.04f, 0.22f, 0.12f, 12, SilkroadTheme.GoldMain, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
+            // RIGHT PANEL (~74% width): Smooth touch-drag scrollable Skill Series rows
+            var rightPanel = CreateOrnateSlot("SkillSeriesPanel", _sklModal.transform, 0.285f, 0.175f, 0.982f, 0.892f, true);
+            _sklListArea = CreateNormBox("SkillScrollViewport", rightPanel.transform, 0.015f, 0.02f, 0.968f, 0.98f, Color.clear).GetComponent<RectTransform>();
+            var dragHit = CreateNormBox("DragSurface", rightPanel.transform, 0f, 0f, 0.97f, 1f, Color.clear);
+            dragHit.GetComponent<Image>().raycastTarget = true;
+            var scroller = dragHit.AddComponent<SkillScrollDragHandler>();
+            scroller.OnScrollDelta = dy =>
+            {
+                _sklScrollY = Mathf.Clamp(_sklScrollY + dy, 0f, _sklScrollMax);
+                _sklScrollVel = dy * 0.65f;
+                ApplySkillScrollPositions();
+            };
+            scroller.OnPress = () => _sklScrollVel = 0f;
+
+            // Right-edge scroll thumb indicator
+            var track = CreateNormBox("ScrollTrack", rightPanel.transform, 0.974f, 0.03f, 0.990f, 0.97f, new Color(0.06f, 0.07f, 0.09f, 0.8f));
+            _sklScrollThumb = CreateNormBox("ScrollThumb", track.transform, 0.05f, 0.72f, 0.95f, 1f, SilkroadTheme.GoldMain).GetComponent<RectTransform>();
+
+            // BOTTOM INSPECT & ASSIGN BAR
+            var inspect = CreateOrnateSlot("InspectBar", _sklModal.transform, 0.285f, 0.035f, 0.982f, 0.162f, false);
+            _sklInspectText = CreateNormText(inspect.transform, "Tap any skill icon above to inspect, upgrade, or assign.",
+                0.02f, 0.10f, 0.44f, 0.90f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
+            _sklInspectText.supportRichText = true;
+            _sklInspectText.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            _sklLearnBtn = CreateThemedButton(inspect.transform, "LEARN", 0.45f, 0.16f, 0.60f, 0.84f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _sklLearnBtnText, 11);
+            _sklLearnBtn.onClick.AddListener(() =>
+            {
+                if (_selectedSkillEntry != null)
+                {
+                    int curLv = _world.GetLearnedSkillLevel(_selectedSkillEntry.g);
+                    string reqId = curLv > 0 ? $"{_selectedSkillEntry.g}_{Mathf.Min(_selectedSkillEntry.max, curLv + 1)}" : _selectedSkillEntry.id1;
+                    _world.LearnSkill(reqId);
+                }
+            });
+
+            var albl = CreateNormText(inspect.transform, "Slot:", 0.61f, 0.56f, 0.98f, 0.94f, 9, SilkroadTheme.GoldMain, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
             SilkroadTheme.ApplyHudTextStyle(albl, false);
             for (int s = 0; s < 8; s++)
             {
                 int slotIdx = s;
-                float x0 = 0.23f + s * 0.092f;
-                CreateThemedButton(_sklModal.transform, $"{s + 1}", x0, 0.04f, x0 + 0.082f, 0.12f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
+                float x0 = 0.61f + s * 0.046f;
+                CreateThemedButton(inspect.transform, $"{s + 1}", x0, 0.10f, x0 + 0.043f, 0.58f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                     .onClick.AddListener(() =>
                     {
-                        if (!string.IsNullOrEmpty(_pendingAssignGroupId))
+                        string gid = _selectedSkillEntry != null ? _selectedSkillEntry.g : _pendingAssignGroupId;
+                        if (!string.IsNullOrEmpty(gid))
                         {
-                            AssignSkillToActiveSlot(slotIdx, _pendingAssignGroupId);
+                            AssignSkillToActiveSlot(slotIdx, gid);
                             _pendingAssignGroupId = null;
                         }
-                        else ShowToast("Tap ASSIGN on a skill first");
+                        else ShowToast("Tap a skill icon first");
                     });
             }
             _sklModal.SetActive(false);
+        }
+
+        private async void EnsureSkillCatalogLoadedAsync()
+        {
+            if (_catalogLoadStarted || _cache == null) return;
+            _catalogLoadStarted = true;
+            try
+            {
+                string json = await _cache.LoadTextAsync("data/skills_ui_catalog.json");
+                if (!string.IsNullOrEmpty(json))
+                {
+                    var wrap = JsonUtility.FromJson<SkillCatalogWrapper>(json);
+                    if (wrap != null && wrap.skills != null && wrap.skills.Length > 0)
+                    {
+                        _allCatalogSkills = new List<SkillCatalogEntry>(wrap.skills);
+                        if (_sklModal != null && _sklModal.activeSelf)
+                            RefreshSkillModal();
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ToggleSkillModal()
@@ -220,13 +315,48 @@ namespace Elsaidy.Sro.UI
             _sklModal.SetActive(next);
             if (next)
             {
+                EnsureSkillCatalogLoadedAsync();
                 string race = _world != null ? _world.SelfRace : "chinese";
                 bool valid = false;
                 for (int i = 0; i < GameCatalogs.Masteries.Length; i++)
                     if (GameCatalogs.Masteries[i].Id == _activeMasteryId && string.Equals(GameCatalogs.Masteries[i].Race, race, StringComparison.OrdinalIgnoreCase))
                         valid = true;
                 if (!valid) _activeMasteryId = string.Equals(race, "european", StringComparison.OrdinalIgnoreCase) ? "warrior" : "bicheon";
+                _sklScrollY = 0f;
                 RefreshSkillModal();
+            }
+        }
+
+        private void TickSkillScrollInertia(float dt)
+        {
+            if (_sklModal == null || !_sklModal.activeSelf || Mathf.Abs(_sklScrollVel) < 0.0005f) return;
+            _sklScrollY = Mathf.Clamp(_sklScrollY + _sklScrollVel, 0f, _sklScrollMax);
+            _sklScrollVel *= Mathf.Exp(-7.5f * dt);
+            ApplySkillScrollPositions();
+        }
+
+        private void ApplySkillScrollPositions()
+        {
+            for (int i = 0; i < _sklScrollRows.Count; i++)
+            {
+                var r = _sklScrollRows[i];
+                if (r.go == null) continue;
+                float top = r.yTop + _sklScrollY;
+                float bot = r.yBot + _sklScrollY;
+                bool inView = top > 0.01f && bot < 0.99f;
+                if (r.go.activeSelf != inView) r.go.SetActive(inView);
+                if (inView)
+                {
+                    var rt = r.go.GetComponent<RectTransform>();
+                    SetAnchors(rt, 0.01f, Mathf.Clamp01(bot), 0.99f, Mathf.Clamp01(top));
+                }
+            }
+            if (_sklScrollThumb != null)
+            {
+                float frac = _sklScrollMax <= 0.001f ? 1f : Mathf.Clamp(1f / (1f + _sklScrollMax), 0.14f, 0.95f);
+                float t = _sklScrollMax <= 0.001f ? 0f : Mathf.Clamp01(_sklScrollY / _sklScrollMax);
+                float yTop = 1f - t * (1f - frac);
+                SetAnchors(_sklScrollThumb, 0.05f, Mathf.Max(0f, yTop - frac), 0.95f, yTop);
             }
         }
 
@@ -235,64 +365,164 @@ namespace Elsaidy.Sro.UI
             if (_sklSpText != null) _sklSpText.text = $"SP: {_world.SelfSp:N0}";
             foreach (var g in _sklDynamic) Destroy(g);
             _sklDynamic.Clear();
+            _sklScrollRows.Clear();
 
             string race = _world != null ? _world.SelfRace : "chinese";
             var raceMasteries = new List<MasteryDef>();
+            int totalMasteryLv = 0;
             for (int i = 0; i < GameCatalogs.Masteries.Length; i++)
+            {
                 if (string.Equals(GameCatalogs.Masteries[i].Race, race, StringComparison.OrdinalIgnoreCase))
+                {
                     raceMasteries.Add(GameCatalogs.Masteries[i]);
+                    if (_world.SelfMasteries.TryGetValue(GameCatalogs.Masteries[i].Id, out int mlv))
+                        totalMasteryLv += mlv;
+                }
+            }
+            if (_sklCapText != null) _sklCapText.text = $"Total Mastery: {totalMasteryLv} / {(string.Equals(race, "european", StringComparison.OrdinalIgnoreCase) ? 160 : 300)}";
 
-            float tw = 0.96f / Mathf.Max(1, raceMasteries.Count);
+            // Left vertical mastery column with authentic icons/sro_mastery_*.png
+            float rowH = 0.98f / Mathf.Max(1, raceMasteries.Count);
             for (int i = 0; i < raceMasteries.Count; i++)
             {
                 var m = raceMasteries[i];
                 int lv = _world.SelfMasteries.TryGetValue(m.Id, out int ml) ? ml : 0;
                 bool active = m.Id == _activeMasteryId;
-                float x0 = 0.02f + i * tw;
+                float y1 = 0.99f - i * rowH;
+                var row = CreateOrnateSlot($"Mast_{m.Id}", _sklTabsArea, 0.01f, y1 - rowH + 0.010f, 0.99f, y1, active);
+                row.GetComponent<Image>().raycastTarget = true;
                 string mId = m.Id;
-                var tab = CreateThemedButton(_sklTabsArea, $"{m.Name}\nLv.{lv}", x0, 0.08f, x0 + tw - 0.01f, 0.92f,
-                    active ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite,
-                    active ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _, 12);
-                tab.onClick.AddListener(() => { _activeMasteryId = mId; RefreshSkillModal(); });
-                _sklDynamic.Add(tab.gameObject);
-            }
-
-            // Mastery LV UP button at top of skill list
-            int curLv = _world.SelfMasteries.TryGetValue(_activeMasteryId, out int cl) ? cl : 0;
-            var upHeader = CreateOrnateSlot("MasteryHdr", _sklListArea, 0.02f, 0.84f, 0.98f, 0.97f, true);
-            CreateNormText(upHeader.transform, $"{_activeMasteryId.ToUpperInvariant()}  Lv.{curLv}", 0.03f, 0.10f, 0.68f, 0.90f,
-                14, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 18);
-            CreateThemedButton(upHeader.transform, "+ LV UP", 0.72f, 0.12f, 0.97f, 0.88f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _)
-                .onClick.AddListener(() => _world.RaiseMastery(_activeMasteryId));
-            _sklDynamic.Add(upHeader);
-
-            var skills = new List<SkillDef>();
-            for (int i = 0; i < GameCatalogs.StarterSkills.Length; i++)
-                if (string.Equals(GameCatalogs.StarterSkills[i].Mastery, _activeMasteryId, StringComparison.OrdinalIgnoreCase))
-                    skills.Add(GameCatalogs.StarterSkills[i]);
-
-            for (int i = 0; i < skills.Count && i < 4; i++)
-            {
-                var sk = skills[i];
-                float y1 = 0.81f - i * 0.195f;
-                bool known = _world.KnownSkills.Contains(sk.SkillId);
-                var row = CreateOrnateSlot($"Sk_{i}", _sklListArea, 0.02f, y1 - 0.175f, 0.98f, y1, known);
-
-                var ico = CreateNormBox("Icon", row.transform, 0.02f, 0.12f, 0.10f, 0.88f, Color.clear).GetComponent<Image>();
-                ico.preserveAspect = true; ApplyIconAsync(ico, $"icons/{sk.Icon}.png", null);
-
-                string badge = known ? $"  <color=#7ef7a5>[LEARNED Lv.{Mathf.Max(1, curLv)}]</color>" : string.Empty;
-                var skTxt = CreateNormText(row.transform, $"{sk.Name}{badge}\n<color=#b5bac4>Req Mastery Lv.{sk.ReqMastery} • {sk.SpCost} SP</color>",
-                    0.12f, 0.08f, 0.62f, 0.92f, 12, known ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 15);
-                skTxt.supportRichText = true;
-
-                string sid = sk.SkillId, gid = sk.GroupId;
-                CreateThemedButton(row.transform, known ? "RANK UP" : "LEARN", 0.64f, 0.14f, 0.80f, 0.86f,
-                    SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 12).onClick.AddListener(() => _world.LearnSkill(sid));
-                CreateThemedButton(row.transform, "ASSIGN", 0.82f, 0.14f, 0.98f, 0.86f,
-                    SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 12).onClick.AddListener(() => { _pendingAssignGroupId = gid; ShowToast($"Tap slot 1-8 below for {sk.Name}"); });
+                row.AddComponent<Button>().onClick.AddListener(() => { _activeMasteryId = mId; _sklScrollY = 0f; _sklScrollVel = 0f; RefreshSkillModal(); });
+                var mIco = CreateNormBox("Icon", row.transform, 0.04f, 0.12f, 0.25f, 0.88f, Color.clear).GetComponent<Image>();
+                mIco.preserveAspect = true;
+                ApplyIconAsync(mIco, $"icons/sro_mastery_{m.Id}.png", null);
+                CreateNormText(row.transform, m.Name, 0.28f, 0.44f, 0.96f, 0.92f, 11, active ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
+                CreateNormText(row.transform, $"Lv.{lv}", 0.28f, 0.08f, 0.96f, 0.48f, 10, active ? new Color(0.55f, 0.98f, 0.72f) : SilkroadTheme.MutedText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
                 _sklDynamic.Add(row);
             }
+
+            // Build skill series list from full skills_ui_catalog.json (fallback to StarterSkills)
+            var masterySkills = new List<SkillCatalogEntry>();
+            if (_allCatalogSkills != null && _allCatalogSkills.Count > 0)
+            {
+                for (int i = 0; i < _allCatalogSkills.Count; i++)
+                    if (string.Equals(_allCatalogSkills[i].m, _activeMasteryId, StringComparison.OrdinalIgnoreCase))
+                        masterySkills.Add(_allCatalogSkills[i]);
+            }
+            if (masterySkills.Count == 0)
+            {
+                for (int i = 0; i < GameCatalogs.StarterSkills.Length; i++)
+                {
+                    var s = GameCatalogs.StarterSkills[i];
+                    if (string.Equals(s.Mastery, _activeMasteryId, StringComparison.OrdinalIgnoreCase))
+                        masterySkills.Add(new SkillCatalogEntry { m = s.Mastery, s = s.Mastery, g = s.GroupId, id1 = s.SkillId, n = s.Name, ic = s.Icon, req = s.ReqMastery, sp = s.SpCost, cd = s.CooldownSec, max = 9 });
+                }
+            }
+
+            // Group into horizontal Skill Series rows (vSRO style)
+            var seriesOrder = new List<string>();
+            var seriesMap = new Dictionary<string, List<SkillCatalogEntry>>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < masterySkills.Count; i++)
+            {
+                var sk = masterySkills[i];
+                if (!seriesMap.TryGetValue(sk.s, out var grp))
+                {
+                    grp = new List<SkillCatalogEntry>();
+                    seriesMap[sk.s] = grp;
+                    seriesOrder.Add(sk.s);
+                }
+                grp.Add(sk);
+            }
+
+            const float SeriesRowH = 0.235f;
+            const float GapH = 0.018f;
+            float cursorTop = 0.98f;
+            for (int i = 0; i < seriesOrder.Count; i++)
+            {
+                string skey = seriesOrder[i];
+                var grp = seriesMap[skey];
+                float yBot = cursorTop - SeriesRowH;
+                var row = CreateOrnateSlot($"Ser_{i}", _sklListArea, 0.01f, Mathf.Clamp01(yBot), 0.99f, Mathf.Clamp01(cursorTop), false);
+                string title = FormatSeriesTitle(skey);
+                CreateNormText(row.transform, title, 0.02f, 0.72f, 0.98f, 0.96f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 12);
+
+                int maxPerRow = Mathf.Min(6, grp.Count);
+                for (int j = 0; j < maxPerRow; j++)
+                {
+                    var sk = grp[j];
+                    int curLv = _world.GetLearnedSkillLevel(sk.g);
+                    bool learned = curLv > 0;
+                    bool sel = _selectedSkillEntry != null && _selectedSkillEntry.g == sk.g;
+                    float x0 = 0.02f + j * 0.160f;
+                    var tile = CreateOrnateSlot($"Sk_{sk.g}", row.transform, x0, 0.06f, x0 + 0.148f, 0.70f, sel || learned);
+                    tile.GetComponent<Image>().raycastTarget = true;
+                    var skCopy = sk;
+                    tile.AddComponent<Button>().onClick.AddListener(() =>
+                    {
+                        _selectedSkillEntry = skCopy;
+                        _pendingAssignGroupId = skCopy.g;
+                        RefreshSkillInspectBar();
+                        RefreshSkillModal();
+                    });
+                    var ico = CreateNormBox("Icon", tile.transform, 0.06f, 0.14f, 0.56f, 0.90f, Color.clear).GetComponent<Image>();
+                    ico.preserveAspect = true;
+                    ApplyIconAsync(ico, $"icons/{sk.ic}.png", null);
+
+                    // Learned level badge ("Lv.9") or "New"
+                    var lvBadge = CreateNormText(tile.transform, learned ? $"Lv.{curLv}" : "0",
+                        0.56f, 0.50f, 0.96f, 0.92f, 9, learned ? new Color(0.55f, 0.98f, 0.72f) : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
+                    SilkroadTheme.ApplyHudTextStyle(lvBadge, true);
+
+                    // Crisp small [+] upgrade/learn button right on each tile
+                    var plusBtn = CreateThemedButton(tile.transform, "+", 0.60f, 0.08f, 0.94f, 0.46f,
+                        learned ? SilkroadTheme.DarkButtonSprite : SilkroadTheme.GoldButtonSprite,
+                        learned ? SilkroadTheme.GoldBright : new Color(0.10f, 0.07f, 0.03f), out _, 10);
+                    plusBtn.onClick.AddListener(() =>
+                    {
+                        int cLv = _world.GetLearnedSkillLevel(skCopy.g);
+                        string reqId = cLv > 0 ? $"{skCopy.g}_{Mathf.Min(skCopy.max, cLv + 1)}" : skCopy.id1;
+                        _world.LearnSkill(reqId);
+                    });
+
+                    var nm = CreateNormText(tile.transform, sk.n, 0.04f, 0.02f, 0.58f, 0.24f, 7, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 5, 8);
+                    nm.verticalOverflow = VerticalWrapMode.Truncate;
+                }
+
+                _sklDynamic.Add(row);
+                _sklScrollRows.Add((row, cursorTop, yBot));
+                cursorTop = yBot - GapH;
+            }
+
+            float contentHeight = 0.98f - cursorTop;
+            _sklScrollMax = Mathf.Max(0f, contentHeight - 0.96f);
+            _sklScrollY = Mathf.Clamp(_sklScrollY, 0f, _sklScrollMax);
+            ApplySkillScrollPositions();
+            RefreshSkillInspectBar();
+        }
+
+        private void RefreshSkillInspectBar()
+        {
+            if (_sklInspectText == null) return;
+            if (_selectedSkillEntry == null)
+            {
+                _sklInspectText.text = "Tap any skill icon above to inspect, upgrade, or assign.";
+                if (_sklLearnBtnText != null) _sklLearnBtnText.text = "LEARN";
+                return;
+            }
+            int curLv = _world.GetLearnedSkillLevel(_selectedSkillEntry.g);
+            bool learned = curLv > 0;
+            _sklInspectText.text = $"<color=#f5d67a>{_selectedSkillEntry.n}</color>  {(learned ? $"<color=#7ef7a5>Lv.{curLv}/{_selectedSkillEntry.max}</color>" : $"0/{_selectedSkillEntry.max}")}\nReq Mastery Lv.{_selectedSkillEntry.req}  •  {_selectedSkillEntry.sp:N0} SP  •  CD {_selectedSkillEntry.cd:F1}s";
+            if (_sklLearnBtnText != null) _sklLearnBtnText.text = learned ? "UPGRADE" : "LEARN";
+        }
+
+        private static string FormatSeriesTitle(string series)
+        {
+            if (string.IsNullOrEmpty(series)) return "Skills";
+            var parts = series.Replace("_", " ").Split(' ');
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i].Length > 0)
+                    parts[i] = char.ToUpperInvariant(parts[i][0]) + parts[i].Substring(1);
+            return string.Join(" ", parts) + " Series";
         }
 
         #endregion
@@ -501,5 +731,30 @@ namespace Elsaidy.Sro.UI
         }
 
         #endregion
+    }
+
+    /// <summary>
+    /// Lightweight finger touch-drag vertical scroll handler (ZERO ScrollRect / ZERO Mask).
+    /// Reports normalized viewport deltas to RuntimeUI's custom Skills window scroller.
+    /// </summary>
+    public class SkillScrollDragHandler : MonoBehaviour, IPointerDownHandler, IDragHandler
+    {
+        public Action OnPress;
+        public Action<float> OnScrollDelta;
+        private RectTransform _rt;
+
+        private void Awake() { _rt = GetComponent<RectTransform>(); }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            OnPress?.Invoke();
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (_rt == null) _rt = GetComponent<RectTransform>();
+            float h = _rt != null && _rt.rect.height > 10f ? _rt.rect.height : 400f;
+            OnScrollDelta?.Invoke(eventData.delta.y / h);
+        }
     }
 }

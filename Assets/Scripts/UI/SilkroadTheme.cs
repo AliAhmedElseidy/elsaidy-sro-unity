@@ -76,7 +76,8 @@ namespace Elsaidy.Sro.UI
                 if (pmp != null) MediaPlayerMpSprite = pmp;
                 var zEmpty = await cache.LoadSpriteAsync("ui/sro_ui/pmi_jahwan.png");
                 if (zEmpty != null) MediaZerkEmptySprite = zEmpty;
-                var zLit = await cache.LoadSpriteAsync("ui/sro_ui/pmi_jahwan_burn.png");
+                var zLit = await cache.LoadSpriteAsync("ui/sro_ui/pmi_jahwan_orb_single.png");
+                if (zLit == null) zLit = await cache.LoadSpriteAsync("ui/sro_ui/pmi_jahwan_glow_single.png");
                 if (zLit != null) MediaZerkLitSprite = zLit;
                 var tw = await cache.LoadSpriteAsync("ui/sro_ui/tw_type1.png");
                 if (tw != null) MediaTargetFrameSprite = tw;

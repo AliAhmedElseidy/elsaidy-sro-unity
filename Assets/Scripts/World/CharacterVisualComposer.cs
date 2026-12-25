@@ -165,13 +165,14 @@ namespace Elsaidy.Sro.World
                 }
             }
 
-            // Shield attachment (Bip01 L Hand / Bip01 L Forearm)
+            // Shield attachment (Bip01 L Hand / Bip01 L Forearm) — flipped 180 deg from Run #23 so ornate front face
+            // of Gamri Taegeuk Shield faces OUTWARD and arm-strap/handle sits against the forearm!
             if (equip.shield != null && !string.IsNullOrEmpty(equip.shield.itemId) &&
                 GameCatalogs.ResolveWeaponGlb(equip.shield.itemId, out string shRel))
             {
                 if (version != _applyVersion || _charModelRoot == null) { DestroyList(newParts); return; }
                 await LoadBoneAttachmentAsync(equip.shield.itemId, shRel,
-                    new[] { "Bip01 L Hand", "Bip01 L Forearm" }, Vector3.zero, Quaternion.Euler(0f, 180f, 0f), newParts);
+                    new[] { "Bip01 L Hand", "Bip01 L Forearm" }, Vector3.zero, Quaternion.identity, newParts);
             }
 
             if (version != _applyVersion || _charModelRoot == null)

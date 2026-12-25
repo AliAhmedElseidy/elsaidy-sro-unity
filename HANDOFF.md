@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #23** (`2026-12-25`)
+> Last updated: **Run #24** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -51,10 +51,11 @@
   - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
   - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
 - **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
-  - `jangan_full_v3.zip`: **2,827 files, `365,937,115` bytes (`348.98 MB`)**, `required: true` — unified full Jangan pack + Run #23 PK2 overhaul: 410 static GLBs, 102 authentic `Map.pk2` `tile2d` ground textures (`terrain_tiles/*.jpg` + `tiles_manifest.json`), 37 `Media.pk2` UI PNGs (`ui/sro_ui/*`), watermark-free `ui/sro_art/*.jpg` (`login_bg.jpg`, `charselect_bg.jpg`, `loading_jangan.jpg`), 9 radial edge-masked VFX/target-ring sprites (`fx/particles_v23/*`), 32 mobs, 18 NPCs, 16 styles, weapons/armor/avatars, 57+ combat SFX, sky & maps.
+  - `jangan_full_v4.zip`: **2,830 files, `365,957,454` bytes (`349.00 MB`)**, `required: true` — unified full Jangan pack + Run #24: cropped single crystal Zerk orb (`ui/sro_ui/pmi_jahwan_orb_single.png`, `pmi_jahwan_glow_single.png`), complete 437-group vSRO Skills UI catalog (`data/skills_ui_catalog.json`), 102 `Map.pk2` tiles, 37+ `Media.pk2` UI PNGs, watermark-free artwork, radial edge-masked VFX sprites, 410 static GLBs, 32 mobs, 18 NPCs, 16 styles, weapons/armor/avatars, 57+ combat SFX, sky & maps.
+  - `jangan_full_v3.zip`: **2,827 files, `365,937,115` bytes (`348.98 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v2.zip`: **2,678 files, `305,403,723` bytes (`291.26 MB`)**, kept on disk for backward compatibility.
   - `jangan_core_v3.zip`: **1,863 files, `64,910,908` bytes (`61.90 MB`)**, `required: false` — lite fallback pack kept on disk for older APKs.
-  - `packs.json`: `version: 5`, lists `jangan_full_v3` (required) and `jangan_core_v3` (optional fallback).
+  - `packs.json`: `version: 6`, lists `jangan_full_v4` (required) and `jangan_core_v3` (optional fallback).
   - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
 - **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
   - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).

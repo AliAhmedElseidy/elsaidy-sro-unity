@@ -865,16 +865,16 @@ namespace Elsaidy.Sro.UI
             }
             else if (_settingsTab == "packs")
             {
-                PackInfoDto full = FindPack("jangan_full_v3");
+                PackInfoDto full = FindPack("jangan_full_v4");
                 PackInfoDto core = FindPack("jangan_core_v3");
-                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v3");
+                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v4");
                 bool coreDone = _cache != null && _cache.IsPackInstalled("jangan_core_v3");
 
                 string fullSize = full != null ? $"{full.sizeBytes / (1024f * 1024f):F1} MB • {full.fileCount} files" : "349.0 MB";
                 string coreSize = core != null ? $"{core.sizeBytes / (1024f * 1024f):F1} MB • {core.fileCount} files" : "61.9 MB";
 
-                AddPackCard($"Jangan Unified Full Pack v3 ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, fullDone,
-                    () => StartPackDownloadFromSettings("jangan_full_v3"));
+                AddPackCard($"Jangan Unified Full Pack v4 ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, fullDone,
+                    () => StartPackDownloadFromSettings("jangan_full_v4"));
                 AddPackCard($"Jangan Core Pack v3 (Lite) ({coreSize})", coreDone ? "INSTALLED" : "DOWNLOAD", 0.36f, 0.63f, coreDone,
                     () => StartPackDownloadFromSettings("jangan_core_v3"));
 

@@ -43,6 +43,7 @@ namespace Elsaidy.Sro.World
         public GameObject LoadedModel;
         public Animation AnimComponent;
         public string ActiveAnimState;
+        public float CombatAnimLock;
         public bool ModelLoadStarted;
     }
 
@@ -133,6 +134,12 @@ namespace Elsaidy.Sro.World
         private int _lastKnownLevel;
 
         public SfxManager Sfx => _sfx;
+        public float MinimapRangeMeters { get; private set; } = 150f;
+        public void AdjustMinimapZoom(bool zoomIn)
+        {
+            MinimapRangeMeters = Mathf.Clamp(MinimapRangeMeters + (zoomIn ? -40f : 40f), 70f, 270f);
+            OnWorldStateChanged?.Invoke();
+        }
         public VfxManager Vfx => _vfx;
 
         private float _autoHuntTimer;
@@ -216,6 +223,10 @@ namespace Elsaidy.Sro.World
         public event Action<string> OnStatusMessage;
         public event Action<Vector3, string, Color> OnFloatingDamage;
         public event Action<WorldEntity> OnNpcInteractRequested;
+        public event Action<string, string> OnZoneBannerRequested;
+
+        private bool _wasInJanganWalls;
+        private bool _hasWallState;
 
         private Shader _cachedShader;
 
@@ -434,6 +445,7 @@ namespace Elsaidy.Sro.World
                 {
                     _ws.SendInvUse(i);
                     _sfx?.PlayPotion();
+                    OnFloatingDamage?.Invoke(SelfPosition + Vector3.up * 2.5f, "+MP", new Color(0.36f, 0.78f, 1f));
                     OnStatusMessage?.Invoke("Used MP potion");
                     return;
                 }
@@ -455,17 +467,30 @@ namespace Elsaidy.Sro.World
 
         public bool HasLearnedSkillGroup(string groupId)
         {
-            if (string.IsNullOrEmpty(groupId) || KnownSkills.Count == 0) return false;
+            return GetLearnedSkillLevel(groupId) > 0;
+        }
+
+        public int GetLearnedSkillLevel(string groupId)
+        {
+            if (string.IsNullOrEmpty(groupId) || KnownSkills.Count == 0) return 0;
             string prefix = groupId + "_";
+            int best = 0;
             foreach (string sk in KnownSkills)
             {
                 if (string.IsNullOrEmpty(sk)) continue;
-                if (string.Equals(sk, groupId, StringComparison.OrdinalIgnoreCase)) return true;
-                if (sk.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-                    sk.Length > prefix.Length && char.IsDigit(sk[prefix.Length]))
-                    return true;
+                if (string.Equals(sk, groupId, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (best < 1) best = 1;
+                    continue;
+                }
+                if (sk.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && sk.Length > prefix.Length)
+                {
+                    string tail = sk.Substring(prefix.Length);
+                    if (int.TryParse(tail, out int rank) && rank > best)
+                        best = rank;
+                }
             }
-            return false;
+            return best;
         }
 
         public void CastSkillGroup(string groupId)
@@ -878,6 +903,7 @@ namespace Elsaidy.Sro.World
             AutoWalkActive = false;
             AutoWalkLabel = string.Empty;
             _autoWalkQueue.Clear();
+            _hasWallState = false;
             SelfZerkOrbs = 0;
             ZerkActive = false;
             ZerkRemainingSec = 0f;
@@ -948,6 +974,7 @@ namespace Elsaidy.Sro.World
                 {
                     _ws.SendInvUse(i);
                     _sfx?.PlayPotion();
+                    OnFloatingDamage?.Invoke(SelfPosition + Vector3.up * 2.5f, "+HP", new Color(0.38f, 1f, 0.56f));
                     OnStatusMessage?.Invoke("Used HP potion");
                     return;
                 }
@@ -1038,9 +1065,35 @@ namespace Elsaidy.Sro.World
             if (dto.equip != null)
             {
                 EquippedSlots = dto.equip;
+                SaveEquippedLoadoutCache(SelfName, EquippedSlots);
                 ApplySelfEquipmentVisuals(false);
             }
             OnWorldStateChanged?.Invoke();
+        }
+
+        public static void SaveEquippedLoadoutCache(string charName, EquipSlotsDto eq)
+        {
+            if (string.IsNullOrEmpty(charName) || eq == null) return;
+            try
+            {
+                string key = "elsaidy_equip_" + charName.ToLowerInvariant().Trim();
+                PlayerPrefs.SetString(key, JsonUtility.ToJson(eq));
+                PlayerPrefs.Save();
+            }
+            catch { }
+        }
+
+        public static EquipSlotsDto LoadEquippedLoadoutCache(string charName)
+        {
+            if (string.IsNullOrEmpty(charName)) return null;
+            try
+            {
+                string key = "elsaidy_equip_" + charName.ToLowerInvariant().Trim();
+                string json = PlayerPrefs.GetString(key, string.Empty);
+                if (string.IsNullOrEmpty(json)) return null;
+                return JsonUtility.FromJson<EquipSlotsDto>(json);
+            }
+            catch { return null; }
         }
 
         private void ApplySelfEquipmentVisuals(bool force)
@@ -1386,7 +1439,7 @@ namespace Elsaidy.Sro.World
                     : dto.blocked
                         ? "BLOCK"
                         : dto.crit
-                            ? $"CRIT {dto.dmg}"
+                            ? $"{dto.dmg}!"
                             : dto.dmg.ToString();
                 string dir = dto.src == SelfEntityId ? "Hit" : "Took";
                 OnStatusMessage?.Invoke($"{dir}: {hitText}");
@@ -1394,19 +1447,30 @@ namespace Elsaidy.Sro.World
                 if (_entities.TryGetValue(dto.dst, out var hitTarget))
                 {
                     Color dmgCol = dto.dst == SelfEntityId
-                        ? new Color(1f, 0.34f, 0.30f)
+                        ? new Color(1f, 0.30f, 0.26f)
                         : dto.crit
-                            ? new Color(1f, 0.86f, 0.20f)
-                            : new Color(1f, 0.96f, 0.72f);
-                    OnFloatingDamage?.Invoke(hitTarget.Position + Vector3.up * 2.6f, hitText, dmgCol);
+                            ? new Color(1f, 0.44f, 0.14f)
+                            : new Color(1f, 0.88f, 0.34f);
+                    OnFloatingDamage?.Invoke(hitTarget.Position + Vector3.up * 2.5f, hitText, dmgCol);
 
                     if (!dto.miss)
                     {
                         string wClass = GetEquippedWeaponClass();
                         _sfx?.PlayCombatHit(wClass, dto.crit, dto.blocked);
                         _vfx?.SpawnHitSparks(hitTarget.Position + Vector3.up * 1.15f, dto.crit);
-                        if (dto.dst == SelfEntityId && !hitTarget.Dead)
-                            PlayEntityAnim(hitTarget, dto.blocked ? new[] { "block", "hit" } : new[] { "hit", "hit_hard" }, false);
+                        if (!hitTarget.Dead)
+                        {
+                            if (dto.dst == SelfEntityId)
+                            {
+                                hitTarget.CombatAnimLock = 0.35f;
+                                PlayEntityAnim(hitTarget, dto.blocked ? new[] { "block", "hit" } : new[] { "hit", "hit_hard" }, false, true);
+                            }
+                            else if (hitTarget.Kind == "monster")
+                            {
+                                hitTarget.CombatAnimLock = 0.38f;
+                                PlayEntityAnim(hitTarget, new[] { "damage01", "damage02", "hit", "hit_hard" }, false, true);
+                            }
+                        }
                     }
                 }
             }
@@ -1415,12 +1479,14 @@ namespace Elsaidy.Sro.World
                 if (dto.src == SelfEntityId)
                 {
                     _combatStanceTimer = 4.5f;
-                    TriggerWeaponTrail(0.32f);
+                    srcEnt.CombatAnimLock = 0.62f;
+                    TriggerWeaponTrail(0.38f);
                     PlaySelfAttackCombo(srcEnt);
                 }
                 else
                 {
-                    PlayEntityAnim(srcEnt, new[] { "attack01", "attack02", "attack01_unarmed", "attack" }, false);
+                    srcEnt.CombatAnimLock = 0.65f;
+                    PlayEntityAnim(srcEnt, new[] { "attack01", "attack02", "attack01_unarmed", "attack" }, false, true);
                 }
             }
             OnWorldStateChanged?.Invoke();
@@ -1556,6 +1622,7 @@ namespace Elsaidy.Sro.World
             {
                 WorldEntity e = kv.Value;
                 if (e.Root == null) continue;
+                if (e.CombatAnimLock > 0f) e.CombatAnimLock = Mathf.Max(0f, e.CombatAnimLock - dt);
 
                 if (e.IsMoving)
                 {
@@ -1568,15 +1635,17 @@ namespace Elsaidy.Sro.World
                     if (delta.sqrMagnitude < 0.002f)
                     {
                         e.IsMoving = false;
-                        PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+                        if (e.CombatAnimLock <= 0f)
+                            PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
                     }
                     else
                     {
                         e.RotY = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
-                        PlayEntityAnim(e, new[] { "run", "walk" }, true);
+                        if (e.CombatAnimLock <= 0f)
+                            PlayEntityAnim(e, new[] { "run", "walk" }, true);
                     }
                 }
-                else if (!e.Dead && e.AnimComponent != null && !e.AnimComponent.isPlaying)
+                else if (!e.Dead && e.CombatAnimLock <= 0f && e.AnimComponent != null && !e.AnimComponent.isPlaying)
                 {
                     if (e.Id == SelfEntityId && _combatStanceTimer > 0f)
                     {
@@ -1601,6 +1670,22 @@ namespace Elsaidy.Sro.World
                 {
                     SelfPosition = e.Position;
                     PositionGroundUnder(SelfPosition);
+                    // Detect crossing Jangan Town walls for ornate zone/gate entry banner
+                    bool inWalls = JanganTownWallRect.Contains(new Vector2(SelfPosition.x, SelfPosition.z));
+                    if (!_hasWallState)
+                    {
+                        _hasWallState = true;
+                        _wasInJanganWalls = inWalls;
+                    }
+                    else if (inWalls != _wasInJanganWalls)
+                    {
+                        _wasInJanganWalls = inWalls;
+                        string gateName = SelfPosition.z < 1400f ? "Jangan South Gate"
+                            : SelfPosition.z > 1750f ? "Jangan North Gate"
+                            : SelfPosition.x < 9480f ? "Jangan West Gate"
+                            : "Jangan East Gate";
+                        OnZoneBannerRequested?.Invoke(inWalls ? "JANGAN" : "JANGAN FIELD", gateName);
+                    }
                 }
             }
         }
@@ -1729,7 +1814,7 @@ namespace Elsaidy.Sro.World
             }
         }
 
-        private static void PlayEntityAnim(WorldEntity e, string[] preferred, bool loop)
+        private static void PlayEntityAnim(WorldEntity e, string[] preferred, bool loop, bool forceRestart = false)
         {
             if (e == null || e.AnimComponent == null) return;
             Animation anim = e.AnimComponent;
@@ -1752,13 +1837,19 @@ namespace Elsaidy.Sro.World
                 }
             }
             if (chosen == null) return;
-            if (loop && e.ActiveAnimState == chosen && anim.isPlaying) return;
+            if (loop && !forceRestart && e.ActiveAnimState == chosen && anim.isPlaying) return;
 
             var state = anim[chosen];
             if (state != null)
+            {
                 state.wrapMode = loop ? WrapMode.Loop : WrapMode.Once;
+                if (forceRestart) state.time = 0f;
+            }
             e.ActiveAnimState = chosen;
-            anim.CrossFade(chosen, 0.12f);
+            if (forceRestart)
+                anim.Play(chosen);
+            else
+                anim.CrossFade(chosen, 0.10f);
         }
 
         private static bool TryResolveEntityGlb(WorldEntity e, out string relPath, out float scale)
@@ -2105,7 +2196,7 @@ namespace Elsaidy.Sro.World
         {
             string id = EquippedSlots?.weapon?.itemId ?? string.Empty;
             string low = id.ToLowerInvariant();
-            if (low.Contains("spear") || low.Contains("tblade") || low.Contains("glaive")) return "spear";
+            if (low.Contains("spear") || low.Contains("tblade") || low.Contains("glaive") || low.Contains("glavie")) return "spear";
             if (low.Contains("bow") || low.Contains("cbow")) return "bow";
             if (low.Contains("staff") || low.Contains("rod") || low.Contains("wand")) return "staff";
             if (string.IsNullOrEmpty(low)) return "unarmed";
@@ -2128,18 +2219,20 @@ namespace Elsaidy.Sro.World
                 anims = new[] { $"attack0{idx}_unarmed", "attack01_unarmed" };
             else
                 anims = new[] { $"attack0{idx}", "attack01" };
-            PlayEntityAnim(selfEnt, anims, false);
+            selfEnt.CombatAnimLock = 0.62f;
+            PlayEntityAnim(selfEnt, anims, false, true);
         }
 
         private void PlaySkillAnimation(WorldEntity ent, string skillOrGroup)
         {
             string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
+            ent.CombatAnimLock = 0.85f;
             if (s.Contains("smash") || s.Contains("sword") || s.Contains("bicheon") || s.Contains("cut") || s.Contains("blade"))
-                PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false);
+                PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false, true);
             else if (s.Contains("chain") || s.Contains("combo"))
-                PlayEntityAnim(ent, new[] { "skill_chain", "skill_smash", "attack03", "attack01" }, false);
+                PlayEntityAnim(ent, new[] { "skill_chain", "skill_smash", "attack03", "attack01" }, false, true);
             else
-                PlayEntityAnim(ent, new[] { "skill_chain", "attack01", "attack02", "attack01_unarmed" }, false);
+                PlayEntityAnim(ent, new[] { "skill_chain", "ready", "attack01", "attack02", "attack01_unarmed" }, false, true);
         }
 
         public void NotifyLevelUp(int newLevel)

@@ -111,6 +111,41 @@ namespace Elsaidy.Sro.UI
         public static Sprite MallSilkIconSprite { get; private set; }
         public static Sprite ExpBar50Sprite { get; private set; }
         public static bool UsingMediaV35Skins { get; private set; }
+
+        // Run #36 Final 1:1 Authentic vSRO 1.188 UI Closure sprites (crisp pre-tiled, zero blur, Color.white!)
+        public static Sprite PanelTiledDarkSprite { get; private set; }
+        public static Sprite PanelTiledInnerSprite { get; private set; }
+        public static Sprite SubboxTiledSprite { get; private set; }
+        public static Sprite OuterBtnSprite { get; private set; }
+        public static Sprite OuterBtnPressSprite { get; private set; }
+        public static Sprite OuterRotateSprite { get; private set; }
+        public static Sprite ExpBarUnderFrameSprite { get; private set; }
+        public static Sprite TargetFrameV36Sprite { get; private set; }
+        public static Sprite TargetHpV36Sprite { get; private set; }
+        public static Sprite TargetHpNpcV36Sprite { get; private set; }
+        public static Sprite TargetIcoNormal { get; private set; }
+        public static Sprite TargetIcoChampion { get; private set; }
+        public static Sprite TargetIcoGiant { get; private set; }
+        public static Sprite TargetIcoElite { get; private set; }
+        public static Sprite TargetIcoUnique { get; private set; }
+        public static Sprite HitcountCritSprite { get; private set; }
+        public static Sprite HitcountBlockSprite { get; private set; }
+        public static Sprite NoticeBgSprite { get; private set; }
+        public static Sprite JanganWorldMapSprite { get; private set; }
+        public static Sprite EqWeaponSil { get; private set; }
+        public static Sprite EqShieldSil { get; private set; }
+        public static Sprite EqHelmSil { get; private set; }
+        public static Sprite EqShoulderSil { get; private set; }
+        public static Sprite EqMailSil { get; private set; }
+        public static Sprite EqGauntletSil { get; private set; }
+        public static Sprite EqPantsSil { get; private set; }
+        public static Sprite EqBootsSil { get; private set; }
+        public static Sprite EqEarringSil { get; private set; }
+        public static Sprite EqNecklaceSil { get; private set; }
+        public static Sprite EqLRingSil { get; private set; }
+        public static Sprite EqRRingSil { get; private set; }
+        public static Sprite EqDressSil { get; private set; }
+        public static bool UsingMediaV36Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -444,6 +479,59 @@ namespace Elsaidy.Sro.UI
                 if (v35Exp50 != null) ExpBar50Sprite = v35Exp50;
                 if (v35Chat != null) { ChatDarkBgSprite = v35Chat; ChatBgSprite = v35Chat; }
                 if (v35Wheel != null) SkillWheelSlotSprite = v35Wheel;
+
+                // Run #36 Crisp 1:1 pre-tiled panels, outer buttons/arrows, Target/EXP/Hitcount/Notice/WorldMap/Equipment
+                var v36Dark = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_panel_tiled_dark.png", new Vector4(12, 12, 12, 12));
+                var v36Inner = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_panel_tiled_inner.png", new Vector4(12, 12, 12, 12));
+                var v36Sub = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_subbox_tiled.png", new Vector4(10, 10, 10, 10));
+                var v36Win = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_win_frame.png", new Vector4(44, 44, 44, 44));
+                var v36OBtn = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_outer_btn.png", new Vector4(10, 8, 10, 8));
+                var v36OBtnP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_outer_btn_press.png", new Vector4(10, 8, 10, 8));
+                var v36ArrL = await cache.LoadSpriteAsync("ui/sro_ui/v36_outer_arrow_l.png");
+                var v36ArrR = await cache.LoadSpriteAsync("ui/sro_ui/v36_outer_arrow_r.png");
+                var v36Rot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_outer_rotate.png", new Vector4(10, 8, 10, 8));
+                var v36ExpFr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_exp_frame.png", new Vector4(18, 8, 18, 8));
+                var v36ExpFi = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_exp_fill.png", new Vector4(4, 2, 4, 2));
+                var v36Tgt = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_frame.png");
+                var v36TgtHp = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_hp.png");
+                var v36TgtHpN = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_hp_npc.png");
+                TargetIcoNormal = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_ico_normal.png") ?? TargetIcoNormal;
+                TargetIcoChampion = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_ico_champion.png") ?? TargetIcoChampion;
+                TargetIcoGiant = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_ico_giant.png") ?? TargetIcoGiant;
+                TargetIcoElite = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_ico_elite.png") ?? TargetIcoElite;
+                TargetIcoUnique = await cache.LoadSpriteAsync("ui/sro_ui/v36_target_ico_unique.png") ?? TargetIcoUnique;
+                HitcountCritSprite = await cache.LoadSpriteAsync("ui/sro_ui/v36_hitcount_crit.png") ?? HitcountCritSprite;
+                HitcountBlockSprite = await cache.LoadSpriteAsync("ui/sro_ui/v36_hitcount_block.png") ?? HitcountBlockSprite;
+                NoticeBgSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v36_notice_bg.png", new Vector4(16, 8, 16, 8)) ?? NoticeBgSprite;
+                JanganWorldMapSprite = await cache.LoadSpriteAsync("ui/sro_ui/v36_jangan_worldmap.jpg") ?? JanganWorldMapSprite;
+                EqWeaponSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_weapon.png") ?? EqWeaponSil;
+                EqShieldSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_shield.png") ?? EqShieldSil;
+                EqHelmSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_helm.png") ?? EqHelmSil;
+                EqShoulderSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_shoulder.png") ?? EqShoulderSil;
+                EqMailSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_mail.png") ?? EqMailSil;
+                EqGauntletSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_gauntlet.png") ?? EqGauntletSil;
+                EqPantsSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_pants.png") ?? EqPantsSil;
+                EqBootsSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_boots.png") ?? EqBootsSil;
+                EqEarringSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_earring.png") ?? EqEarringSil;
+                EqNecklaceSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_necklace.png") ?? EqNecklaceSil;
+                EqLRingSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_l_ring.png") ?? EqLRingSil;
+                EqRRingSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_r_ring.png") ?? EqRRingSil;
+                EqDressSil = await cache.LoadSpriteAsync("ui/sro_ui/v36_eq_dress.png") ?? EqDressSil;
+
+                if (v36Dark != null) { PanelTiledDarkSprite = v36Dark; UsingMediaV36Skins = true; }
+                if (v36Inner != null) PanelTiledInnerSprite = v36Inner;
+                if (v36Sub != null) { SubboxTiledSprite = v36Sub; InputBoxSprite = v36Sub; }
+                if (v36Win != null) { OrnatePanelSprite = v36Win; LoginCardSprite = v36Win; MediaLoginBoxSprite = v36Win; }
+                if (v36OBtn != null) OuterBtnSprite = v36OBtn;
+                if (v36OBtnP != null) OuterBtnPressSprite = v36OBtnP;
+                if (v36ArrL != null) OuterArrowLeftSprite = v36ArrL;
+                if (v36ArrR != null) OuterArrowRightSprite = v36ArrR;
+                if (v36Rot != null) OuterRotateSprite = v36Rot;
+                if (v36ExpFr != null) { ExpBarUnderFrameSprite = v36ExpFr; ExpBarFrameSprite = v36ExpFr; }
+                if (v36ExpFi != null) ExpFillSprite = v36ExpFi;
+                if (v36Tgt != null) { TargetFrameV36Sprite = v36Tgt; MediaTargetFrameSprite = v36Tgt; }
+                if (v36TgtHp != null) { TargetHpV36Sprite = v36TgtHp; MediaTargetHpSprite = v36TgtHp; }
+                if (v36TgtHpN != null) { TargetHpNpcV36Sprite = v36TgtHpN; MediaTargetHpNpcSprite = v36TgtHpN; }
 
                 onLoaded?.Invoke();
             }

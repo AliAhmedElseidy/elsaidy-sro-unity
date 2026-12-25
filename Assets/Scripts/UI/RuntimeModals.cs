@@ -212,8 +212,9 @@ namespace Elsaidy.Sro.UI
                 }
                 else if (!string.IsNullOrEmpty(slots[i].sil))
                 {
-                    ico.color = new Color(1f, 1f, 1f, 0.42f);
-                    ApplyTintedIconAsync(ico, $"ui/equip/{slots[i].sil}.png", new Color(1f, 1f, 1f, 0.38f));
+                    Sprite eqSil = GetEquipmentSilhouetteSprite(slots[i].sil);
+                    if (eqSil != null) { ico.sprite = eqSil; ico.color = Color.white; }
+                    else { ico.color = new Color(1f, 1f, 1f, 0.42f); ApplyTintedIconAsync(ico, $"ui/equip/{slots[i].sil}.png", new Color(1f, 1f, 1f, 0.38f)); }
                 }
                 _invDynamic.Add(cell);
             }

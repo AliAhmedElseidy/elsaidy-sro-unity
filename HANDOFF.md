@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #35** (`2026-12-25`)
+> Last updated: **Run #36** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -239,7 +239,17 @@ const cfg = JSON.parse(fs.readFileSync("/opt/sro-mobile/app/server/config.json",
 ### `Media.pk2` Top-Level Inventory Notes (for Run #36+)
 `interface: 7,785`, `minimap: 4,482`, `icon: 4,067`, `minimap_d: 2,120`, `icon64: 425`, `resinfo: 247`, `server_dep: 161`, `launcher_wpf: 55`, `launcher: 44`, `res_ui: 42`, `effect: 26`, `script: 20`, `config: 7`, `fonts: 6`, `launcher_europe: 4`.
 
-### Next Roadmap (Run #36+)
+- **Run #36 (latest)**: **Final 1:1 Authentic vSRO 1.188 UI Closure, `Music.pk2` BGM Crossfade, 10 Animated 3D COS Animals, SOX Drop Pillar & Live Video Bug Fixes** (`/opt/sro-mobile/tools/extract_v36_complete_vsro.py`): fresh immutable delta patch **`authentic_vsro_complete_v36.zip`** (`5,284,962` B / `5.04 MB`, `60` files, CRC PASS, `packs.json` v13 keeping base + `v31` + `v32_r2` + `v34` + `v35`, stamp `authentic_vsro_complete_v36.done`, `HTTP/2 200` `immutable`).
+  - **Zero-Blur 1:1 Pre-Tiled Joymax UI & Outer/HUD Upgrades (`Image.color = Color.white`)**: Pre-tiled `com_bg_tile_{a,b,c}` at native 1:1 pixels (`v36_panel_tiled_dark/inner.png`, `v36_subbox_tiled.png`, razor-sharp `v36_win_frame.png`), text-free `interface/outer/` (`button`, `button_press`, `bigarrow_left/right`, `rotate_window`), metallic `ub_window_01` + warm amber/gold `ub_exp_bar_50` EXP bar, `tw_type1` Target Frame + rarity icons (`normal/champion/giant/elite/unique`), `hitcount` Critical/Block callout style, `com_notice_*` centered Notice Banner, auto-cropped `1024×768` **`v36_jangan_worldmap.jpg`**, and all **13** carved-stone `interface/equipment/` empty slot silhouettes (`CHAR` & `INV`). Dropped Vietnamese `logo.ddj` / `server_window.ddj` and Korean `tpt_window_zangan.ddj` after visual inspection of `/tmp/v36_mockup_check.png`.
+  - **`Music.pk2` Title BGM & Gate Crossfade**: Extracted `maintheme_cut.ogg` (`814 KB`); `WorldManager.CrossfadeMusic` plays Silkroad Title BGM on Login/CharSelect/CreateChar, `jangan_town.ogg` inside `JanganTownWallRect`, and smoothly crossfades to `jangan_field.ogg` outside Jangan gates.
+  - **10 Animated 3D COS Animals + `Media.pk2/icon/cos/` Icons**: Packed `c_horse1..3.glb`, `c_tiger.glb`, `p_rabbit.glb`, `p_cat.glb`, `p_goldpig.glb`, `p_myowon.glb`, `p_wolf_01.glb`, `p_wolf_02.glb` + 12 `cos_*.png` icons and mapped all keys in `WorldManager.ModelMap`. *(Additional Data.pk2-only un-converted meshes documented: `t_camel1.bms`, `t_cow1_01_part1.bms`, `p_bear01_part1.bms`, `p_fox01_part1.bms`, `euro_streetstall01.bms`, `cj_streetstall.bsr`; zero dedicated `chinaman` emote `.ban` files in `Data.pk2`.)*
+  - **Overhead `[Guild]` Nameplates & SOX Drop Pillar**: `WorldEntity.GuildName` renders green `[GuildName]` prefix above player names; Seal/SOX/Rare ground drops trigger vertical golden `VfxManager.SpawnSoxDropPillar` + chime SFX + toast.
+  - **3 Live Bug Fixes from `40007.mp4`**:
+    1. **Stall Minimize (`-`) & `APPLY CHANGES`**: `-` and `X` hide the Stall modal while keeping `OwnStall`, seated `sit_breath` pose, 3D stall prop, and clickable overhead signboard active; tapping own character/stall/signboard or `STALL` icon reopens; `MODIFY` renamed to **`APPLY CHANGES`**.
+    2. **Quests `AVAILABLE` & `DAILY` (Lv.80 root cause confirmed in `quest-defs.json`)**: Only `3` quests match Lv.80 (`chain_40/41/42_niya*`) and all `16` dailies cap at `Lv.<=79`; exported read-only `data/quests_catalog_all.json` (81 quests / 16 dailies) so players see live acceptable quests at top plus the full catalog with `[Lv.X-Y]` badges.
+    3. **Party Matching `REGISTER`**: Server `sistem_parti.js:827` rejects solo players (`ERR_PARTY_NOT_MEMBER`); tapping `REGISTER` solo now auto-creates a party first, then automatically sends `party.match register` + `sub` refresh once `ActiveParty` arrives!
+
+### Next Roadmap (Run #37+)
 1. **Unique Bosses UI**: Spawn/kill announcements, boss tracker tab on Map/Menu, crown nameplate badge & drop banner for Tiger Girl / Uruchi / Isyutaru / Lord Yarkan / Demon Shaitan.
 2. **Job System (Trader / Hunter / Thief)**: Job suit visual switching via `CharacterVisualComposer`, caravan/NPC trade UI, wanted star/rank HUD badges.
 3. **Alchemy +1..+12 Weapon/Armor Glow**: Socketed/additive particle & emissive shader glow tiers matched to item `optLevel` (using lightweight particle/unlit materials — never `Standard`!).

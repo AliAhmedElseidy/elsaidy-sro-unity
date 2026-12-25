@@ -896,5 +896,49 @@ namespace Elsaidy.Sro.World
             }
             return string.Join(" ", parts);
         }
+
+        // Run #36: Read-only 81-quest / 16-daily catalog preview (so players see full SRO quest list)
+        [Serializable]
+        public class QuestPreviewEntry
+        {
+            public string id;
+            public string title;
+            public string description;
+            public string mobId;
+            public string mobName;
+            public int count;
+            public int minLevel;
+            public int maxLevel;
+            public int gold;
+            public int xp;
+            public int sp;
+            public string repeatType;
+            public string race;
+        }
+
+        [Serializable]
+        private class QuestPreviewWrapper
+        {
+            public QuestPreviewEntry[] quests;
+        }
+
+        public static readonly List<QuestPreviewEntry> AllQuestPreviews = new List<QuestPreviewEntry>();
+        private static bool _questPreviewLoaded;
+
+        public static async System.Threading.Tasks.Task EnsureQuestPreviewCatalogLoadedAsync(AssetCacheManager cache)
+        {
+            if (_questPreviewLoaded || cache == null) return;
+            _questPreviewLoaded = true;
+            try
+            {
+                var data = await cache.LoadJsonAsync<QuestPreviewWrapper>("data/quests_catalog_all.json");
+                if (data?.quests != null)
+                {
+                    AllQuestPreviews.Clear();
+                    AllQuestPreviews.AddRange(data.quests);
+                }
+            }
+            catch { }
+        }
     }
 }

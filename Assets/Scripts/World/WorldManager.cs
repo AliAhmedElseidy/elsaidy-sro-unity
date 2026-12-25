@@ -25,6 +25,8 @@ namespace Elsaidy.Sro.World
         public string ModelKey;
         public string NpcId;
         public string Rarity;
+        public string GuildName;
+        public bool SoxPillarSpawned;
         public int Level;
         public int Hp;
         public int MaxHp;
@@ -110,7 +112,27 @@ namespace Elsaidy.Sro.World
                 { "npc_wc_ferry", ("westchinasystem_boatman1", 0.15f) },
                 { "npc_wc_potion", ("westchinashop_herbalistman", 0.15f) },
                 { "npc_wc_smith", ("westchinashop_smith", 0.15f) },
-                { "npc_wc_warehouse", ("westchinasystem_warehousekeeper", 0.15f) }
+                { "npc_wc_warehouse", ("westchinasystem_warehousekeeper", 0.15f) },
+                // Run #36 Authentic 3D COS Mounts, Attack Pets & Grab Pets (Data.pk2 converted GLBs)
+                { "mount_c_horse1", ("c_horse1", 0.15f) },
+                { "mount_c_horse2", ("c_horse2", 0.15f) },
+                { "mount_c_horse3", ("c_horse3", 0.15f) },
+                { "c_horse1", ("c_horse1", 0.15f) },
+                { "c_horse2", ("c_horse2", 0.15f) },
+                { "c_horse3", ("c_horse3", 0.15f) },
+                { "mount_c_tiger", ("c_tiger", 0.15f) },
+                { "c_tiger", ("c_tiger", 0.15f) },
+                { "pet_rabbit", ("p_rabbit", 0.15f) },
+                { "p_rabbit", ("p_rabbit", 0.15f) },
+                { "pet_cat", ("p_cat", 0.15f) },
+                { "p_cat", ("p_cat", 0.15f) },
+                { "pet_goldpig", ("p_goldpig", 0.15f) },
+                { "p_goldpig", ("p_goldpig", 0.15f) },
+                { "pet_monkey", ("p_myowon", 0.15f) },
+                { "p_myowon", ("p_myowon", 0.15f) },
+                { "pet_wolf", ("p_wolf_01", 0.15f) },
+                { "p_wolf_01", ("p_wolf_01", 0.15f) },
+                { "p_wolf_02", ("p_wolf_02", 0.15f) }
             };
 
         private readonly Dictionary<string, GameObject> _entityProtoCache = new Dictionary<string, GameObject>();
@@ -261,6 +283,8 @@ namespace Elsaidy.Sro.World
         public event Action<Vector3, string, Color> OnFloatingDamage;
         public event Action<WorldEntity> OnNpcInteractRequested;
         public event Action<string, string> OnZoneBannerRequested;
+        public event Action OnStallReopenRequested;
+        private Coroutine _bgmFadeCo;
         public event Action<bool, string> OnAlchemyResult;
         public event Action OnSocialStateChanged;
 
@@ -2342,25 +2366,59 @@ namespace Elsaidy.Sro.World
         public void StartLobbyMusic()
         {
             if (_cache == null || _bgmSource == null) return;
-            LoadZoneMusicAsync("jangan_province", "safe");
+            CrossfadeMusic("music/maintheme_cut.ogg");
         }
 
-        private async void LoadZoneMusicAsync(string zoneId, string zoneKind)
+        private void LoadZoneMusicAsync(string zoneId, string zoneKind)
         {
             if (_cache == null || _bgmSource == null) return;
             string track = string.Equals(zoneKind, "safe", StringComparison.OrdinalIgnoreCase)
                 ? "music/jangan_town.ogg"
                 : "music/jangan_field.ogg";
-            if (_loadedMusicPath == track && _bgmSource.isPlaying) return;
+            CrossfadeMusic(track);
+        }
 
-            var clip = await _cache.LoadAudioClipAsync(track, AudioType.OGGVORBIS);
-            if (clip == null || _bgmSource == null) return;
+        public void CrossfadeMusic(string track)
+        {
+            if (_cache == null || _bgmSource == null || string.IsNullOrEmpty(track)) return;
+            if (_loadedMusicPath == track && _bgmSource.isPlaying) return;
+            if (_bgmFadeCo != null) StopCoroutine(_bgmFadeCo);
+            _bgmFadeCo = StartCoroutine(CrossfadeMusicCoroutine(track));
+        }
+
+        private System.Collections.IEnumerator CrossfadeMusicCoroutine(string track)
+        {
             _loadedMusicPath = track;
+            if (_bgmSource.isPlaying)
+            {
+                float startVol = _bgmSource.volume;
+                for (float t = 0f; t < 0.45f; t += Time.unscaledDeltaTime)
+                {
+                    _bgmSource.volume = Mathf.Lerp(startVol, 0f, t / 0.45f);
+                    yield return null;
+                }
+            }
+            var task = _cache.LoadAudioClipAsync(track, AudioType.OGGVORBIS);
+            while (!task.IsCompleted) yield return null;
+            var clip = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
+            if (clip == null && track == "music/maintheme_cut.ogg")
+            {
+                var fb = _cache.LoadAudioClipAsync("music/jangan_town.ogg", AudioType.OGGVORBIS);
+                while (!fb.IsCompleted) yield return null;
+                clip = fb.Status == TaskStatus.RanToCompletion ? fb.Result : null;
+            }
+            if (clip == null || _bgmSource == null) yield break;
             _bgmSource.clip = clip;
             _bgmSource.loop = true;
-            _bgmSource.volume = 0.35f;
             _bgmSource.mute = !MusicEnabled;
+            _bgmSource.volume = 0f;
             _bgmSource.Play();
+            for (float t = 0f; t < 0.55f; t += Time.unscaledDeltaTime)
+            {
+                _bgmSource.volume = Mathf.Lerp(0f, 0.35f, t / 0.55f);
+                yield return null;
+            }
+            _bgmSource.volume = 0.35f;
         }
 
         public void SelectNearestMonster()
@@ -3080,6 +3138,19 @@ namespace Elsaidy.Sro.World
             }
             if (dto.stall != null && !string.IsNullOrEmpty(dto.stall.title))
                 StallBoards[e.Id] = dto.stall;
+            if (!string.IsNullOrEmpty(dto.guild))
+                e.GuildName = dto.guild;
+            if (e.Kind == "ground_item" && !e.SoxPillarSpawned)
+            {
+                string check = $"{dto.name} {dto.itemId} {dto.rarity}".ToLowerInvariant();
+                if (check.Contains("seal") || check.Contains("sox") || check.Contains("star") || check.Contains("moon") || check.Contains("sun") || check.Contains("rare"))
+                {
+                    e.SoxPillarSpawned = true;
+                    _vfx?.SpawnSoxDropPillar(e.Position);
+                    _sfx?.PlayLevelUp();
+                    OnStatusMessage?.Invoke($"★ SOX Drop: {e.Name}!");
+                }
+            }
         }
 
         private void RemoveEntity(int id)
@@ -3183,6 +3254,7 @@ namespace Elsaidy.Sro.World
                     else if (inWalls != _wasInJanganWalls)
                     {
                         _wasInJanganWalls = inWalls;
+                        CrossfadeMusic(inWalls ? "music/jangan_town.ogg" : "music/jangan_field.ogg");
                         string gateName = SelfPosition.z < 1400f ? "Jangan South Gate"
                             : SelfPosition.z > 1750f ? "Jangan North Gate"
                             : SelfPosition.x < 9480f ? "Jangan West Gate"
@@ -3259,6 +3331,11 @@ namespace Elsaidy.Sro.World
             if (Physics.Raycast(ray, out RaycastHit hit, 220f))
             {
                 var tag = hit.collider.GetComponentInParent<EntityTag>();
+                if (tag != null && tag.EntityId == SelfEntityId && OwnStall != null)
+                {
+                    OnStallReopenRequested?.Invoke();
+                    return;
+                }
                 if (tag != null && tag.EntityId != 0 && tag.EntityId != SelfEntityId)
                 {
                     if (tag.Kind == "stall" || (tag.Kind == "player" && StallBoards.ContainsKey(tag.EntityId)))

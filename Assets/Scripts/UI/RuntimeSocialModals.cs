@@ -84,6 +84,10 @@ namespace Elsaidy.Sro.UI
         private bool _socialDirty;
         private int _lastTradeRevSeen = -1;
         private bool _lastViewingStallSeen;
+        private bool _pendingPartyMatchReg;
+        private string _pendingPartyMatchTitle;
+        private int _pendingPartyMatchMinLv;
+        private int _pendingPartyMatchMaxLv;
 
         private void BuildSocialModals()
         {
@@ -96,7 +100,18 @@ namespace Elsaidy.Sro.UI
             BuildSocialInvitePopup();
 
             if (_world != null)
+            {
                 _world.OnSocialStateChanged += HandleSocialStateChanged;
+                _world.OnStallReopenRequested += () =>
+                {
+                    if (_stallModal == null) return;
+                    CloseOtherModals(_stallModal);
+                    _stallTab = "own";
+                    _stallModal.SetActive(true);
+                    _stallModal.transform.SetAsLastSibling();
+                    RefreshStallModal();
+                };
+            }
         }
 
         private void HandleSocialStateChanged()
@@ -115,6 +130,15 @@ namespace Elsaidy.Sro.UI
                 _lastTradeRevSeen = _world.ActiveTrade.rev;
             else if (_world.ActiveTrade == null)
                 _lastTradeRevSeen = -1;
+
+            // Auto-complete Party Matching REGISTER once auto-created party arrives
+            if (_pendingPartyMatchReg && _world.ActiveParty != null && _world.ActiveParty.leaderCharId == _world.SelfCharId)
+            {
+                _pendingPartyMatchReg = false;
+                _ws?.SendPartyMatchRegister(_pendingPartyMatchTitle, "both", _pendingPartyMatchMinLv, _pendingPartyMatchMaxLv);
+                _ws?.SendPartyMatchSub();
+                ShowToast("Party Matching registered!");
+            }
 
             // Auto-open Stall browser view when entering another player's stall
             bool viewing = _world.ViewingStall != null;
@@ -475,11 +499,32 @@ namespace Elsaidy.Sro.UI
             if (_partyTab == "match")
             {
                 _partyMatchTitleInput = CreateNormInputField(_partyBody, "Party Match Title (e.g. Jangan Hunt)", false, 0.025f, 0.87f, 0.54f, 0.97f);
-                var reg = CreateThemedButton(_partyBody, "REGISTER", 0.56f, 0.87f, 0.76f, 0.97f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10);
+                var reg = CreateThemedButton(_partyBody, "REGISTER", 0.56f, 0.87f, 0.76f, 0.97f, SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 10);
                 reg.onClick.AddListener(() =>
                 {
                     string ttl = string.IsNullOrEmpty(_partyMatchTitleInput.text) ? $"{_world.SelfName}'s Party" : _partyMatchTitleInput.text.Trim();
-                    _ws?.SendPartyMatchRegister(ttl, "both", Mathf.Max(1, _world.SelfLevel - 10), Mathf.Min(200, _world.SelfLevel + 10));
+                    int minLv = Mathf.Max(1, _world.SelfLevel - 10);
+                    int maxLv = Mathf.Min(200, _world.SelfLevel + 10);
+                    if (_world.ActiveParty == null)
+                    {
+                        // Server requires being a Party Leader before party.match register!
+                        _pendingPartyMatchReg = true;
+                        _pendingPartyMatchTitle = ttl;
+                        _pendingPartyMatchMinLv = minLv;
+                        _pendingPartyMatchMaxLv = maxLv;
+                        _ws?.SendPartyCreate(_partyExpShare, _partyItemShare);
+                        ShowToast("Creating party & registering match...");
+                    }
+                    else if (_world.ActiveParty.leaderCharId != _world.SelfCharId)
+                    {
+                        ShowToast("Only the Party Leader can register");
+                    }
+                    else
+                    {
+                        _ws?.SendPartyMatchRegister(ttl, "both", minLv, maxLv);
+                        _ws?.SendPartyMatchSub();
+                        ShowToast("Party Matching registered!");
+                    }
                 });
                 var unreg = CreateThemedButton(_partyBody, "REMOVE", 0.78f, 0.87f, 0.975f, 0.97f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 10);
                 unreg.onClick.AddListener(() => _ws?.SendPartyMatchUnregister());
@@ -720,8 +765,20 @@ namespace Elsaidy.Sro.UI
             _stallModal = CreateOrnatePanel("StallModal", _modalCanvasRoot, 0.07f, 0.08f, 0.93f, 0.92f, true);
             var hdr = CreateOrnateHeader(_stallModal.transform, "STALL  •  PLAYER MARKET", 0.015f, 0.89f, 0.985f, 0.975f);
             AttachWindowDrag(hdr, _stallModal);
+            CreateThemedButton(_stallModal.transform, "-", 0.855f, 0.90f, 0.910f, 0.968f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 14)
+                .onClick.AddListener(() =>
+                {
+                    // Minimize ONLY: keeps OwnStall, seated 3D character, stall prop, & signboard live!
+                    _stallModal.SetActive(false);
+                    if (_world?.OwnStall != null) ShowToast("Stall minimized — tap your stall or STALL icon to reopen");
+                });
             CreateThemedButton(_stallModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
-                .onClick.AddListener(() => { if (_world?.ViewingStall != null) _ws?.SendStallLeave(); _stallModal.SetActive(false); });
+                .onClick.AddListener(() =>
+                {
+                    if (_world?.ViewingStall != null) _ws?.SendStallLeave();
+                    _stallModal.SetActive(false);
+                    if (_world?.OwnStall != null) ShowToast("Stall stays open — tap your stall or STALL icon to reopen");
+                });
 
             string[] tabs = { "MY STALL", "BROWSE STALLS" };
             string[] keys = { "own", "browse" };
@@ -939,8 +996,8 @@ namespace Elsaidy.Sro.UI
             }
             else
             {
-                var modBtn = CreateThemedButton(_stallBody, "MODIFY", 0.22f, 0.025f, 0.48f, 0.125f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11);
-                modBtn.onClick.AddListener(() => _ws?.SendStallModify());
+                var modBtn = CreateThemedButton(_stallBody, "APPLY CHANGES", 0.20f, 0.025f, 0.49f, 0.125f, SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 11);
+                modBtn.onClick.AddListener(() => { _ws?.SendStallModify(); ShowToast("Applying stall changes..."); });
                 var clsBtn = CreateThemedButton(_stallBody, "CLOSE STALL", 0.52f, 0.025f, 0.78f, 0.125f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11);
                 clsBtn.onClick.AddListener(() => _ws?.SendStallClose());
                 _stallDynamic.Add(modBtn.gameObject);
@@ -983,7 +1040,12 @@ namespace Elsaidy.Sro.UI
             bool next = !_questsModal.activeSelf;
             CloseOtherModals(next ? _questsModal : null);
             _questsModal.SetActive(next);
-            if (next) { _questsModal.transform.SetAsLastSibling(); RefreshQuestsModal(); }
+            if (next)
+            {
+                _ = GameCatalogs.EnsureQuestPreviewCatalogLoadedAsync(_cache);
+                _questsModal.transform.SetAsLastSibling();
+                RefreshQuestsModal();
+            }
         }
 
         private void RefreshQuestsModal()
@@ -997,14 +1059,15 @@ namespace Elsaidy.Sro.UI
                 if (_questsTabImgs[i] != null)
                     _questsTabImgs[i].sprite = _questsTab == keys[i] ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
 
-            var list = new List<(QuestDefDto def, QuestStateEntryDto st)>();
+            var list = new List<(QuestDefDto def, QuestStateEntryDto st, bool previewOnly)>();
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (_questsTab == "active")
             {
                 for (int i = 0; i < _world.QuestStates.Count; i++)
                 {
                     var s = _world.QuestStates[i];
                     if (s?.def != null && (s.state == "active" || s.state == "completed"))
-                        list.Add((s.def, s));
+                    { list.Add((s.def, s, false)); seenIds.Add(s.def.id); }
                 }
             }
             else if (_questsTab == "avail")
@@ -1013,7 +1076,20 @@ namespace Elsaidy.Sro.UI
                 {
                     var d = _world.QuestCatalog[i];
                     if (d != null && d.repeat?.type != "cooldown")
-                        list.Add((d, null));
+                    { list.Add((d, null, false)); seenIds.Add(d.id); }
+                }
+                for (int i = 0; i < GameCatalogs.AllQuestPreviews.Count; i++)
+                {
+                    var pq = GameCatalogs.AllQuestPreviews[i];
+                    if (pq == null || pq.repeatType == "cooldown" || seenIds.Contains(pq.id)) continue;
+                    list.Add((new QuestDefDto
+                    {
+                        id = pq.id, title = pq.title, description = pq.description,
+                        mobId = pq.mobId, mobName = pq.mobName, count = pq.count,
+                        minLevel = pq.minLevel, maxLevel = pq.maxLevel,
+                        rewards = new QuestRewardsDto { gold = pq.gold, xp = pq.xp, sp = pq.sp },
+                        repeat = new QuestRepeatDto { type = pq.repeatType }
+                    }, null, true));
                 }
             }
             else // daily
@@ -1022,13 +1098,26 @@ namespace Elsaidy.Sro.UI
                 {
                     var d = _world.QuestCatalog[i];
                     if (d != null && d.repeat?.type == "cooldown")
-                        list.Add((d, null));
+                    { list.Add((d, null, false)); seenIds.Add(d.id); }
                 }
                 for (int i = 0; i < _world.QuestStates.Count; i++)
                 {
                     var s = _world.QuestStates[i];
                     if (s?.def != null && s.def.repeat?.type == "cooldown" && (s.state == "active" || s.state == "completed"))
-                        list.Add((s.def, s));
+                    { list.Add((s.def, s, false)); seenIds.Add(s.def.id); }
+                }
+                for (int i = 0; i < GameCatalogs.AllQuestPreviews.Count; i++)
+                {
+                    var pq = GameCatalogs.AllQuestPreviews[i];
+                    if (pq == null || pq.repeatType != "cooldown" || seenIds.Contains(pq.id)) continue;
+                    list.Add((new QuestDefDto
+                    {
+                        id = pq.id, title = pq.title, description = pq.description,
+                        mobId = pq.mobId, mobName = pq.mobName, count = pq.count,
+                        minLevel = pq.minLevel, maxLevel = pq.maxLevel,
+                        rewards = new QuestRewardsDto { gold = pq.gold, xp = pq.xp, sp = pq.sp },
+                        repeat = new QuestRepeatDto { type = pq.repeatType }
+                    }, null, true));
                 }
             }
 
@@ -1075,9 +1164,14 @@ namespace Elsaidy.Sro.UI
                     0.025f, 0.08f, 0.72f, 0.92f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 7, 13).supportRichText = true;
 
                 string qid = d.id;
-                if (st == null)
+                if (item.previewOnly)
                 {
-                    CreateThemedButton(row.transform, "ACCEPT", 0.75f, 0.20f, 0.97f, 0.80f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 11)
+                    CreateThemedButton(row.transform, $"Lv.{d.minLevel}-{d.maxLevel}", 0.74f, 0.20f, 0.97f, 0.80f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 10)
+                        .onClick.AddListener(() => ShowToast($"Requires Lv.{d.minLevel}-{d.maxLevel} (you are Lv.{_world.SelfLevel})"));
+                }
+                else if (st == null)
+                {
+                    CreateThemedButton(row.transform, "ACCEPT", 0.75f, 0.20f, 0.97f, 0.80f, SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                         .onClick.AddListener(() => { _ws?.SendQuestAccept(qid); ShowToast($"Accepted: {d.title}"); });
                 }
                 else if (st.state == "completed")

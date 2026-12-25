@@ -881,6 +881,39 @@ namespace Elsaidy.Sro.World
             Destroy(go, Mathf.Max(0.4f, destroyAfter));
         }
 
+        /// <summary>
+        /// Iconic vertical Silkroad Seal of Star / Moon / Sun (SOX) ground drop light pillar.
+        /// Uses ONLY Mobile/Particles/Additive (zero Standard shaders).
+        /// </summary>
+        public void SpawnSoxDropPillar(Vector3 worldPos)
+        {
+            var root = new GameObject("SoxDropPillar");
+            root.transform.SetParent(transform, false);
+            root.transform.position = worldPos;
+
+            Shader add = _additiveShader != null ? _additiveShader : Shader.Find("Mobile/Particles/Additive") ?? Shader.Find("Sprites/Default");
+            var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            beam.name = "SoxBeam";
+            beam.transform.SetParent(root.transform, false);
+            beam.transform.localPosition = new Vector3(0f, 5.5f, 0f);
+            beam.transform.localScale = new Vector3(0.42f, 5.5f, 0.42f);
+            var col = beam.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var br = beam.GetComponent<Renderer>();
+            br.shadowCastingMode = ShadowCastingMode.Off;
+            br.receiveShadows = false;
+            var mat = new Material(add);
+            Color gold = new Color(1f, 0.84f, 0.24f, 0.42f);
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", gold);
+            if (mat.HasProperty("_Color")) mat.color = gold;
+            br.material = mat;
+
+            SpawnAuraRing(worldPos + Vector3.up * 0.12f, new Color(1f, 0.88f, 0.28f, 0.95f), 2.5f);
+            SpawnBurst("SoxSparks", worldPos + Vector3.up * 0.6f, "fx/particles_v23/soft_glow_radial.png", true,
+                new Color(1f, 0.88f, 0.30f, 0.95f), 22, 2.2f, 1.4f, 0.32f, 2.2f);
+            Destroy(root, 12f);
+        }
+
         #endregion
     }
 }

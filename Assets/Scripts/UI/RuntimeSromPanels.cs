@@ -494,7 +494,11 @@ namespace Elsaidy.Sro.UI
                 }
             }
             else if (!string.IsNullOrEmpty(silhouetteName))
-                ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.36f));
+            {
+                Sprite eqSil = GetEquipmentSilhouetteSprite(silhouetteName);
+                if (eqSil != null) { ico.sprite = eqSil; ico.color = Color.white; }
+                else ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.36f));
+            }
             _char3dDynamic.Add(cell);
         }
 
@@ -859,7 +863,8 @@ namespace Elsaidy.Sro.UI
         {
             if (_cache == null) return;
             if (_janganTownMapSprite == null)
-                _janganTownMapSprite = await _cache.LoadSpriteAsync("map_unity/jangan_town.jpg");
+                _janganTownMapSprite = await _cache.LoadSpriteAsync("ui/sro_ui/v36_jangan_worldmap.jpg")
+                                    ?? await _cache.LoadSpriteAsync("map_unity/jangan_town.jpg");
             if (_worldParchmentSprite == null)
                 _worldParchmentSprite = await _cache.LoadSpriteAsync("map_unity/world_parchment.jpg");
             if (_zoneMapModal != null && _zoneMapModal.activeSelf)
@@ -876,8 +881,9 @@ namespace Elsaidy.Sro.UI
             }
             else
             {
-                _mapAspectFitter.aspectRatio = 1f; // 1024x1024 exact square Jangan town
-                if (_janganTownMapSprite != null) { _mapBgImage.sprite = _janganTownMapSprite; _mapBgImage.color = Color.white; }
+                _mapAspectFitter.aspectRatio = SilkroadTheme.JanganWorldMapSprite != null ? (1024f / 768f) : 1f;
+                Sprite useMap = SilkroadTheme.JanganWorldMapSprite != null ? SilkroadTheme.JanganWorldMapSprite : _janganTownMapSprite;
+                if (useMap != null) { _mapBgImage.sprite = useMap; _mapBgImage.color = Color.white; }
             }
         }
 
@@ -1161,7 +1167,7 @@ namespace Elsaidy.Sro.UI
                 else
                 {
                     bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
-                    AddPackCard("Delta: Authentic vSRO 1.188 UI v35 (~442 KB)", pDone ? "INSTALLED" : "UPDATE",
+                    AddPackCard("Delta: Complete Authentic vSRO 1.188 v36 (~5.0 MB)", pDone ? "INSTALLED" : "UPDATE",
                         0.37f, 0.63f, pDone,
                         async () =>
                         {

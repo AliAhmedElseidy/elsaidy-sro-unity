@@ -741,6 +741,7 @@ namespace Elsaidy.Sro.UI
                 EnsureSkillCatalogLoadedAsync();
                 _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
                 _ = GameCatalogs.EnsureSkillNamesCatalogLoadedAsync(_cache);
+                _ = GameCatalogs.EnsureQuestPreviewCatalogLoadedAsync(_cache);
                 AutoPopulateHotbarIfEmpty();
                 if (_miniTownSrc == null || _townSrc == null)
                     LoadMinimapSourceMapsAsync();
@@ -1583,8 +1584,11 @@ namespace Elsaidy.Sro.UI
             _zerkEdgeImgs[2] = CreateNormBox("ZerkGlowL", _dynamicHudRoot, 0f, 0f, 0.04f, 1f, new Color(0.75f, 0.14f, 0.65f, 0f)).GetComponent<Image>();
             _zerkEdgeImgs[3] = CreateNormBox("ZerkGlowR", _dynamicHudRoot, 0.96f, 0f, 1f, 1f, new Color(0.75f, 0.14f, 0.65f, 0f)).GetComponent<Image>();
 
-            // Ornate Silkroad Zone / Gate Entry Banner (non-blocking, fades over 2.5s)
-            _zoneBannerRoot = CreateNormBox("ZoneBanner", _dynamicHudRoot, 0.28f, 0.62f, 0.72f, 0.74f, new Color(0.05f, 0.04f, 0.03f, 0.58f));
+            // Ornate Silkroad Zone / Gate / Notice Entry Banner (uses real Media.pk2 com_notice_*!)
+            _zoneBannerRoot = CreateNormBox("ZoneBanner", _dynamicHudRoot, 0.28f, 0.62f, 0.72f, 0.74f,
+                SilkroadTheme.NoticeBgSprite != null ? Color.white : new Color(0.05f, 0.04f, 0.03f, 0.72f));
+            var zbImg = _zoneBannerRoot.GetComponent<Image>();
+            if (SilkroadTheme.NoticeBgSprite != null) { zbImg.sprite = SilkroadTheme.NoticeBgSprite; zbImg.type = Image.Type.Sliced; }
             _zoneBannerGroup = _zoneBannerRoot.AddComponent<CanvasGroup>();
             _zoneBannerGroup.alpha = 0f;
             CreateNormBox("BannerLineT", _zoneBannerRoot.transform, 0.08f, 0.90f, 0.92f, 0.95f, SilkroadTheme.GoldBright);
@@ -1595,13 +1599,13 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_zoneBannerSub, true);
             _zoneBannerRoot.SetActive(false);
 
-            // Slim authentic PC vSRO 10-segment bottom EXP bar
-            _expBarBgImg = CreateNormBox("ExpBarBg", _staticHudRoot, 0f, 0f, 1f, 0.024f, Color.white).GetComponent<Image>();
-            _expBarBgImg.sprite = SilkroadTheme.ExpBarFrameSprite != null ? SilkroadTheme.ExpBarFrameSprite : SilkroadTheme.GlossyBarTrackSprite;
+            // Slim authentic PC vSRO metallic underbar + warm amber/gold EXP fill (replaces neon green!)
+            _expBarBgImg = CreateNormBox("ExpBarBg", _staticHudRoot, 0f, 0f, 1f, 0.028f, Color.white).GetComponent<Image>();
+            _expBarBgImg.sprite = SilkroadTheme.ExpBarUnderFrameSprite != null ? SilkroadTheme.ExpBarUnderFrameSprite : (SilkroadTheme.ExpBarFrameSprite != null ? SilkroadTheme.ExpBarFrameSprite : SilkroadTheme.GlossyBarTrackSprite);
             _expBarBgImg.type = Image.Type.Sliced;
-            var expDyn = CreateNormBox("ExpBarDyn", _dynamicHudRoot, 0f, 0f, 1f, 0.024f, Color.clear);
-            _hudExpFill = CreateNormBox("Fill", expDyn.transform, 0f, 0.10f, 0f, 0.90f,
-                SilkroadTheme.ExpFillSprite != null ? Color.white : SilkroadTheme.EmeraldExp).GetComponent<Image>();
+            var expDyn = CreateNormBox("ExpBarDyn", _dynamicHudRoot, 0f, 0f, 1f, 0.028f, Color.clear);
+            _hudExpFill = CreateNormBox("Fill", expDyn.transform, 0f, 0.14f, 0f, 0.86f,
+                SilkroadTheme.ExpFillSprite != null ? Color.white : new Color(0.92f, 0.58f, 0.14f, 1f)).GetComponent<Image>();
             _hudExpFill.sprite = SilkroadTheme.ExpFillSprite != null ? SilkroadTheme.ExpFillSprite : SilkroadTheme.GlossyBarSprite;
             _hudExpFill.type = Image.Type.Sliced;
 
@@ -1773,7 +1777,19 @@ namespace Elsaidy.Sro.UI
                 btn.onClick.AddListener(() =>
                 {
                     if (slotIdx < _stallSigns.Count && _stallSigns[slotIdx].OwnerId != 0)
-                        _ws?.SendStallEnter(_stallSigns[slotIdx].OwnerId);
+                    {
+                        int oid = _stallSigns[slotIdx].OwnerId;
+                        if (_world != null && oid == _world.SelfEntityId && _world.OwnStall != null)
+                        {
+                            CloseOtherModals(_stallModal);
+                            _stallTab = "own";
+                            _stallModal.SetActive(true);
+                            _stallModal.transform.SetAsLastSibling();
+                            RefreshStallModal();
+                        }
+                        else
+                            _ws?.SendStallEnter(oid);
+                    }
                 });
                 var ico = CreateNormBox("Icon", go.transform, 0.03f, 0.14f, 0.17f, 0.86f, Color.white).GetComponent<Image>();
                 ico.sprite = SilkroadTheme.StallTitleIconSprite;
@@ -2026,6 +2042,7 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins, true);
                 _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
                 _ = GameCatalogs.EnsureSkillNamesCatalogLoadedAsync(_cache);
+                _ = GameCatalogs.EnsureQuestPreviewCatalogLoadedAsync(_cache);
                 _ = _world?.Vfx?.EnsureVfxManifestLoadedAsync(true);
                 ShowScreen(ScreenMode.CharSelect);
                 LoadCharacters();
@@ -2195,7 +2212,18 @@ namespace Elsaidy.Sro.UI
             if (_alcmRightBgImg != null && (SilkroadTheme.AlchemyPlateSprite != null || SilkroadTheme.AlchemyBgSprite != null))
             {
                 _alcmRightBgImg.sprite = SilkroadTheme.AlchemyPlateSprite != null ? SilkroadTheme.AlchemyPlateSprite : SilkroadTheme.AlchemyBgSprite;
-                _alcmRightBgImg.color = new Color(1f, 1f, 1f, 0.72f);
+                _alcmRightBgImg.color = Color.white;
+            }
+            if (_zoneBannerRoot != null && SilkroadTheme.NoticeBgSprite != null)
+            {
+                var zb = _zoneBannerRoot.GetComponent<Image>();
+                if (zb != null) { zb.sprite = SilkroadTheme.NoticeBgSprite; zb.type = Image.Type.Sliced; zb.color = Color.white; }
+            }
+            if (_expBarBgImg != null && SilkroadTheme.ExpBarUnderFrameSprite != null)
+            {
+                _expBarBgImg.sprite = SilkroadTheme.ExpBarUnderFrameSprite;
+                _expBarBgImg.type = Image.Type.Sliced;
+                _expBarBgImg.color = Color.white;
             }
             if (_loginCardBg != null && SilkroadTheme.LoginCardSprite != null)
             {
@@ -2754,7 +2782,17 @@ namespace Elsaidy.Sro.UI
                     if (_targetHpText != null) _targetHpText.text = $"{target.Hp} / {target.MaxHp}";
                     string rar = string.IsNullOrEmpty(target.Rarity) ? "General" : char.ToUpperInvariant(target.Rarity[0]) + target.Rarity.Substring(1);
                     if (_targetMetaText != null) _targetMetaText.text = $"Lv.{Mathf.Max(1, target.Level)}  {rar}";
-                    if (_targetIconImg != null) ApplyIconAsync(_targetIconImg, "ui/sro_ui/tw_gem_normal.png", null);
+                    if (_targetIconImg != null)
+                    {
+                        string rLow = (target.Rarity ?? string.Empty).ToLowerInvariant();
+                        Sprite rSp = rLow.Contains("unique") ? SilkroadTheme.TargetIcoUnique
+                            : rLow.Contains("giant") ? SilkroadTheme.TargetIcoGiant
+                            : rLow.Contains("elite") ? SilkroadTheme.TargetIcoElite
+                            : rLow.Contains("champ") ? SilkroadTheme.TargetIcoChampion
+                            : SilkroadTheme.TargetIcoNormal;
+                        if (rSp != null) { _targetIconImg.sprite = rSp; _targetIconImg.color = Color.white; }
+                        else ApplyIconAsync(_targetIconImg, "ui/sro_ui/tw_gem_normal.png", null);
+                    }
                 }
             }
             else
@@ -2986,11 +3024,12 @@ namespace Elsaidy.Sro.UI
                 var f = _floatingDmgs[i];
                 if (f.Active) continue;
                 bool isCrit = !string.IsNullOrEmpty(text) && text.EndsWith("!");
-                f.Active = true; f.Age = 0f; f.Duration = 0.85f; f.WorldPos = worldPos;
-                f.BaseColor = color;
-                f.Label.text = text;
-                f.Label.fontSize = isCrit ? 28 : 20;
-                f.Label.color = color;
+                bool isBlock = !string.IsNullOrEmpty(text) && text.IndexOf("BLOCK", StringComparison.OrdinalIgnoreCase) >= 0;
+                f.Active = true; f.Age = 0f; f.Duration = isCrit ? 1.05f : 0.85f; f.WorldPos = worldPos;
+                f.BaseColor = isCrit ? new Color(1f, 0.82f, 0.18f) : isBlock ? new Color(0.75f, 0.90f, 1f) : color;
+                f.Label.text = isCrit ? $"CRIT {text}" : text;
+                f.Label.fontSize = isCrit ? 30 : (isBlock ? 22 : 20);
+                f.Label.color = f.BaseColor;
                 f.Label.gameObject.SetActive(true);
                 return;
             }
@@ -3018,10 +3057,14 @@ namespace Elsaidy.Sro.UI
                 int slot = npUsed++;
                 var np = _nameplates[slot];
                 np.Rt.anchoredPosition = lp;
-                if (_lastNameplateTexts[slot] != e.Name)
+                string dispName = (e.Kind == "player" && !string.IsNullOrEmpty(e.GuildName))
+                    ? $"<color=#7ef7a5>[{e.GuildName}]</color> {e.Name}"
+                    : e.Name;
+                if (_lastNameplateTexts[slot] != dispName)
                 {
-                    _lastNameplateTexts[slot] = e.Name;
-                    np.Label.text = e.Name;
+                    _lastNameplateTexts[slot] = dispName;
+                    np.Label.supportRichText = true;
+                    np.Label.text = dispName;
                 }
                 np.Label.color = e.Kind == "npc" ? new Color(0.55f, 0.98f, 0.72f) : e.Kind == "player" ? new Color(0.65f, 0.85f, 1f) : new Color(1f, 0.86f, 0.72f);
                 bool showHp = e.Kind == "monster" && e.MaxHp > 0;
@@ -3398,6 +3441,27 @@ namespace Elsaidy.Sro.UI
                 }
             tex.SetPixels32(px); tex.Apply(false, true);
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite GetEquipmentSilhouetteSprite(string silKey)
+        {
+            switch (silKey)
+            {
+                case "slot_weapon": return SilkroadTheme.EqWeaponSil;
+                case "slot_shield": return SilkroadTheme.EqShieldSil;
+                case "slot_head": return SilkroadTheme.EqHelmSil;
+                case "slot_shoulder": return SilkroadTheme.EqShoulderSil;
+                case "slot_chest": return SilkroadTheme.EqMailSil;
+                case "slot_gloves": return SilkroadTheme.EqGauntletSil;
+                case "slot_pants": return SilkroadTheme.EqPantsSil;
+                case "slot_boots": return SilkroadTheme.EqBootsSil;
+                case "slot_earring": return SilkroadTheme.EqEarringSil;
+                case "slot_necklace": return SilkroadTheme.EqNecklaceSil;
+                case "slot_ring_l": return SilkroadTheme.EqLRingSil;
+                case "slot_ring_r": return SilkroadTheme.EqRRingSil;
+                case "slot_dress": return SilkroadTheme.EqDressSil;
+                default: return null;
+            }
         }
 
         private static void AddOutline(GameObject go, Color color, float thickness)

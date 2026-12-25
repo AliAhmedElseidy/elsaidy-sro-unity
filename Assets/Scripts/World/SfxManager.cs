@@ -210,5 +210,9 @@ namespace Elsaidy.Sro.World
         public void PlayGoldPickup() => Play("sounds/itgold.ogg", 0.68f, 0.98f, 1.04f);
         public void PlayPotion() => Play("sounds/itpotiondrink.ogg", 0.65f, 0.97f, 1.04f);
         public void PlayUiTap() => Play("sounds/itscroll.ogg", 0.25f, 1.15f, 1.25f);
+        public void PlayAlchemyStart() => Play("sounds/elixir_use.ogg", 0.78f, 0.98f, 1.02f);
+        public void PlayAlchemySuccess() => Play("sounds/elixir_suc.ogg", 0.88f, 1f, 1f);
+        public void PlayAlchemyFail() => Play("sounds/elixir_fail.ogg", 0.84f, 0.98f, 1.02f);
+        public void PlayReturnCast() => Play("sounds/itscroll.ogg", 0.75f, 0.92f, 1.0f);
     }
 }

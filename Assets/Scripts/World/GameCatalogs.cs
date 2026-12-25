@@ -178,7 +178,7 @@ namespace Elsaidy.Sro.World
             new SkillDef("cleric_rebirtha_target_a_1", "cleric_rebirtha_target_a", "Reverse", "cleric", 10, 9, "sro_cleric_rebirtha_target_a", 15f)
         };
 
-        public static readonly string[] MallTabNames = { "Avatars", "Pets", "Premiums", "Character", "Economic" };
+        public static readonly string[] MallTabNames = { "Avatars", "Pets", "Boosts", "Consumables", "Alchemy" };
 
         public static readonly Dictionary<string, MallItemDef[]> MallTabs = new Dictionary<string, MallItemDef[]>
         {
@@ -186,38 +186,53 @@ namespace Elsaidy.Sro.World
             {
                 new MallItemDef("avatar_pirate_dress", "Pirate Dress", 800),
                 new MallItemDef("avatar_pirate_hat", "Pirate Hat", 350),
-                new MallItemDef("avatar_pirate_attach", "Pirate Attach", 250),
+                new MallItemDef("avatar_pirate_hat2", "Pirate Hat II", 350),
+                new MallItemDef("avatar_pirate_attach", "Pirate Accessory", 250),
                 new MallItemDef("avatar_admiral_dress", "Admiral Dress", 800),
                 new MallItemDef("avatar_admiral_hat", "Admiral Hat", 350),
-                new MallItemDef("avatar_halloween_dress", "Halloween Dress", 800),
+                new MallItemDef("avatar_admiral_attach", "Admiral Accessory", 250),
+                new MallItemDef("avatar_halloween_dress", "Wizard Costume", 800),
+                new MallItemDef("avatar_halloween_hat", "Wizard Hat", 350),
+                new MallItemDef("avatar_halloween_attach", "Wizard Broom", 250),
                 new MallItemDef("avatar_carnival_dress", "Carnival Dress", 800),
+                new MallItemDef("avatar_carnival_hat", "Carnival Hat", 350),
+                new MallItemDef("avatar_carnival_hat2", "Carnival Hat II", 350),
+                new MallItemDef("avatar_carnival_attach", "Carnival Attach", 250),
+                new MallItemDef("avatar_ch_wedding_dress", "Imperial Robe", 800),
+                new MallItemDef("avatar_ch_wedding_hat", "Imperial Crown", 350),
+                new MallItemDef("avatar_eu_wedding_dress", "Wedding Tuxedo", 800),
+                new MallItemDef("avatar_eu_wedding_hat", "Glengarry Hat", 350),
+                new MallItemDef("avatar_turkey_dress", "Turkey Dress", 800),
+                new MallItemDef("avatar_turkey_hat", "Turkey Hat", 350),
                 new MallItemDef("avatar_angel_wing_dress_dress", "Angel Wings", 1400),
                 new MallItemDef("avatar_devil_wing_dress_dress", "Devil Wings", 1400)
             },
             ["Pets"] = new[]
             {
-                new MallItemDef("pet_rabbit_scroll", "Rabbit Pet", 250),
-                new MallItemDef("pet_cat_scroll", "Cat Pet", 450),
-                new MallItemDef("pet_monkey_scroll", "Monkey Pet", 700),
+                new MallItemDef("pet_rabbit_scroll", "Rabbit Grab Pet", 250),
+                new MallItemDef("pet_cat_scroll", "Cat Grab Pet", 450),
+                new MallItemDef("pet_monkey_scroll", "Monkey Grab Pet", 700),
                 new MallItemDef("pet_goldpig_scroll", "Gold Pig Pet", 990),
                 new MallItemDef("pet_wolf_white_flute", "White Wolf", 1200)
             },
-            ["Premiums"] = Array.Empty<MallItemDef>(),
-            ["Character"] = new[]
+            ["Boosts"] = new[]
             {
-                new MallItemDef("stat_reset_scroll", "Stat Reset", 100),
+                new MallItemDef("stat_reset_scroll", "Stat Reset Scroll", 100),
                 new MallItemDef("mastery_reset_scroll", "Mastery Reset", 100),
                 new MallItemDef("repair_hammer", "Repair Hammer", 30),
-                new MallItemDef("inventory_expansion", "Bag Expansion", 150),
                 new MallItemDef("storage_expansion", "Storage Expand", 100),
-                new MallItemDef("hp_potion_05", "HP Potion x2000", 1, 2000),
-                new MallItemDef("mp_potion_05", "MP Potion x2000", 1, 2000),
+                new MallItemDef("carrier_expansion", "Carrier Expand", 150),
+                new MallItemDef("profession_scroll_enchanter", "Enchanter Scroll", 300),
+                new MallItemDef("profession_scroll_handyman", "Handyman Scroll", 300),
+                new MallItemDef("auctioneer", "Auctioneer Pass", 150)
+            },
+            ["Consumables"] = new[]
+            {
+                new MallItemDef("hp_potion_05", "HP Pot XL x2000", 1, 2000),
+                new MallItemDef("mp_potion_05", "MP Pot XL x2000", 1, 2000),
                 new MallItemDef("pill_universal_05", "Uni Pill x1000", 1, 1000)
             },
-            ["Economic"] = new[]
-            {
-                new MallItemDef("auctioneer", "Auctioneer", 150)
-            }
+            ["Alchemy"] = Array.Empty<MallItemDef>()
         };
 
         public static readonly Dictionary<string, ShopStockItem[]> JanganShops = new Dictionary<string, ShopStockItem[]>(StringComparer.OrdinalIgnoreCase)
@@ -488,6 +503,101 @@ namespace Elsaidy.Sro.World
             bool isWearable = id.StartsWith("avatar_") ||
                               id.Contains("heavy0") || id.Contains("light0") || id.Contains("clothes0") || id.Contains("robe0");
             return isWearable ? $"icons/sro_item_{id}_{g}.png" : $"icons/sro_item_{id}.png";
+        }
+
+        public static string GetUniqueDisplayName(string monsterId)
+        {
+            switch ((monsterId ?? string.Empty).ToLowerInvariant())
+            {
+                case "mob_tigerwoman": return "Tiger Girl";
+                case "mob_uruchi": return "Uruchi";
+                case "mob_isyutaru": return "Isyutaru";
+                case "mob_bonelord": return "Lord Yarkan";
+                case "mob_kerberos": return "Cerberus";
+                case "mob_ivy": return "Captain Ivy";
+                default: return FormatItemName(monsterId);
+            }
+        }
+
+        public static string GetZoneDisplayName(string zoneId)
+        {
+            switch ((zoneId ?? string.Empty).ToLowerInvariant())
+            {
+                case "jangan_province": return "Jangan";
+                case "donwhang_province": return "Donwhang";
+                case "hotan_province": return "Hotan";
+                case "europe_province": return "Constantinople";
+                case "samarkand_province": return "Samarkand";
+                default: return FormatItemName(zoneId);
+            }
+        }
+
+        public static bool IsStorageNpcId(string npcId)
+        {
+            if (string.IsNullOrEmpty(npcId)) return false;
+            string low = npcId.ToLowerInvariant();
+            return low.Contains("warehouse") || low.Contains("bank");
+        }
+
+        public static string NormalizeStorageNpcId(string npcId)
+        {
+            if (string.IsNullOrEmpty(npcId)) return "npc_ch_warehouse";
+            string low = npcId.ToLowerInvariant();
+            if (low == "npc_ch_warehouse_w" || low.StartsWith("npc_ch_warehouse")) return "npc_ch_warehouse";
+            if (low.StartsWith("npc_wc_warehouse")) return "npc_wc_warehouse";
+            if (low.StartsWith("npc_kt_warehouse")) return "npc_kt_warehouse";
+            if (low.StartsWith("npc_eu_warehouse")) return "npc_eu_warehouse";
+            if (low.StartsWith("npc_ca_warehouse")) return "npc_ca_warehouse";
+            return npcId;
+        }
+
+        public static bool IsEnhanceableEquipment(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            string id = itemId.ToLowerInvariant();
+            return id.StartsWith("sword") || id.StartsWith("blade") || id.StartsWith("spear") || id.StartsWith("glavie") ||
+                   id.StartsWith("bow") || id.StartsWith("shield") || id.StartsWith("heavy") || id.StartsWith("light") ||
+                   id.StartsWith("clothes") || id.StartsWith("robe") || id.StartsWith("eu_") ||
+                   id.StartsWith("ring") || id.StartsWith("earring") || id.StartsWith("necklace");
+        }
+
+        public static bool IsElixirItem(string itemId) =>
+            !string.IsNullOrEmpty(itemId) && itemId.ToLowerInvariant().StartsWith("elixir_");
+
+        public static bool IsPowderItem(string itemId) =>
+            !string.IsNullOrEmpty(itemId) && itemId.ToLowerInvariant().StartsWith("lucky_powder");
+
+        public static bool IsStoneItem(string itemId) =>
+            !string.IsNullOrEmpty(itemId) && (itemId.ToLowerInvariant().Contains("stone") || itemId.ToLowerInvariant().Contains("attr_"));
+
+        public static bool IsMountItem(string itemId) =>
+            !string.IsNullOrEmpty(itemId) && itemId.ToLowerInvariant().StartsWith("horse_");
+
+        public static bool IsGrabPetItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            string id = itemId.ToLowerInvariant();
+            return id.StartsWith("pet_") && id.EndsWith("_scroll");
+        }
+
+        public static bool IsGrowthPetItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            string id = itemId.ToLowerInvariant();
+            return id.StartsWith("pet_") && id.EndsWith("_flute");
+        }
+
+        public static string FormatItemName(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return string.Empty;
+            string clean = itemId.Replace("mob_", "").Replace("_scroll", "").Replace("_flute", "").Replace('_', ' ').Trim();
+            string[] parts = clean.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i].Length > 0)
+                    parts[i] = char.ToUpperInvariant(parts[i][0]) + parts[i].Substring(1);
+            }
+            return string.Join(" ", parts);
         }
     }
 }

@@ -224,6 +224,36 @@ namespace Elsaidy.Sro.World
         public event Action<Vector3, string, Color> OnFloatingDamage;
         public event Action<WorldEntity> OnNpcInteractRequested;
         public event Action<string, string> OnZoneBannerRequested;
+        public event Action<bool, string> OnAlchemyResult;
+
+        // Run #27 live system state
+        public string LastAlchemyResultText { get; private set; } = string.Empty;
+        public bool LastAlchemySuccess { get; private set; }
+
+        public List<BankSlotDto> BankSlots { get; } = new List<BankSlotDto>();
+        public int BankCapacity { get; private set; } = 36;
+        public long BankGold { get; private set; }
+        public bool BankOpen { get; private set; }
+        public string ActiveBankNpcId { get; private set; } = "npc_ch_warehouse";
+
+        public PetStateDto ActivePet { get; private set; }
+        public GrowthPetStateDto ActiveGrowthPet { get; private set; }
+        public MountInfoDto ActiveMount { get; private set; }
+        public PetSettingsDto PetSettings { get; private set; } = new PetSettingsDto();
+
+        public List<UniqueTimerDto> UniqueTimers { get; } = new List<UniqueTimerDto>();
+        public double UniqueServerOffsetMs { get; private set; }
+        public Dictionary<string, string> UniqueLastKillers { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public UniqueBoardDto UniqueBoard { get; private set; }
+
+        public bool ReturnActive { get; private set; }
+        public string ReturnKind { get; private set; } = "return";
+        public float ReturnEndUnscaledTime { get; private set; }
+        public float ReturnDurationSec { get; private set; } = 1f;
+
+        public ReviveOfferDto PendingReviveOffer { get; private set; }
+
+        private GameObject _mountVisualRoot;
 
         private bool _wasInJanganWalls;
         private bool _hasWallState;
@@ -269,6 +299,21 @@ namespace Elsaidy.Sro.World
             _ws.OnServerError += HandleServerError;
             _ws.OnKick += HandleKick;
             _ws.OnDisconnected += HandleDisconnected;
+            _ws.OnItemEnhanced += HandleItemEnhanced;
+            _ws.OnStoneApplied += HandleStoneApplied;
+            _ws.OnBankItems += HandleBankItems;
+            _ws.OnPetState += HandlePetState;
+            _ws.OnGrowthPetState += HandleGrowthPetState;
+            _ws.OnMountUpdate += HandleMountUpdate;
+            _ws.OnUniqueTimers += HandleUniqueTimers;
+            _ws.OnUniqueBoard += HandleUniqueBoard;
+            _ws.OnReturnBegin += HandleReturnBegin;
+            _ws.OnReturnEnd += HandleReturnEnd;
+            _ws.OnFxReturnStart += HandleFxReturnStart;
+            _ws.OnFxReturnStop += HandleFxReturnStop;
+            _ws.OnReviveOffer += HandleReviveOffer;
+            _ws.OnReviveResult += HandleReviveResult;
+            _ws.OnSysNotice += HandleSysNotice;
 
             _controls.OnWorldTap += HandleWorldTap;
         }
@@ -358,6 +403,21 @@ namespace Elsaidy.Sro.World
                 _ws.OnServerError -= HandleServerError;
                 _ws.OnKick -= HandleKick;
                 _ws.OnDisconnected -= HandleDisconnected;
+                _ws.OnItemEnhanced -= HandleItemEnhanced;
+                _ws.OnStoneApplied -= HandleStoneApplied;
+                _ws.OnBankItems -= HandleBankItems;
+                _ws.OnPetState -= HandlePetState;
+                _ws.OnGrowthPetState -= HandleGrowthPetState;
+                _ws.OnMountUpdate -= HandleMountUpdate;
+                _ws.OnUniqueTimers -= HandleUniqueTimers;
+                _ws.OnUniqueBoard -= HandleUniqueBoard;
+                _ws.OnReturnBegin -= HandleReturnBegin;
+                _ws.OnReturnEnd -= HandleReturnEnd;
+                _ws.OnFxReturnStart -= HandleFxReturnStart;
+                _ws.OnFxReturnStop -= HandleFxReturnStop;
+                _ws.OnReviveOffer -= HandleReviveOffer;
+                _ws.OnReviveResult -= HandleReviveResult;
+                _ws.OnSysNotice -= HandleSysNotice;
             }
             if (_controls != null)
             {
@@ -659,10 +719,11 @@ namespace Elsaidy.Sro.World
             if (dto == null) return;
             SelfJadeUnits = dto.jadeUnits;
             SelfJade = dto.jadeUnits / 100L;
+            BankGold = dto.gold;
             if (_walletPeekActive)
             {
                 _walletPeekActive = false;
-                _ws?.SendExchClose();
+                if (!BankOpen) _ws?.SendExchClose();
             }
             OnWorldStateChanged?.Invoke();
         }
@@ -670,8 +731,390 @@ namespace Elsaidy.Sro.World
         public void RefreshWalletBalance()
         {
             if (_ws == null || !_ws.IsConnected) return;
-            _walletPeekActive = true;
+            _walletPeekActive = !BankOpen;
             _ws.SendExchOpen();
+        }
+
+        // =================== Run #27: Alchemy, Storage, Pets/Mounts, Uniques, Return, Revive ===================
+
+        private static readonly string[] ServerEquipOrder =
+        {
+            "weapon", "shield", "head", "shoulder", "chest", "gloves", "pants", "boots",
+            "avatarDress", "avatarHat", "avatarAttach", "earring", "necklace", "ringL", "ringR"
+        };
+
+        public static string EquipSlotIndexToName(int idx) =>
+            idx >= 0 && idx < ServerEquipOrder.Length ? ServerEquipOrder[idx] : string.Empty;
+
+        public InvItemDto GetEquipSlotItem(int idx)
+        {
+            if (EquippedSlots == null || idx < 0 || idx >= ServerEquipOrder.Length) return null;
+            switch (idx)
+            {
+                case 0: return EquippedSlots.weapon;
+                case 1: return EquippedSlots.shield;
+                case 2: return EquippedSlots.head;
+                case 3: return EquippedSlots.shoulder;
+                case 4: return EquippedSlots.chest;
+                case 5: return EquippedSlots.gloves;
+                case 6: return EquippedSlots.pants;
+                case 7: return EquippedSlots.boots;
+                case 8: return EquippedSlots.avatarDress;
+                case 9: return EquippedSlots.avatarHat;
+                case 10: return EquippedSlots.avatarAttach;
+                case 11: return EquippedSlots.earring;
+                case 12: return EquippedSlots.necklace;
+                case 13: return EquippedSlots.ringL;
+                case 14: return EquippedSlots.ringR;
+                default: return null;
+            }
+        }
+
+        public InvItemDto GetItemInContainer(string container, int slot)
+        {
+            if (container == "equip") return GetEquipSlotItem(slot);
+            if (InventoryBag != null && slot >= 0 && slot < InventoryBag.Length) return InventoryBag[slot];
+            return null;
+        }
+
+        public void EnhanceItem(int elixirBagSlot, string targetContainer, int targetSlot, int powderBagSlot = -1)
+        {
+            if (_ws == null || !_ws.IsConnected) { OnStatusMessage?.Invoke("Not connected"); return; }
+            _sfx?.PlayAlchemyStart();
+            _ws.SendItemEnhance(elixirBagSlot, targetContainer, targetSlot, powderBagSlot);
+            OnStatusMessage?.Invoke("Enhancing item...");
+        }
+
+        public void ApplyMagicStone(string targetContainer, int targetSlot, int stoneBagSlot)
+        {
+            if (_ws == null || !_ws.IsConnected) { OnStatusMessage?.Invoke("Not connected"); return; }
+            _sfx?.PlayAlchemyStart();
+            _ws.SendStoneApply(targetContainer, targetSlot, stoneBagSlot);
+            OnStatusMessage?.Invoke("Applying magic stone...");
+        }
+
+        private void HandleItemEnhanced(ItemEnhancedDto dto)
+        {
+            if (dto == null) return;
+            string tc = dto.target != null ? dto.target.c : "bag";
+            int ti = dto.target != null ? dto.target.i : -1;
+            var it = GetItemInContainer(tc, ti);
+            string nm = it != null && !string.IsNullOrEmpty(it.itemId) ? GameCatalogs.FormatItemName(it.itemId) : "Item";
+            LastAlchemySuccess = dto.success;
+            LastAlchemyResultText = dto.success
+                ? $"SUCCESS! {nm} +{dto.plus}!"
+                : $"Enhancement failed ({nm} +{dto.plus})";
+            if (dto.success)
+            {
+                _sfx?.PlayAlchemySuccess();
+                if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+                {
+                    _vfx?.SpawnAuraRing(selfEnt.Position, new Color(1f, 0.86f, 0.25f, 1f), 1.3f);
+                    _vfx?.SpawnLevelUpAura(selfEnt.Position);
+                }
+                if (tc == "equip") ApplySelfEquipmentVisuals(true);
+            }
+            else
+            {
+                _sfx?.PlayAlchemyFail();
+            }
+            OnAlchemyResult?.Invoke(dto.success, LastAlchemyResultText);
+            OnStatusMessage?.Invoke(LastAlchemyResultText);
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleStoneApplied(StoneAppliedDto dto)
+        {
+            if (dto == null) return;
+            LastAlchemySuccess = dto.success;
+            LastAlchemyResultText = dto.success
+                ? $"STONE SUCCESS! ({dto.effect})"
+                : $"Stone failed ({dto.effect})";
+            if (dto.success) _sfx?.PlayAlchemySuccess();
+            else _sfx?.PlayAlchemyFail();
+            OnAlchemyResult?.Invoke(dto.success, LastAlchemyResultText);
+            OnStatusMessage?.Invoke(LastAlchemyResultText);
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void OpenBankSession(string rawNpcId)
+        {
+            if (_ws == null || !_ws.IsConnected) return;
+            ActiveBankNpcId = GameCatalogs.NormalizeStorageNpcId(rawNpcId);
+            BankOpen = true;
+            _walletPeekActive = false;
+            _ws.SendExchOpen();
+        }
+
+        public void CloseBankSession()
+        {
+            if (!BankOpen) return;
+            BankOpen = false;
+            _ws?.SendExchClose();
+        }
+
+        public void BankDepositItem(int bagSlot, int qty = 999)
+        {
+            if (_ws == null || !_ws.IsConnected) return;
+            _ws.SendBankDepositItem(ActiveBankNpcId, bagSlot, qty);
+        }
+
+        public void BankWithdrawItem(int bankSlot, int qty = 999)
+        {
+            if (_ws == null || !_ws.IsConnected) return;
+            _ws.SendBankWithdrawItem(ActiveBankNpcId, bankSlot, qty);
+        }
+
+        public void BankDepositGold(long amount)
+        {
+            if (_ws == null || !_ws.IsConnected || amount <= 0) return;
+            _ws.SendBankDepositGold(ActiveBankNpcId, amount);
+        }
+
+        public void BankWithdrawGold(long amount)
+        {
+            if (_ws == null || !_ws.IsConnected || amount <= 0) return;
+            _ws.SendBankWithdrawGold(ActiveBankNpcId, amount);
+        }
+
+        private void HandleBankItems(BankItemsDto dto)
+        {
+            if (dto == null) return;
+            BankSlots.Clear();
+            if (dto.slots != null) BankSlots.AddRange(dto.slots);
+            if (dto.capacity > 0) BankCapacity = dto.capacity;
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void SummonPet(int bagSlot) { _ws?.SendPetSummon(bagSlot); }
+        public void DismissPet() { _ws?.SendPetDismiss(); }
+        public void UpdatePetSettings(PetSettingsDto s)
+        {
+            PetSettings = s ?? new PetSettingsDto();
+            _ws?.SendPetSettings(PetSettings);
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void SummonGrowthPet(int bagSlot) { _ws?.SendGrowthPetSummon(bagSlot); }
+        public void DismissGrowthPet() { _ws?.SendGrowthPetDismiss(); }
+        public void CommandGrowthPet(string op, int targetId = 0, string mode = null)
+        {
+            _ws?.SendGrowthPetCommand(op, targetId, mode);
+        }
+
+        public void UseMount(int bagSlot) { _ws?.SendMountUse(bagSlot); }
+        public void Dismount() { _ws?.SendMountDismount(); }
+
+        private void HandlePetState(PetStateDto dto)
+        {
+            ActivePet = dto;
+            if (dto?.settings != null) PetSettings = dto.settings;
+            OnStatusMessage?.Invoke(dto != null && dto.active ? $"Pet summoned: {GameCatalogs.FormatItemName(dto.petId)}" : "Pet dismissed");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleGrowthPetState(GrowthPetStateDto dto)
+        {
+            ActiveGrowthPet = dto;
+            OnStatusMessage?.Invoke(dto != null && dto.active ? $"Growth pet summoned (Lv.{dto.level})" : "Growth pet dismissed");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleMountUpdate(MountUpdateDto dto)
+        {
+            if (dto == null) return;
+            if (dto.id == SelfEntityId)
+            {
+                ActiveMount = (dto.mount != null && !string.IsNullOrEmpty(dto.mount.modelKey)) ? dto.mount : null;
+                UpdateSelfMountVisual(ActiveMount);
+                OnStatusMessage?.Invoke(ActiveMount != null ? "Mounted!" : "Dismounted");
+                OnWorldStateChanged?.Invoke();
+            }
+        }
+
+        private void UpdateSelfMountVisual(MountInfoDto mount)
+        {
+            if (_mountVisualRoot != null)
+            {
+                Destroy(_mountVisualRoot);
+                _mountVisualRoot = null;
+            }
+            if (mount == null || !_entities.TryGetValue(SelfEntityId, out var selfEnt) || selfEnt.Root == null) return;
+            // Show subtle glowing saddle/ring beneath mounted player until horse GLB is streamed
+            _mountVisualRoot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            _mountVisualRoot.name = "MountBase";
+            var col = _mountVisualRoot.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            _mountVisualRoot.transform.SetParent(selfEnt.Root.transform, false);
+            _mountVisualRoot.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            _mountVisualRoot.transform.localScale = new Vector3(1.9f, 0.08f, 2.7f);
+            var mr = _mountVisualRoot.GetComponent<Renderer>();
+            if (mr != null)
+            {
+                var sh = Shader.Find("Unlit/Color") ?? Shader.Find("Mobile/Diffuse");
+                if (sh != null)
+                {
+                    var mat = new Material(sh);
+                    if (mat.HasProperty("_Color")) mat.color = new Color(0.74f, 0.54f, 0.24f, 0.65f);
+                    mr.material = mat;
+                }
+            }
+        }
+
+        public void RequestUniqueBoard(string op = "board")
+        {
+            _ws?.SendUniqueOp(op);
+        }
+
+        private void HandleUniqueTimers(UniqueTimersDto dto)
+        {
+            if (dto == null) return;
+            if (dto.serverTime > 0)
+                UniqueServerOffsetMs = dto.serverTime - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            UniqueTimers.Clear();
+            if (dto.uniques != null) UniqueTimers.AddRange(dto.uniques);
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleUniqueBoard(UniqueBoardDto dto)
+        {
+            UniqueBoard = dto;
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void StartReturnScroll()
+        {
+            if (_ws == null || !_ws.IsConnected || SelfDead) return;
+            _sfx?.PlayReturnCast();
+            _ws.SendReturnStart();
+        }
+
+        public void CancelReturnScroll()
+        {
+            _ws?.SendReturnCancel();
+            ReturnActive = false;
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleReturnBegin(ReturnBeginDto dto)
+        {
+            ReturnActive = true;
+            ReturnKind = !string.IsNullOrEmpty(dto?.kind) ? dto.kind : "return";
+            ReturnDurationSec = Mathf.Max(0.5f, (dto?.durationMs ?? 5000f) / 1000f);
+            ReturnEndUnscaledTime = Time.unscaledTime + ReturnDurationSec;
+            if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+                _vfx?.SpawnAuraRing(selfEnt.Position, new Color(0.36f, 0.88f, 1f, 0.95f), ReturnDurationSec);
+            OnStatusMessage?.Invoke(ReturnKind == "teleport" ? "Teleporting..." : "Returning to town...");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleReturnEnd()
+        {
+            ReturnActive = false;
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleFxReturnStart(int entityId)
+        {
+            if (_entities.TryGetValue(entityId, out var ent))
+                _vfx?.SpawnAuraRing(ent.Position, new Color(0.36f, 0.88f, 1f, 0.95f), 2.5f);
+        }
+
+        private void HandleFxReturnStop(int entityId, bool done)
+        {
+            if (entityId == SelfEntityId) ReturnActive = false;
+            if (done && entityId == SelfEntityId)
+                OnStatusMessage?.Invoke("Returned to town!");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void RespawnAtTown()
+        {
+            _ws?.SendRespawnRequest();
+            OnStatusMessage?.Invoke("Returning to town...");
+        }
+
+        public void AcceptReviveOffer()
+        {
+            if (PendingReviveOffer == null)
+            {
+                OnStatusMessage?.Invoke("Waiting for revive offer...");
+                return;
+            }
+            _ws?.SendReviveRespond(PendingReviveOffer.offerId, true);
+        }
+
+        private void HandleReviveOffer(ReviveOfferDto dto)
+        {
+            if (dto == null) return;
+            PendingReviveOffer = dto;
+            OnStatusMessage?.Invoke("Resurrect Here is now ready!");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void HandleReviveResult(ReviveResultDto dto)
+        {
+            if (dto == null) return;
+            if (dto.id == SelfEntityId)
+            {
+                if (dto.ok)
+                {
+                    SelfDead = false;
+                    PendingReviveOffer = null;
+                    if (dto.hp > 0) SelfHp = dto.hp;
+                    if (dto.mp > 0) SelfMp = dto.mp;
+                    if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+                    {
+                        selfEnt.Dead = false;
+                        selfEnt.Hp = SelfHp;
+                        PlayEntityAnim(selfEnt, new[] { "idle", "stand01" }, true, true);
+                        _vfx?.SpawnAuraRing(selfEnt.Position, new Color(0.42f, 1f, 0.65f, 0.95f), 1.4f);
+                    }
+                    _sfx?.PlayBuffOrZerk();
+                    OnStatusMessage?.Invoke("Resurrected!");
+                }
+                else
+                {
+                    OnStatusMessage?.Invoke($"Revive failed: {dto.reason}");
+                }
+                OnWorldStateChanged?.Invoke();
+            }
+        }
+
+        private void HandleSysNotice(SysNoticeDto dto)
+        {
+            if (dto == null || string.IsNullOrEmpty(dto.key)) return;
+            var p = dto.@params;
+            switch (dto.key)
+            {
+                case "sys.unique.spawned":
+                    if (p != null && !string.IsNullOrEmpty(p.name))
+                        OnStatusMessage?.Invoke($"{p.name} has appeared!");
+                    break;
+                case "sys.unique.defeated_by":
+                    if (p != null && !string.IsNullOrEmpty(p.name))
+                    {
+                        UniqueLastKillers[p.name] = p.killer ?? "?";
+                        OnStatusMessage?.Invoke($"{p.name} defeated by {p.killer}!");
+                    }
+                    break;
+                case "sys.unique.defeated":
+                    if (p != null && !string.IsNullOrEmpty(p.name))
+                        OnStatusMessage?.Invoke($"{p.name} defeated!");
+                    break;
+                case "sys.bank.item_in":
+                    OnStatusMessage?.Invoke("Deposited item to storage");
+                    break;
+                case "sys.bank.item_out":
+                    OnStatusMessage?.Invoke("Withdrew item from storage");
+                    break;
+                case "sys.bank.gold_in":
+                    OnStatusMessage?.Invoke($"Deposited {p?.gold ?? 0:N0} gold");
+                    break;
+                case "sys.bank.gold_out":
+                    OnStatusMessage?.Invoke($"Withdrew {p?.gold ?? 0:N0} gold");
+                    break;
+            }
         }
 
         private void HandleStatsUpdate(StatsUpdateDto dto)
@@ -949,6 +1392,14 @@ namespace Elsaidy.Sro.World
             SelfZerkOrbs = 0;
             ZerkActive = false;
             ZerkRemainingSec = 0f;
+            BankOpen = false;
+            BankSlots.Clear();
+            ActivePet = null;
+            ActiveGrowthPet = null;
+            ActiveMount = null;
+            ReturnActive = false;
+            PendingReviveOffer = null;
+            if (_mountVisualRoot != null) { Destroy(_mountVisualRoot); _mountVisualRoot = null; }
             _selfVisualComposer = null;
             _vfx?.SetBerserkAura(null, false);
             _trailTimer = 0f;
@@ -1550,7 +2001,7 @@ namespace Elsaidy.Sro.World
             {
                 SelfDead = true;
                 SelfHp = 0;
-                OnStatusMessage?.Invoke("You died. Tap ATTACK to respawn.");
+                OnStatusMessage?.Invoke("You have died.");
             }
             else
             {
@@ -1934,6 +2385,13 @@ namespace Elsaidy.Sro.World
             {
                 relPath = $"models/{mk}.glb";
                 scale = 0.15f;
+                return true;
+            }
+
+            if (e.Kind == "pet" || e.Kind == "growth_pet")
+            {
+                relPath = $"models/{mk}.glb";
+                scale = 0.13f;
                 return true;
             }
 

@@ -123,10 +123,14 @@ namespace Elsaidy.Sro.UI
         // Entering Jangan fade overlay (prevents white ground flash)
         private GameObject _enteringFadeOverlay;
         private CanvasGroup _enteringFadeGroup;
+        private Image _enteringBarFill;
+        private Image _enteringTopBar;
+        private Image _enteringBotBar;
         private bool _waitingForCenterChunk;
         private bool _enteringFadingOut;
         private float _enteringFadeHold;
         private float _enteringFadeAlpha;
+        private float _enteringFakeProgress;
 
         // Patcher widgets
         private Text _patcherStatusText;
@@ -136,6 +140,9 @@ namespace Elsaidy.Sro.UI
 
         // Login widgets
         private Text _loginTitle;
+        private Text _loginIdLbl;
+        private Text _loginPwLbl;
+        private GameObject _loginServerBadge;
         private InputField _userInput;
         private InputField _passInput;
         private InputField _emailInput;
@@ -145,6 +152,7 @@ namespace Elsaidy.Sro.UI
         private Text _modeToggleText;
         private Button _submitBtn;
         private Text _submitText;
+        private Button _loginExitBtn;
         private Button _resumeBtn;
         private Text _serverStatusText;
         private Text _loginStatusText;
@@ -163,14 +171,24 @@ namespace Elsaidy.Sro.UI
         private bool _registerMode;
         private int _defaultQuestionId = 1;
 
-        // Char select widgets (with live 3D preview)
+        // Char select widgets (Full-Screen 3D Character Select)
         private RawImage _csPreviewRaw;
-        private RectTransform _charListBox;
+        private Text _csInfoName;
+        private Text _csInfoMeta;
+        private Text _csInfoIdx;
+        private Image _csHpFill;
+        private Image _csMpFill;
+        private Text _csHpText;
+        private Text _csMpText;
+        private Image _csArrowLeftImg;
+        private Image _csArrowRightImg;
+        private Text _csArrowLeftLbl;
+        private Text _csArrowRightLbl;
         private Text _charStatusText;
         private string _selectedCharId;
         private string _selectedCharName;
         private string _pendingDeleteConfirmId;
-        private readonly List<GameObject> _charRows = new List<GameObject>();
+        private int _selectedCharIndex;
         private readonly List<CharacterSummary> _loadedChars = new List<CharacterSummary>();
 
         // Create Character widgets (with Live 3D Preview RawImage)
@@ -506,8 +524,12 @@ namespace Elsaidy.Sro.UI
             if (_waitingForCenterChunk)
             {
                 _enteringFadeHold -= dt;
+                _enteringFakeProgress = Mathf.MoveTowards(_enteringFakeProgress, _janganLoader != null && _janganLoader.CenterChunkReady ? 1f : 0.88f, dt * 0.48f);
+                SetBarFill(_enteringBarFill, _enteringFakeProgress);
                 if (_enteringFadeHold <= 0f || (_janganLoader != null && _janganLoader.CenterChunkReady))
                 {
+                    _enteringFakeProgress = 1f;
+                    SetBarFill(_enteringBarFill, 1f);
                     _waitingForCenterChunk = false;
                     _enteringFadingOut = true;
                 }
@@ -529,9 +551,13 @@ namespace Elsaidy.Sro.UI
 
             if (_lobbyArtRt != null && _backdrop != null && _backdrop.activeSelf)
             {
-                float zoom = 1.06f + Mathf.Sin(Time.unscaledTime * 0.08f) * 0.04f;
+                float t = Time.unscaledTime;
+                float zoom = 1.08f + Mathf.Sin(t * 0.08f) * 0.04f;
                 _lobbyArtRt.localScale = new Vector3(zoom, zoom, 1f);
+                _lobbyArtRt.anchoredPosition = new Vector2(Mathf.Sin(t * 0.055f) * 16f, Mathf.Cos(t * 0.042f) * 8f);
             }
+
+            UpdateSystemsOverlays();
 
             if (_hudPanel != null && _hudPanel.activeSelf)
             {
@@ -624,12 +650,12 @@ namespace Elsaidy.Sro.UI
         private void CheckServerStatus()
         {
             if (_api == null) return;
-            _serverStatusText.text = "SILKROAD MOBILE  •  Connecting...";
+            _serverStatusText.text = "ELSAIDY  (CHECKING...)";
             _api.GetServerStatus((ok, res, _) =>
             {
                 _serverStatusText.text = (ok && res != null)
-                    ? $"● {res.status.ToUpperInvariant()}  |  {res.online} online"
-                    : "● Offline / unreachable";
+                    ? $"ELSAIDY  ({res.status.ToUpperInvariant()})  •  {res.online} Playing"
+                    : "ELSAIDY  (OFFLINE)";
             });
             _api.GetSecurityQuestions((ok, list, _) =>
             {
@@ -807,35 +833,49 @@ namespace Elsaidy.Sro.UI
             SetBarFill(_loginUpdateBarFill, 0f);
             _loginUpdateBarRoot.SetActive(false);
 
-            var clearBtn = CreateThemedButton(_loginPanel.transform, "CLEAR CACHE", 0.80f, 0.03f, 0.97f, 0.10f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 11);
+            var clearBtn = CreateThemedButton(_loginPanel.transform, "CLEAR CACHE", 0.81f, 0.03f, 0.97f, 0.10f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 10);
             clearBtn.onClick.AddListener(() => { _cache?.ClearAllCache(); _loginStatusText.text = "Local cache cleared."; });
 
-            // Classic Silkroad Login box anchored neatly in the lower-center over clean watermark-free login_bg.jpg
-            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.27f, 0.04f, 0.73f, 0.58f, true);
+            // Classic vSRO Login Box (ID / PW / Server / Connect / Sign Up / Exit / Remember me)
+            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.26f, 0.10f, 0.74f, 0.66f, true);
             _loginCardBg = card.GetComponent<Image>();
-            _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY • ONLINE", 0.025f, 0.82f, 0.975f, 0.965f);
-            _serverStatusText = CreateNormText(card.transform, "● Connecting...", 0.06f, 0.72f, 0.94f, 0.81f,
-                12, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
+            _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY  •  LOGIN", 0.025f, 0.835f, 0.975f, 0.965f);
+
+            // Row labels for classic Silkroad ID / PW / Server alignment
+            _loginIdLbl = CreateNormText(card.transform, "ID", 0.06f, 0.67f, 0.20f, 0.79f, 13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 16);
+            _loginPwLbl = CreateNormText(card.transform, "PW", 0.06f, 0.51f, 0.20f, 0.63f, 13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 16);
+
+            _userInput = CreateNormInputField(card.transform, "User ID", false, 0.21f, 0.67f, 0.94f, 0.79f);
+            _passInput = CreateNormInputField(card.transform, "Password", true, 0.21f, 0.51f, 0.94f, 0.63f);
+            _passInput.onEndEdit.AddListener(HandlePasswordEndEdit);
+            _emailInput = CreateNormInputField(card.transform, "Email", false, 0.06f, 0.37f, 0.94f, 0.49f);
+            _answerInput = CreateNormInputField(card.transform, "Security Answer", false, 0.06f, 0.23f, 0.94f, 0.35f);
+
+            _loginServerBadge = CreateOrnateSlot("ServerBadge", card.transform, 0.06f, 0.36f, 0.94f, 0.47f, false);
+            CreateNormText(_loginServerBadge.transform, "Server", 0.04f, 0.10f, 0.24f, 0.90f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 15);
+            _serverStatusText = CreateNormText(_loginServerBadge.transform, "ELSAIDY  (ONLINE)", 0.25f, 0.10f, 0.96f, 0.90f,
+                12, SilkroadTheme.NpcGreen, TextAnchor.MiddleRight, FontStyle.Bold, 9, 15);
             SilkroadTheme.ApplyHudTextStyle(_serverStatusText, false);
 
-            _userInput = CreateNormInputField(card.transform, "User ID", false, 0.06f, 0.58f, 0.94f, 0.72f);
-            _passInput = CreateNormInputField(card.transform, "Password", true, 0.06f, 0.40f, 0.94f, 0.54f);
-            _passInput.onEndEdit.AddListener(HandlePasswordEndEdit);
-            _emailInput = CreateNormInputField(card.transform, "Email", false, 0.06f, 0.36f, 0.94f, 0.48f);
-            _answerInput = CreateNormInputField(card.transform, "Security Answer", false, 0.06f, 0.22f, 0.94f, 0.34f);
+            // Buttons row: [Connect] (gold) | [Sign Up] | [Exit]
+            _submitBtn = CreateThemedButton(card.transform, "Connect", 0.06f, 0.19f, 0.42f, 0.315f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _submitText, 13);
+            _submitBtn.onClick.AddListener(OnSubmitAuthClicked);
+            _modeToggleBtn = CreateThemedButton(card.transform, "Sign Up", 0.445f, 0.19f, 0.72f, 0.315f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _modeToggleText, 12);
+            _modeToggleBtn.onClick.AddListener(ToggleAuthMode);
+            _loginExitBtn = CreateThemedButton(card.transform, "Exit", 0.745f, 0.19f, 0.94f, 0.315f,
+                SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 12);
+            _loginExitBtn.onClick.AddListener(() => Application.Quit());
 
-            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.06f, 0.29f, 0.56f, 0.37f);
-            _resumeBtn = CreateNormButton(card.transform, "RESUME", 0.60f, 0.29f, 0.94f, 0.37f, ColInput, ColGold, out _);
+            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.06f, 0.09f, 0.56f, 0.17f);
+            _resumeBtn = CreateThemedButton(card.transform, "RESUME", 0.62f, 0.09f, 0.94f, 0.17f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10);
             _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
 
-            _submitBtn = CreateNormButton(card.transform, "LOGIN", 0.06f, 0.12f, 0.48f, 0.26f, ColGold, new Color(0.08f, 0.09f, 0.11f), out _submitText);
-            _submitBtn.onClick.AddListener(OnSubmitAuthClicked);
-            _modeToggleBtn = CreateNormButton(card.transform, "REGISTER", 0.52f, 0.12f, 0.94f, 0.26f, ColInput, ColGold, out _modeToggleText);
-            _modeToggleBtn.onClick.AddListener(ToggleAuthMode);
-
-            _loginStatusText = CreateNormText(card.transform, string.Empty, 0.06f, 0.02f, 0.94f, 0.11f,
-                14, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
+            _loginStatusText = CreateNormText(card.transform, string.Empty, 0.06f, 0.015f, 0.94f, 0.085f,
+                12, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 15);
             ApplyLoginModeLayout();
         }
 
@@ -843,37 +883,41 @@ namespace Elsaidy.Sro.UI
         {
             if (!_registerMode)
             {
-                SetAnchors(_loginTitle.rectTransform, 0.06f, 0.84f, 0.94f, 0.96f);
-                SetAnchors(_serverStatusText.rectTransform, 0.06f, 0.76f, 0.94f, 0.84f);
-                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.06f, 0.58f, 0.94f, 0.72f);
-                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.06f, 0.40f, 0.94f, 0.54f);
+                _loginTitle.text = "ELSAIDY  •  LOGIN";
+                _loginIdLbl.gameObject.SetActive(true);
+                _loginPwLbl.gameObject.SetActive(true);
+                _loginServerBadge.SetActive(true);
+                _loginExitBtn.gameObject.SetActive(true);
+                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.21f, 0.67f, 0.94f, 0.79f);
+                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.21f, 0.51f, 0.94f, 0.63f);
                 _emailInput.gameObject.SetActive(false);
                 _answerInput.gameObject.SetActive(false);
                 _rememberToggle.gameObject.SetActive(true);
                 UpdateResumeButtonVisibility();
-                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.12f, 0.48f, 0.26f);
-                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.52f, 0.12f, 0.94f, 0.26f);
-                SetAnchors(_loginStatusText.rectTransform, 0.06f, 0.02f, 0.94f, 0.11f);
-                _submitText.text = "LOGIN";
-                _modeToggleText.text = "REGISTER";
+                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.19f, 0.42f, 0.315f);
+                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.445f, 0.19f, 0.72f, 0.315f);
+                _submitText.text = "Connect";
+                _modeToggleText.text = "Sign Up";
             }
             else
             {
-                SetAnchors(_loginTitle.rectTransform, 0.06f, 0.86f, 0.94f, 0.96f);
-                SetAnchors(_serverStatusText.rectTransform, 0.06f, 0.79f, 0.94f, 0.85f);
-                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.06f, 0.65f, 0.94f, 0.77f);
-                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.06f, 0.51f, 0.94f, 0.63f);
-                SetAnchors(_emailInput.GetComponent<RectTransform>(), 0.06f, 0.37f, 0.94f, 0.49f);
-                SetAnchors(_answerInput.GetComponent<RectTransform>(), 0.06f, 0.23f, 0.94f, 0.35f);
+                _loginTitle.text = "CREATE  ACCOUNT";
+                _loginIdLbl.gameObject.SetActive(false);
+                _loginPwLbl.gameObject.SetActive(false);
+                _loginServerBadge.SetActive(false);
+                _loginExitBtn.gameObject.SetActive(false);
+                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.06f, 0.67f, 0.94f, 0.79f);
+                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.06f, 0.53f, 0.94f, 0.65f);
+                SetAnchors(_emailInput.GetComponent<RectTransform>(), 0.06f, 0.39f, 0.94f, 0.51f);
+                SetAnchors(_answerInput.GetComponent<RectTransform>(), 0.06f, 0.25f, 0.94f, 0.37f);
                 _emailInput.gameObject.SetActive(true);
                 _answerInput.gameObject.SetActive(true);
                 _rememberToggle.gameObject.SetActive(false);
                 _resumeBtn.gameObject.SetActive(false);
-                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.09f, 0.48f, 0.20f);
-                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.52f, 0.09f, 0.94f, 0.20f);
-                SetAnchors(_loginStatusText.rectTransform, 0.06f, 0.02f, 0.94f, 0.08f);
-                _submitText.text = "CREATE";
-                _modeToggleText.text = "BACK";
+                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.10f, 0.48f, 0.22f);
+                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.52f, 0.10f, 0.94f, 0.22f);
+                _submitText.text = "Create";
+                _modeToggleText.text = "Back";
             }
         }
 
@@ -886,57 +930,98 @@ namespace Elsaidy.Sro.UI
         private void BuildPatcherPanel()
         {
             _patcherPanel = CreateNormBox("PatcherPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
-            var card = CreateOrnatePanel("Card", _patcherPanel.transform, 0.22f, 0.26f, 0.78f, 0.74f, true);
-            CreateOrnateHeader(card.transform, "ELSAIDY — SILKROAD MOBILE", 0.025f, 0.74f, 0.975f, 0.95f);
-            _patcherStatusText = CreateNormText(card.transform, "Preparing Jangan v3 data pack...", 0.06f, 0.50f, 0.94f, 0.68f,
-                14, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
-            SilkroadTheme.ApplyHudTextStyle(_patcherStatusText, false);
-            (_patcherFill, _) = CreateNormBar(card.transform, SilkroadTheme.GoldMain, string.Empty, 0.08f, 0.34f, 0.92f, 0.45f);
+            // Cinematic dark brush bars top & bottom
+            CreateNormBox("TopBar", _patcherPanel.transform, 0f, 0.86f, 1f, 1f, new Color(0.02f, 0.02f, 0.04f, 0.92f));
+            CreateNormBox("BotBar", _patcherPanel.transform, 0f, 0f, 1f, 0.18f, new Color(0.02f, 0.02f, 0.04f, 0.92f));
+
+            var emblem = CreateNormText(_patcherPanel.transform, "ELSAIDY", 0.20f, 0.58f, 0.80f, 0.80f,
+                52, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 28, 64);
+            SilkroadTheme.ApplyHudTextStyle(emblem, true);
+            var sub = CreateNormText(_patcherPanel.transform, "— SILKROAD ONLINE MOBILE —", 0.20f, 0.51f, 0.80f, 0.59f,
+                14, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 18);
+            SilkroadTheme.ApplyHudTextStyle(sub, true);
+
+            _patcherStatusText = CreateNormText(_patcherPanel.transform, "Now Loading...", 0.12f, 0.095f, 0.78f, 0.165f,
+                13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 16);
+            SilkroadTheme.ApplyHudTextStyle(_patcherStatusText, true);
+            (_patcherFill, _) = CreateNormBar(_patcherPanel.transform, SilkroadTheme.GoldMain, string.Empty, 0.12f, 0.045f, 0.78f, 0.090f);
             SetBarFill(_patcherFill, 0f);
-            var skipBtn = CreateThemedButton(card.transform, "SKIP", 0.38f, 0.08f, 0.62f, 0.24f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _);
+            var skipBtn = CreateThemedButton(_patcherPanel.transform, "SKIP", 0.81f, 0.045f, 0.94f, 0.145f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11);
             skipBtn.onClick.AddListener(() => { _patcherCancelled = true; ShowScreen(ScreenMode.CharSelect); LoadCharacters(); });
             _patcherPanel.SetActive(false);
         }
 
         private void BuildCharSelectPanel()
         {
+            // Full-Screen 3D Character Select over clean Silkroad backdrop!
             _charPanel = CreateNormBox("CharSelectPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
-            var card = CreateOrnatePanel("Card", _charPanel.transform, 0.08f, 0.08f, 0.92f, 0.92f, true);
-            CreateOrnateHeader(card.transform, "SELECT CHARACTER", 0.02f, 0.875f, 0.98f, 0.975f);
 
-            // Left column: live 3D CharacterPreview3D (equipped look, facing camera, drag-to-rotate)
-            var csPrevBox = CreateOrnateSlot("SelectPreview3D", card.transform, 0.03f, 0.20f, 0.39f, 0.855f, true);
-            var csSpot = CreateNormBox("Spotlight", csPrevBox.transform, 0.02f, 0.02f, 0.98f, 0.98f, Color.white).GetComponent<Image>();
+            // Top bar: "CHARACTER SELECT" left, [Log out] right
+            var csTitle = CreateNormText(_charPanel.transform, "CHARACTER SELECT", 0.03f, 0.90f, 0.45f, 0.975f,
+                20, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 13, 24);
+            SilkroadTheme.ApplyHudTextStyle(csTitle, true);
+            var logoutBtn = CreateThemedButton(_charPanel.transform, "Log out", 0.86f, 0.905f, 0.97f, 0.972f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 12);
+            logoutBtn.onClick.AddListener(OnLogoutClicked);
+
+            // Large centered 3D Character Viewport (drag-to-rotate)
+            var csStage = CreateOrnateSlot("CenterStage3D", _charPanel.transform, 0.25f, 0.155f, 0.75f, 0.89f, true);
+            var csSpot = CreateNormBox("Spotlight", csStage.transform, 0.015f, 0.015f, 0.985f, 0.985f, Color.white).GetComponent<Image>();
             csSpot.sprite = SilkroadTheme.SpotlightBgSprite;
             var csRawGo = new GameObject("CsPreviewRaw");
-            csRawGo.transform.SetParent(csPrevBox.transform, false);
+            csRawGo.transform.SetParent(csStage.transform, false);
             _csPreviewRaw = csRawGo.AddComponent<RawImage>();
             _csPreviewRaw.raycastTarget = true;
             if (_preview3D != null && _preview3D.Texture != null)
                 _csPreviewRaw.texture = _preview3D.Texture;
-            SetAnchors(_csPreviewRaw.rectTransform, 0.03f, 0.03f, 0.97f, 0.97f);
+            SetAnchors(_csPreviewRaw.rectTransform, 0.02f, 0.02f, 0.98f, 0.98f);
             var csDrag = csRawGo.AddComponent<PreviewDragHandler>();
             csDrag.Preview = _preview3D;
-            var csHint = CreateNormText(csPrevBox.transform, "Drag to rotate", 0.06f, 0.02f, 0.94f, 0.10f,
+            var csHint = CreateNormText(csStage.transform, "Drag to rotate  •  Use < > to switch", 0.05f, 0.015f, 0.95f, 0.075f,
                 10, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
             SilkroadTheme.ApplyHudTextStyle(csHint, true);
 
-            // Right column: character list
-            _charListBox = CreateOrnateSlot("ListBox", card.transform, 0.41f, 0.20f, 0.97f, 0.855f, false).GetComponent<RectTransform>();
+            // Left / Right "<" and ">" arrows cycling characters smoothly
+            var prevBtn = CreateThemedButton(_charPanel.transform, "<", 0.12f, 0.44f, 0.20f, 0.58f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _csArrowLeftLbl, 24);
+            prevBtn.onClick.AddListener(() => CycleSelectedChar(-1));
+            _csArrowLeftImg = CreateNormBox("ArrowL", prevBtn.transform, 0.15f, 0.15f, 0.85f, 0.85f, Color.clear).GetComponent<Image>();
+            _csArrowLeftImg.preserveAspect = true;
+            if (SilkroadTheme.OuterArrowLeftSprite != null) { _csArrowLeftImg.sprite = SilkroadTheme.OuterArrowLeftSprite; _csArrowLeftImg.color = Color.white; _csArrowLeftLbl.text = ""; }
 
-            var enterBtn = CreateThemedButton(card.transform, "ENTER WORLD", 0.03f, 0.06f, 0.33f, 0.17f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _);
-            enterBtn.onClick.AddListener(OnEnterWorldClicked);
-            var createBtn = CreateThemedButton(card.transform, "CREATE", 0.35f, 0.06f, 0.54f, 0.17f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _);
-            createBtn.onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
-            var delBtn = CreateThemedButton(card.transform, "DELETE", 0.56f, 0.06f, 0.72f, 0.17f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _);
-            delBtn.onClick.AddListener(OnDeleteCharClicked);
-            var refreshBtn = CreateThemedButton(card.transform, "REFRESH", 0.74f, 0.06f, 0.86f, 0.17f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 12);
-            refreshBtn.onClick.AddListener(LoadCharacters);
-            var logoutBtn = CreateThemedButton(card.transform, "EXIT", 0.88f, 0.06f, 0.97f, 0.17f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 12);
-            logoutBtn.onClick.AddListener(OnLogoutClicked);
+            var nextBtn = CreateThemedButton(_charPanel.transform, ">", 0.80f, 0.44f, 0.88f, 0.58f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _csArrowRightLbl, 24);
+            nextBtn.onClick.AddListener(() => CycleSelectedChar(1));
+            _csArrowRightImg = CreateNormBox("ArrowR", nextBtn.transform, 0.15f, 0.15f, 0.85f, 0.85f, Color.clear).GetComponent<Image>();
+            _csArrowRightImg.preserveAspect = true;
+            if (SilkroadTheme.OuterArrowRightSprite != null) { _csArrowRightImg.sprite = SilkroadTheme.OuterArrowRightSprite; _csArrowRightImg.color = Color.white; _csArrowRightLbl.text = ""; }
 
-            _charStatusText = CreateNormText(card.transform, string.Empty, 0.03f, 0.01f, 0.97f, 0.055f,
-                13, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 16);
+            // Top-right ornate Character Info Card (Name, HP/MP bars, Level, Gold, Race/Class)
+            var infoCard = CreateOrnatePanel("CharInfoCard", _charPanel.transform, 0.765f, 0.62f, 0.975f, 0.885f, true);
+            _csInfoName = CreateNormText(infoCard.transform, "—", 0.07f, 0.74f, 0.76f, 0.94f,
+                16, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 11, 20);
+            _csInfoIdx = CreateNormText(infoCard.transform, "0/0", 0.76f, 0.74f, 0.93f, 0.94f,
+                11, SilkroadTheme.MutedText, TextAnchor.MiddleRight, FontStyle.Bold, 8, 13);
+            _csInfoMeta = CreateNormText(infoCard.transform, "Lv.1 • Chinese", 0.07f, 0.54f, 0.93f, 0.74f,
+                11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 14);
+            (_csHpFill, _csHpText) = CreateNormBar(infoCard.transform, SilkroadTheme.CrimsonHp, "HP", 0.07f, 0.30f, 0.93f, 0.48f);
+            (_csMpFill, _csMpText) = CreateNormBar(infoCard.transform, SilkroadTheme.SapphireMp, "MP", 0.07f, 0.09f, 0.93f, 0.27f);
+
+            // Bottom action bar: [DELETE] | [START] (gold) | [CREATE]
+            CreateThemedButton(_charPanel.transform, "DELETE", 0.24f, 0.045f, 0.39f, 0.125f,
+                SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
+                .onClick.AddListener(OnDeleteCharClicked);
+            CreateThemedButton(_charPanel.transform, "START", 0.41f, 0.040f, 0.59f, 0.132f,
+                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 16)
+                .onClick.AddListener(OnEnterWorldClicked);
+            CreateThemedButton(_charPanel.transform, "CREATE", 0.61f, 0.045f, 0.76f, 0.125f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 13)
+                .onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
+
+            _charStatusText = CreateNormText(_charPanel.transform, string.Empty, 0.20f, 0.005f, 0.80f, 0.040f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 8, 14);
+            SilkroadTheme.ApplyHudTextStyle(_charStatusText, true);
         }
 
         private void BuildCreateCharPanel()
@@ -1353,12 +1438,12 @@ namespace Elsaidy.Sro.UI
         private void BuildEnteringFadeOverlay()
         {
             // Parent directly to FULL-SCREEN root _canvas (OUTSIDE SafeArea!) so loading_jangan.jpg
-            // stretches edge-to-edge with ZERO left-edge cutout strip or gap!
+            // stretches edge-to-edge with cinematic dark brush bars, gold ELSAIDY emblem & bottom progress bar!
             Transform rootParent = _canvas != null ? _canvas.transform : _modalCanvasRoot;
             var overlayRt = CreateSubCanvas("EnteringJanganOverlayCanvas", rootParent, 90, true);
             _enteringFadeOverlay = overlayRt.gameObject;
             var bg = _enteringFadeOverlay.AddComponent<Image>();
-            bg.color = new Color(0.04f, 0.05f, 0.08f, 1f);
+            bg.color = new Color(0.03f, 0.03f, 0.05f, 1f);
             bg.raycastTarget = true;
             _enteringFadeGroup = _enteringFadeOverlay.AddComponent<CanvasGroup>();
             _enteringFadeGroup.alpha = 1f;
@@ -1371,14 +1456,30 @@ namespace Elsaidy.Sro.UI
             artAsp.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             artAsp.aspectRatio = 16f / 9f;
 
-            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.02f, 0.03f, 0.06f, 0.48f));
+            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.02f, 0.02f, 0.05f, 0.25f));
             shade.GetComponent<Image>().raycastTarget = false;
-            var tit = CreateNormText(_enteringFadeOverlay.transform, "ENTERING JANGAN...",
-                0.20f, 0.14f, 0.80f, 0.25f, 28, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 16, 36);
-            SilkroadTheme.ApplyHudTextStyle(tit, true);
-            var sub = CreateNormText(_enteringFadeOverlay.transform, "Loading authentic Silkroad world & textures",
-                0.20f, 0.07f, 0.80f, 0.14f, 14, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
+
+            // Cinematic brush top & bottom letterbox bars (authentic Media.pk2 outer_blackbar_up/down)
+            var topBarGo = CreateNormBox("TopBrushBar", _enteringFadeOverlay.transform, 0f, 0.85f, 1f, 1f, new Color(0.02f, 0.02f, 0.04f, 0.90f));
+            _enteringTopBar = topBarGo.GetComponent<Image>();
+            _enteringTopBar.raycastTarget = false;
+            if (SilkroadTheme.OuterBlackbarUpSprite != null) { _enteringTopBar.sprite = SilkroadTheme.OuterBlackbarUpSprite; _enteringTopBar.color = Color.white; }
+
+            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.19f, new Color(0.02f, 0.02f, 0.04f, 0.92f));
+            _enteringBotBar = botBarGo.GetComponent<Image>();
+            _enteringBotBar.raycastTarget = false;
+            if (SilkroadTheme.OuterBlackbarDownSprite != null) { _enteringBotBar.sprite = SilkroadTheme.OuterBlackbarDownSprite; _enteringBotBar.color = Color.white; }
+
+            var emblem = CreateNormText(_enteringFadeOverlay.transform, "ELSAIDY",
+                0.22f, 0.855f, 0.78f, 0.985f, 34, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 20, 44);
+            SilkroadTheme.ApplyHudTextStyle(emblem, true);
+
+            var sub = CreateNormText(_enteringFadeOverlay.transform, "Now Loading...  Jangan",
+                0.15f, 0.092f, 0.85f, 0.155f, 13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 17);
             SilkroadTheme.ApplyHudTextStyle(sub, true);
+
+            (_enteringBarFill, _) = CreateNormBar(_enteringFadeOverlay.transform, SilkroadTheme.GoldMain, string.Empty, 0.15f, 0.042f, 0.85f, 0.086f);
+            SetBarFill(_enteringBarFill, 0.08f);
             _enteringFadeOverlay.SetActive(false);
         }
 
@@ -1389,6 +1490,8 @@ namespace Elsaidy.Sro.UI
             _enteringFadeGroup.alpha = 1f;
             _enteringFadeAlpha = 1f;
             _enteringFadeHold = 2.5f;
+            _enteringFakeProgress = 0.08f;
+            SetBarFill(_enteringBarFill, 0.08f);
             _waitingForCenterChunk = true;
             LoadEnteringArtAsync();
             _enteringFadingOut = false;
@@ -1772,6 +1875,29 @@ namespace Elsaidy.Sro.UI
                 _targetFrameBg.type = Image.Type.Simple;
                 _targetFrameBg.preserveAspect = false;
             }
+            if (_enteringTopBar != null && SilkroadTheme.OuterBlackbarUpSprite != null)
+            {
+                _enteringTopBar.sprite = SilkroadTheme.OuterBlackbarUpSprite;
+                _enteringTopBar.color = Color.white;
+            }
+            if (_enteringBotBar != null && SilkroadTheme.OuterBlackbarDownSprite != null)
+            {
+                _enteringBotBar.sprite = SilkroadTheme.OuterBlackbarDownSprite;
+                _enteringBotBar.color = Color.white;
+            }
+            if (_csArrowLeftImg != null && SilkroadTheme.OuterArrowLeftSprite != null)
+            {
+                _csArrowLeftImg.sprite = SilkroadTheme.OuterArrowLeftSprite;
+                _csArrowLeftImg.color = Color.white;
+                if (_csArrowLeftLbl != null) _csArrowLeftLbl.text = "";
+            }
+            if (_csArrowRightImg != null && SilkroadTheme.OuterArrowRightSprite != null)
+            {
+                _csArrowRightImg.sprite = SilkroadTheme.OuterArrowRightSprite;
+                _csArrowRightImg.color = Color.white;
+                if (_csArrowRightLbl != null) _csArrowRightLbl.text = "";
+            }
+            RefreshMenuGridIcons();
             RefreshHud();
         }
 
@@ -1829,55 +1955,75 @@ namespace Elsaidy.Sro.UI
             });
         }
 
+        private void CycleSelectedChar(int dir)
+        {
+            if (_loadedChars.Count <= 1) return;
+            _selectedCharIndex = (_selectedCharIndex + dir + _loadedChars.Count) % _loadedChars.Count;
+            _pendingDeleteConfirmId = null;
+            ApplySelectedCharPreview();
+        }
+
+        private void ApplySelectedCharPreview()
+        {
+            if (_loadedChars.Count == 0)
+            {
+                _selectedCharId = null; _selectedCharName = null;
+                if (_csInfoName != null) _csInfoName.text = "No Character";
+                if (_csInfoMeta != null) _csInfoMeta.text = "Tap CREATE to begin";
+                if (_csInfoIdx != null) _csInfoIdx.text = "0/0";
+                SetBarFill(_csHpFill, 0f); SetBarFill(_csMpFill, 0f);
+                if (_csHpText != null) _csHpText.text = "HP —";
+                if (_csMpText != null) _csMpText.text = "MP —";
+                return;
+            }
+            _selectedCharIndex = Mathf.Clamp(_selectedCharIndex, 0, _loadedChars.Count - 1);
+            var sel = _loadedChars[_selectedCharIndex];
+            _selectedCharId = sel.id;
+            _selectedCharName = sel.name;
+
+            string raceNice = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "European" : "Chinese";
+            string styleNice = FormatHumanStyleName(sel.style);
+            if (_csInfoName != null) _csInfoName.text = sel.name;
+            if (_csInfoIdx != null) _csInfoIdx.text = $"{_selectedCharIndex + 1}/{_loadedChars.Count}";
+            if (_csInfoMeta != null) _csInfoMeta.text = $"Lv.{sel.level}  •  {raceNice}\n{styleNice}  •  {sel.gold:N0}g";
+            SetBarFill(_csHpFill, 1f);
+            SetBarFill(_csMpFill, 1f);
+            if (_csHpText != null) _csHpText.text = $"HP  {sel.hp:N0}";
+            if (_csMpText != null) _csMpText.text = $"MP  {sel.mp:N0}";
+
+            if (_preview3D != null)
+            {
+                if (_csPreviewRaw != null && _preview3D.Texture != null)
+                    _csPreviewRaw.texture = _preview3D.Texture;
+                var cachedEq = WorldManager.LoadEquippedLoadoutCache(sel.name);
+                if (cachedEq != null)
+                {
+                    string g = string.IsNullOrEmpty(sel.gender)
+                        ? (sel.style != null && sel.style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0 ? "female" : "male")
+                        : sel.gender;
+                    _preview3D.ShowEquipped(sel.style, g, cachedEq);
+                }
+                else
+                {
+                    string defWep = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "eu_sword" : "sword";
+                    _preview3D.ShowSelection(sel.style, "heavy", defWep);
+                }
+            }
+        }
+
         private void LoadCharacters()
         {
             SetCharStatus("Loading characters...");
             _api.ListCharacters((ok, chars, err) =>
             {
-                foreach (var go in _charRows) Destroy(go);
-                _charRows.Clear();
-                if (!ok) { SetCharStatus(err ?? "Failed loading characters."); return; }
-                if (chars == null || chars.Count == 0) { _selectedCharId = null; SetCharStatus("No characters yet. Tap CREATE."); return; }
-                if (string.IsNullOrEmpty(_selectedCharId) || !chars.Exists(c => c.id == _selectedCharId)) _selectedCharId = chars[0].id;
-                _selectedCharName = chars.Find(c => c.id == _selectedCharId)?.name;
-
                 _loadedChars.Clear();
-                if (chars != null) _loadedChars.AddRange(chars);
-
-                int n = chars.Count;
-                float padY = 0.04f, gapY = n <= 1 ? 0f : Mathf.Min(0.03f, 0.12f / n);
-                float slotH = Mathf.Min(0.22f, (1f - padY * 2f - gapY * (n - 1)) / n);
-                for (int i = 0; i < n; i++)
-                {
-                    var ch = chars[i];
-                    float yMax = 1f - padY - i * (slotH + gapY);
-                    string raceNice = string.Equals(ch.race, "european", StringComparison.OrdinalIgnoreCase) ? "European" : "Chinese";
-                    string styleNice = FormatHumanStyleName(ch.style);
-                    var btn = CreateNormButton(_charListBox, $"{ch.name}  —  Lv.{ch.level}\n{raceNice} • {styleNice}",
-                        0.03f, yMax - slotH, 0.97f, yMax, ch.id == _selectedCharId ? ColGoldDim : ColPanel, ColText, out _);
-                    string cid = ch.id, cname = ch.name;
-                    btn.onClick.AddListener(() => { _selectedCharId = cid; _selectedCharName = cname; _pendingDeleteConfirmId = null; LoadCharacters(); });
-                    _charRows.Add(btn.gameObject);
-                }
-                var sel = chars.Find(c => c.id == _selectedCharId);
-                if (sel != null && _preview3D != null)
-                {
-                    // Use cached last-known equipped loadout (avatar/armor/weapon/shield) so Select Character is NEVER naked!
-                    var cachedEq = WorldManager.LoadEquippedLoadoutCache(sel.name);
-                    if (cachedEq != null)
-                    {
-                        string g = string.IsNullOrEmpty(sel.gender)
-                            ? (sel.style != null && sel.style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0 ? "female" : "male")
-                            : sel.gender;
-                        _preview3D.ShowEquipped(sel.style, g, cachedEq);
-                    }
-                    else
-                    {
-                        string defWep = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "eu_sword" : "sword";
-                        _preview3D.ShowSelection(sel.style, "heavy", defWep);
-                    }
-                }
-                SetCharStatus($"{n} character(s) found.");
+                if (!ok) { SetCharStatus(err ?? "Failed loading characters."); ApplySelectedCharPreview(); return; }
+                if (chars == null || chars.Count == 0) { SetCharStatus("No characters yet. Tap CREATE."); ApplySelectedCharPreview(); return; }
+                _loadedChars.AddRange(chars);
+                int idx = !string.IsNullOrEmpty(_selectedCharId) ? _loadedChars.FindIndex(c => c.id == _selectedCharId) : 0;
+                _selectedCharIndex = idx >= 0 ? idx : 0;
+                ApplySelectedCharPreview();
+                SetCharStatus($"{_loadedChars.Count} character(s) ready. Tap START to enter.");
             });
         }
 

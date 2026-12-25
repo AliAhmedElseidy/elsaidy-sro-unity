@@ -67,12 +67,17 @@ namespace Elsaidy.Sro.UI
         private readonly List<(GameObject go, float yTop, float yBot)> _sklScrollRows = new List<(GameObject, float, float)>();
         private readonly List<GameObject> _sklDynamic = new List<GameObject>();
 
-        // F10 Mall modal
+        // F10 Mall modal (Run #27: 3-column Silkroad Mall w/ live 3D Avatar try-on preview)
         private GameObject _mallModal;
         private Text _mallBalanceText;
         private RectTransform _mallTabsArea;
         private RectTransform _mallGridArea;
+        private RawImage _mallPreviewRaw;
+        private Text _mallPreviewLabel;
         private string _activeMallTab = "Avatars";
+        private int _mallPage;
+        private EquipSlotsDto _mallPreviewEquip;
+        private string _mallPreviewLabelText = "Live Character Look";
         private readonly List<GameObject> _mallDynamic = new List<GameObject>();
 
         // NPC modal
@@ -90,6 +95,7 @@ namespace Elsaidy.Sro.UI
             BuildMallModal();
             BuildNpcModal();
             BuildSromPanels();
+            BuildSystemsModals();
         }
 
         private void CloseOtherModals(GameObject keep)
@@ -99,6 +105,7 @@ namespace Elsaidy.Sro.UI
             if (_mallModal != null && _mallModal != keep) _mallModal.SetActive(false);
             if (_npcModal != null && _npcModal != keep) _npcModal.SetActive(false);
             CloseOtherSromPanels(keep);
+            CloseOtherSystemsModals(keep);
             SyncPreview3DState();
         }
 
@@ -109,6 +116,7 @@ namespace Elsaidy.Sro.UI
             if (_mallModal != null && _mallModal.activeSelf) RefreshMallModal();
             if (_npcModal != null && _npcModal.activeSelf) RefreshNpcModal();
             RefreshOpenSromPanels();
+            RefreshOpenSystemsModals();
         }
 
         #region INV / CHAR Modal
@@ -728,20 +736,101 @@ namespace Elsaidy.Sro.UI
 
         #endregion
 
-        #region F10 Item Mall Modal
+        #region F10 Item Mall Modal (3-Column w/ Live 3D Avatar Try-On)
 
         private void BuildMallModal()
         {
-            _mallModal = CreateOrnatePanel("MallModal", _modalCanvasRoot, 0.12f, 0.11f, 0.88f, 0.89f, true);
-            CreateOrnateHeader(_mallModal.transform, "F10 ITEM MALL", 0.015f, 0.885f, 0.985f, 0.975f);
-            _mallBalanceText = CreateNormText(_mallModal.transform, "Silk: 0 (0 Jade)", 0.54f, 0.89f, 0.89f, 0.97f, 14, SilkroadTheme.GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, 10, 18);
-            SilkroadTheme.ApplyHudTextStyle(_mallBalanceText, false);
-            CreateThemedButton(_mallModal.transform, "X", 0.915f, 0.895f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
-                .onClick.AddListener(() => _mallModal.SetActive(false));
+            _mallModal = CreateOrnatePanel("MallModal", _modalCanvasRoot, 0.04f, 0.06f, 0.96f, 0.94f, true);
+            var hdr = CreateOrnateHeader(_mallModal.transform, "F10  ITEM  MALL", 0.015f, 0.895f, 0.985f, 0.975f);
+            hdr.raycastTarget = true;
+            var drag = hdr.gameObject.AddComponent<ModalWindowDragHandler>();
+            drag.WindowRt = _mallModal.GetComponent<RectTransform>();
+            drag.BoundsRt = _modalCanvasRoot as RectTransform;
 
-            _mallTabsArea = CreateOrnateSlot("MallTabs", _mallModal.transform, 0.03f, 0.77f, 0.97f, 0.865f, false).GetComponent<RectTransform>();
-            _mallGridArea = CreateOrnateSlot("MallGrid", _mallModal.transform, 0.03f, 0.05f, 0.97f, 0.75f, false).GetComponent<RectTransform>();
+            CreateThemedButton(_mallModal.transform, "X", 0.92f, 0.903f, 0.978f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+                .onClick.AddListener(() => { _mallModal.SetActive(false); SyncPreview3DState(); });
+
+            // LEFT COLUMN: Silk balance header + vertical category tabs
+            var leftCol = CreateOrnateSlot("MallLeft", _mallModal.transform, 0.018f, 0.04f, 0.215f, 0.878f, false);
+            var balBox = CreateOrnateSlot("SilkBal", leftCol.transform, 0.05f, 0.84f, 0.95f, 0.975f, true);
+            _mallBalanceText = CreateNormText(balBox.transform, "0 Silk", 0.05f, 0.08f, 0.95f, 0.92f,
+                13, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
+            SilkroadTheme.ApplyHudTextStyle(_mallBalanceText, true);
+            _mallTabsArea = CreateNormBox("MallTabs", leftCol.transform, 0.04f, 0.06f, 0.96f, 0.82f, Color.clear).GetComponent<RectTransform>();
+
+            // CENTER COLUMN: 2-col paginated item cards
+            var centerCol = CreateOrnateSlot("MallCenter", _mallModal.transform, 0.228f, 0.04f, 0.688f, 0.878f, false);
+            _mallGridArea = CreateNormBox("MallGrid", centerCol.transform, 0.02f, 0.11f, 0.98f, 0.97f, Color.clear).GetComponent<RectTransform>();
+            CreateThemedButton(centerCol.transform, "▲ PREV", 0.08f, 0.02f, 0.46f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+                .onClick.AddListener(() => { if (_mallPage > 0) { _mallPage--; RefreshMallModal(); } });
+            CreateThemedButton(centerCol.transform, "▼ NEXT", 0.54f, 0.02f, 0.92f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+                .onClick.AddListener(() => { _mallPage++; RefreshMallModal(); });
+
+            // RIGHT COLUMN: Live 3D Avatar Try-On Viewport + [RESET LOOK]
+            var rightCol = CreateOrnateSlot("MallPreview3D", _mallModal.transform, 0.70f, 0.04f, 0.982f, 0.878f, true);
+            CreateNormText(rightCol.transform, "3D  TRY-ON  PREVIEW", 0.04f, 0.91f, 0.96f, 0.98f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+            var spotImg = CreateNormBox("Spotlight", rightCol.transform, 0.03f, 0.18f, 0.97f, 0.90f, Color.white).GetComponent<Image>();
+            spotImg.sprite = SilkroadTheme.SpotlightBgSprite;
+            var rawGo = new GameObject("MallPreviewRaw");
+            rawGo.transform.SetParent(rightCol.transform, false);
+            _mallPreviewRaw = rawGo.AddComponent<RawImage>();
+            _mallPreviewRaw.raycastTarget = true;
+            if (_preview3D != null && _preview3D.Texture != null)
+                _mallPreviewRaw.texture = _preview3D.Texture;
+            SetAnchors(_mallPreviewRaw.rectTransform, 0.04f, 0.19f, 0.96f, 0.89f);
+            var mDrag = rawGo.AddComponent<PreviewDragHandler>();
+            mDrag.Preview = _preview3D;
+
+            _mallPreviewLabel = CreateNormText(rightCol.transform, "Live Character Look", 0.04f, 0.11f, 0.96f, 0.18f,
+                10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(_mallPreviewLabel, false);
+
+            CreateThemedButton(rightCol.transform, "RESET LOOK", 0.14f, 0.025f, 0.86f, 0.105f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+                .onClick.AddListener(ResetMallPreviewLook);
+
             _mallModal.SetActive(false);
+        }
+
+        private static EquipSlotsDto CloneEquipSlots(EquipSlotsDto src)
+        {
+            if (src == null) return new EquipSlotsDto();
+            string json = JsonUtility.ToJson(src);
+            return JsonUtility.FromJson<EquipSlotsDto>(json) ?? new EquipSlotsDto();
+        }
+
+        private void ResetMallPreviewLook()
+        {
+            if (_world == null) return;
+            _mallPreviewEquip = CloneEquipSlots(_world.EquippedSlots);
+            _mallPreviewLabelText = "Live Character Look";
+            if (_mallPreviewLabel != null) _mallPreviewLabel.text = _mallPreviewLabelText;
+            if (_preview3D != null)
+            {
+                if (_mallPreviewRaw != null && _preview3D.Texture != null) _mallPreviewRaw.texture = _preview3D.Texture;
+                _preview3D.ResetYaw(0f);
+                _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _mallPreviewEquip);
+            }
+        }
+
+        private void PreviewMallItemOnCharacter(MallItemDef it)
+        {
+            if (_world == null || _preview3D == null) return;
+            if (_mallPreviewEquip == null) _mallPreviewEquip = CloneEquipSlots(_world.EquippedSlots);
+            string id = it.ItemId.ToLowerInvariant();
+            if (id.EndsWith("_dress")) _mallPreviewEquip.avatarDress = new InvItemDto { itemId = it.ItemId, qty = 1 };
+            else if (id.EndsWith("_hat") || id.EndsWith("_hat2")) _mallPreviewEquip.avatarHat = new InvItemDto { itemId = it.ItemId, qty = 1 };
+            else if (id.EndsWith("_attach")) _mallPreviewEquip.avatarAttach = new InvItemDto { itemId = it.ItemId, qty = 1 };
+            else if (id.StartsWith("sword") || id.StartsWith("blade") || id.StartsWith("spear") || id.StartsWith("glavie") || id.StartsWith("bow"))
+                _mallPreviewEquip.weapon = new InvItemDto { itemId = it.ItemId, qty = 1 };
+            else return;
+
+            _mallPreviewLabelText = $"Trying: {it.Label}";
+            if (_mallPreviewLabel != null) _mallPreviewLabel.text = _mallPreviewLabelText;
+            _preview3D.SetActive(true);
+            if (_mallPreviewRaw != null && _preview3D.Texture != null) _mallPreviewRaw.texture = _preview3D.Texture;
+            _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _mallPreviewEquip);
         }
 
         private void ToggleMallModal()
@@ -750,9 +839,12 @@ namespace Elsaidy.Sro.UI
             bool next = !_mallModal.activeSelf;
             CloseOtherModals(next ? _mallModal : null);
             _mallModal.SetActive(next);
+            SyncPreview3DState();
             if (next)
             {
+                _mallPage = 0;
                 _world?.RefreshWalletBalance();
+                ResetMallPreviewLook();
                 RefreshMallModal();
             }
         }
@@ -760,48 +852,91 @@ namespace Elsaidy.Sro.UI
         private void RefreshMallModal()
         {
             if (_mallBalanceText != null)
-                _mallBalanceText.text = $"Silk: {_world.SelfSilk:N0}  ({_world.SelfJade:N0} Jade)";
+                _mallBalanceText.text = $"{_world.SelfSilk:N0} Silk";
             foreach (var g in _mallDynamic) Destroy(g);
             _mallDynamic.Clear();
 
             string[] tabs = GameCatalogs.MallTabNames;
-            float tw = 0.96f / tabs.Length;
+            float th = 0.92f / tabs.Length;
             for (int i = 0; i < tabs.Length; i++)
             {
                 string t = tabs[i];
                 bool active = t == _activeMallTab;
-                float x0 = 0.02f + i * tw;
-                var tb = CreateThemedButton(_mallTabsArea, t.ToUpperInvariant(), x0, 0.10f, x0 + tw - 0.01f, 0.90f,
+                float y1 = 0.97f - i * th;
+                var tb = CreateThemedButton(_mallTabsArea, t.ToUpperInvariant(), 0.02f, y1 - th + 0.025f, 0.98f, y1,
                     active ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite,
-                    active ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _, 12);
-                tb.onClick.AddListener(() => { _activeMallTab = t; RefreshMallModal(); });
+                    active ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _, 11);
+                tb.onClick.AddListener(() => { _activeMallTab = t; _mallPage = 0; RefreshMallModal(); });
                 _mallDynamic.Add(tb.gameObject);
+            }
+
+            if (_activeMallTab == "Alchemy")
+            {
+                int elixirs = 0, powders = 0;
+                if (_world.InventoryBag != null)
+                {
+                    for (int i = 0; i < _world.InventoryBag.Length; i++)
+                    {
+                        var b = _world.InventoryBag[i];
+                        if (b == null) continue;
+                        if (GameCatalogs.IsElixirItem(b.itemId)) elixirs += Mathf.Max(1, b.qty);
+                        else if (GameCatalogs.IsPowderItem(b.itemId)) powders += Mathf.Max(1, b.qty);
+                    }
+                }
+                var info = CreateNormText(_mallGridArea,
+                    $"Elixirs & Lucky Powders drop from monsters!\n\nYour Bag:\n• Elixirs: {elixirs}\n• Lucky Powders: {powders}",
+                    0.08f, 0.42f, 0.92f, 0.85f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter);
+                info.horizontalOverflow = HorizontalWrapMode.Wrap;
+                var openAlcm = CreateThemedButton(_mallGridArea, "OPEN ALCHEMY (++)", 0.22f, 0.20f, 0.78f, 0.34f,
+                    SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 13);
+                openAlcm.onClick.AddListener(ToggleAlchemyModal);
+                _mallDynamic.Add(info.gameObject); _mallDynamic.Add(openAlcm.gameObject);
+                return;
             }
 
             if (!GameCatalogs.MallTabs.TryGetValue(_activeMallTab, out var items) || items.Length == 0)
             {
-                var empty = CreateNormText(_mallGridArea, "No items in this category yet.", 0.1f, 0.4f, 0.9f, 0.6f, 16, ColMuted, TextAnchor.MiddleCenter);
+                var empty = CreateNormText(_mallGridArea, "No items in this category yet.", 0.1f, 0.4f, 0.9f, 0.6f, 14, ColMuted, TextAnchor.MiddleCenter);
                 _mallDynamic.Add(empty.gameObject);
                 return;
             }
 
-            int show = Mathf.Min(9, items.Length);
-            for (int i = 0; i < show; i++)
+            const int perPage = 6;
+            int maxPage = Mathf.Max(0, (items.Length - 1) / perPage);
+            _mallPage = Mathf.Clamp(_mallPage, 0, maxPage);
+            int start = _mallPage * perPage;
+            int end = Mathf.Min(items.Length, start + perPage);
+
+            for (int i = start; i < end; i++)
             {
+                int idx = i - start;
                 var it = items[i];
-                int col = i % 3, row = i / 3;
-                float x0 = 0.02f + col * 0.325f, y1 = 0.97f - row * 0.32f;
-                var card = CreateOrnateSlot($"Mall_{i}", _mallGridArea, x0, y1 - 0.295f, x0 + 0.305f, y1, false);
+                int col = idx % 2, row = idx / 2;
+                float x0 = 0.015f + col * 0.495f, y1 = 0.985f - row * 0.33f;
+                var card = CreateOrnateSlot($"Mall_{i}", _mallGridArea, x0, y1 - 0.305f, x0 + 0.475f, y1, false);
 
-                var ico = CreateNormBox("Icon", card.transform, 0.05f, 0.28f, 0.34f, 0.88f, Color.clear).GetComponent<Image>();
-                ico.preserveAspect = true; ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.ItemId, _world.SelfGender), null);
+                var ico = CreateNormBox("Icon", card.transform, 0.04f, 0.36f, 0.30f, 0.90f, Color.clear).GetComponent<Image>();
+                ico.preserveAspect = true;
+                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.ItemId, _world.SelfGender), null);
 
-                CreateNormText(card.transform, it.Label, 0.37f, 0.56f, 0.96f, 0.90f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
-                CreateNormText(card.transform, $"{it.Jade} Jade", 0.37f, 0.30f, 0.96f, 0.56f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 13);
+                CreateNormText(card.transform, it.Label, 0.33f, 0.60f, 0.96f, 0.92f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
+                CreateNormText(card.transform, $"{it.Jade:N0} Silk", 0.33f, 0.36f, 0.96f, 0.60f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
 
+                bool canPreview = it.ItemId.StartsWith("avatar_", StringComparison.OrdinalIgnoreCase);
                 string iid = it.ItemId;
-                CreateThemedButton(card.transform, "BUY", 0.08f, 0.05f, 0.92f, 0.25f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 12)
-                    .onClick.AddListener(() => _world.BuyMallItem(iid));
+                MallItemDef capIt = it;
+                if (canPreview)
+                {
+                    CreateThemedButton(card.transform, "PREVIEW", 0.04f, 0.06f, 0.48f, 0.30f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+                        .onClick.AddListener(() => PreviewMallItemOnCharacter(capIt));
+                    CreateThemedButton(card.transform, "BUY", 0.52f, 0.06f, 0.96f, 0.30f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
+                        .onClick.AddListener(() => _world.BuyMallItem(iid));
+                }
+                else
+                {
+                    CreateThemedButton(card.transform, "BUY", 0.08f, 0.06f, 0.92f, 0.30f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
+                        .onClick.AddListener(() => _world.BuyMallItem(iid));
+                }
                 _mallDynamic.Add(card);
             }
         }
@@ -822,7 +957,14 @@ namespace Elsaidy.Sro.UI
 
         private void OpenNpcModal(WorldEntity npc)
         {
-            if (npc == null || _npcModal == null) return;
+            if (npc == null) return;
+            string npcId = !string.IsNullOrEmpty(npc.NpcId) ? npc.NpcId : npc.ModelKey;
+            if (GameCatalogs.IsStorageNpcId(npcId))
+            {
+                OpenStorageModal(npcId);
+                return;
+            }
+            if (_npcModal == null) return;
             _activeNpc = npc;
             _npcTab = "buy";
             CloseOtherModals(_npcModal);

@@ -157,6 +157,197 @@ namespace Elsaidy.Sro.Net
     {
         public long jadeUnits;
         public long jadeLockedUnits;
+        public long gold;
+        public string depositAddress;
+    }
+
+    [Serializable]
+    public class ItemSlotRefDto
+    {
+        public string c;
+        public int i;
+    }
+
+    [Serializable]
+    public class ItemEnhancedDto
+    {
+        public ItemSlotRefDto target;
+        public bool success;
+        public int plus;
+    }
+
+    [Serializable]
+    public class StoneAppliedDto
+    {
+        public ItemSlotRefDto target;
+        public bool success;
+        public string effect;
+        public float value;
+        public string mode;
+    }
+
+    [Serializable]
+    public class BankSlotDto
+    {
+        public int slot;
+        public InvItemDto stack;
+    }
+
+    [Serializable]
+    public class BankItemsDto
+    {
+        public BankSlotDto[] slots;
+        public int capacity;
+    }
+
+    [Serializable]
+    public class PetSettingsDto
+    {
+        public bool grab = true;
+        public string scope = "own";
+        public bool gold = true;
+        public bool equipment = true;
+        public bool other = true;
+    }
+
+    [Serializable]
+    public class PetStateDto
+    {
+        public bool active;
+        public string petId;
+        public int entityId;
+        public int bagSlot;
+        public double expiresAt;
+        public PetSettingsDto settings;
+    }
+
+    [Serializable]
+    public class GrowthPetStateDto
+    {
+        public bool active;
+        public string petId;
+        public int entityId;
+        public int bagSlot;
+        public int level;
+        public long xp;
+        public long xpToNext;
+        public int hp;
+        public int maxHp;
+        public int hgp;
+        public int hgpMax;
+        public bool dead;
+        public string mode;
+    }
+
+    [Serializable]
+    public class MountInfoDto
+    {
+        public string modelKey;
+        public int hp;
+        public int maxHp;
+    }
+
+    [Serializable]
+    public class MountUpdateDto
+    {
+        public int id;
+        public MountInfoDto mount;
+    }
+
+    [Serializable]
+    public class UniqueTimerDto
+    {
+        public string monsterId;
+        public string zoneId;
+        public bool live;
+        public double spawnAtMs;
+        public double totalMs;
+        public float x;
+        public float z;
+        public int hp;
+        public int maxHp;
+    }
+
+    [Serializable]
+    public class UniqueTimersDto
+    {
+        public double serverTime;
+        public UniqueTimerDto[] uniques;
+    }
+
+    [Serializable]
+    public class UniqueBoardRowDto
+    {
+        public int rank;
+        public string name;
+        public int level;
+        public int points;
+    }
+
+    [Serializable]
+    public class UniqueBoardMeDto
+    {
+        public int rank;
+        public int level;
+        public int points;
+    }
+
+    [Serializable]
+    public class UniqueBoardDto
+    {
+        public string kind;
+        public string professionId;
+        public UniqueBoardRowDto[] rows;
+        public UniqueBoardMeDto me;
+    }
+
+    [Serializable]
+    public class ReturnBeginDto
+    {
+        public float durationMs;
+        public string kind;
+    }
+
+    [Serializable]
+    public class ReviveOfferDto
+    {
+        public int offerId;
+        public int casterId;
+        public string casterName;
+        public string skillId;
+        public double expiresAt;
+        public int hp;
+        public int mp;
+    }
+
+    [Serializable]
+    public class ReviveResultDto
+    {
+        public int id;
+        public bool ok;
+        public int hp;
+        public int mp;
+        public int casterId;
+        public string skillId;
+        public string reason;
+    }
+
+    [Serializable]
+    public class SysNoticeParamsDto
+    {
+        public string name;
+        public string killer;
+        public string item;
+        public int plus;
+        public int qty;
+        public long gold;
+    }
+
+    [Serializable]
+    public class SysNoticeDto
+    {
+        public string key;
+        public SysNoticeParamsDto @params;
     }
 
     [Serializable]
@@ -225,6 +416,7 @@ namespace Elsaidy.Sro.Net
         public int qty;
         public long gold;
         public MovingDto moving;
+        public MountInfoDto mount;
     }
 
     [Serializable]
@@ -486,6 +678,21 @@ namespace Elsaidy.Sro.Net
         public event Action<ChatPmDto> OnChatPm;
         public event Action<ErrDto> OnServerError;
         public event Action<KickDto> OnKick;
+        public event Action<ItemEnhancedDto> OnItemEnhanced;
+        public event Action<StoneAppliedDto> OnStoneApplied;
+        public event Action<BankItemsDto> OnBankItems;
+        public event Action<PetStateDto> OnPetState;
+        public event Action<GrowthPetStateDto> OnGrowthPetState;
+        public event Action<MountUpdateDto> OnMountUpdate;
+        public event Action<UniqueTimersDto> OnUniqueTimers;
+        public event Action<UniqueBoardDto> OnUniqueBoard;
+        public event Action<ReturnBeginDto> OnReturnBegin;
+        public event Action OnReturnEnd;
+        public event Action<int> OnFxReturnStart;
+        public event Action<int, bool> OnFxReturnStop;
+        public event Action<ReviveOfferDto> OnReviveOffer;
+        public event Action<ReviveResultDto> OnReviveResult;
+        public event Action<SysNoticeDto> OnSysNotice;
 
         private void Update()
         {
@@ -676,6 +883,96 @@ namespace Elsaidy.Sro.Net
 
         public int SendExchOpen() => SendEnvelope("exch.open", "{}");
         public int SendExchClose() => SendEnvelope("exch.close", "{}");
+
+        // Run #27: Alchemy (sistem_gelistirme.js)
+        public int SendItemEnhance(int elixirBagSlot, string targetContainer, int targetSlot, int powderBagSlot = -1)
+        {
+            string tc = string.IsNullOrEmpty(targetContainer) ? "bag" : EscapeJsonString(targetContainer);
+            string baseJson = $"{{\"elixir\":{{\"c\":\"bag\",\"i\":{elixirBagSlot}}},\"target\":{{\"c\":\"{tc}\",\"i\":{targetSlot}}}";
+            if (powderBagSlot >= 0)
+                baseJson += $",\"powder\":{{\"c\":\"bag\",\"i\":{powderBagSlot}}}";
+            baseJson += "}";
+            return SendEnvelope("item.enhance", baseJson);
+        }
+
+        public int SendStoneApply(string targetContainer, int targetSlot, int stoneBagSlot)
+        {
+            string tc = string.IsNullOrEmpty(targetContainer) ? "bag" : EscapeJsonString(targetContainer);
+            return SendEnvelope("stone.apply",
+                $"{{\"target\":{{\"c\":\"{tc}\",\"i\":{targetSlot}}},\"stone\":{{\"c\":\"bag\",\"i\":{stoneBagSlot}}}}}");
+        }
+
+        // Run #27: Storage / Warehouse (sistem_banka-depo.js)
+        public int SendBankDepositItem(string npcId, int bagSlot, int qty = 999) =>
+            SendEnvelope("bank.depositItem",
+                $"{{\"npcId\":\"{EscapeJsonString(npcId)}\",\"bagSlot\":{bagSlot},\"qty\":{Mathf.Clamp(qty, 1, 1000)}}}");
+
+        public int SendBankWithdrawItem(string npcId, int bankSlot, int qty = 999) =>
+            SendEnvelope("bank.withdrawItem",
+                $"{{\"npcId\":\"{EscapeJsonString(npcId)}\",\"bankSlot\":{bankSlot},\"qty\":{Mathf.Clamp(qty, 1, 1000)}}}");
+
+        public int SendBankMoveItem(string npcId, int fromSlot, int toSlot) =>
+            SendEnvelope("bank.moveItem",
+                $"{{\"npcId\":\"{EscapeJsonString(npcId)}\",\"from\":{fromSlot},\"to\":{toSlot}}}");
+
+        public int SendBankDepositGold(string npcId, long amount)
+        {
+            long a = amount < 1 ? 1 : (amount > 2000000000L ? 2000000000L : amount);
+            return SendEnvelope("bank.depositGold",
+                $"{{\"npcId\":\"{EscapeJsonString(npcId)}\",\"amount\":{a}}}");
+        }
+
+        public int SendBankWithdrawGold(string npcId, long amount)
+        {
+            long a = amount < 1 ? 1 : (amount > 2000000000L ? 2000000000L : amount);
+            return SendEnvelope("bank.withdrawGold",
+                $"{{\"npcId\":\"{EscapeJsonString(npcId)}\",\"amount\":{a}}}");
+        }
+
+        // Run #27: Pets & Mounts (sistem_binek-pet.js)
+        public int SendPetSummon(int bagSlot) =>
+            SendEnvelope("pet.summon", $"{{\"bagSlot\":{bagSlot}}}");
+
+        public int SendPetDismiss() => SendEnvelope("pet.dismiss", "{}");
+
+        public int SendPetSettings(PetSettingsDto settings)
+        {
+            if (settings == null) settings = new PetSettingsDto();
+            string sc = settings.scope == "all" ? "all" : "own";
+            return SendEnvelope("pet.settings",
+                $"{{\"grab\":{(settings.grab ? "true" : "false")},\"scope\":\"{sc}\",\"gold\":{(settings.gold ? "true" : "false")},\"equipment\":{(settings.equipment ? "true" : "false")},\"other\":{(settings.other ? "true" : "false")}}}");
+        }
+
+        public int SendGrowthPetSummon(int bagSlot) =>
+            SendEnvelope("gpet.summon", $"{{\"bagSlot\":{bagSlot}}}");
+
+        public int SendGrowthPetDismiss() => SendEnvelope("gpet.dismiss", "{}");
+
+        public int SendGrowthPetCommand(string op, int targetId = 0, string mode = null)
+        {
+            if (op == "attack")
+                return SendEnvelope("gpet.command", $"{{\"op\":\"attack\",\"targetId\":{targetId}}}");
+            if (op == "mode")
+                return SendEnvelope("gpet.command", $"{{\"op\":\"mode\",\"mode\":\"{(mode == "defensive" ? "defensive" : "offensive")}\"}}");
+            return SendEnvelope("gpet.command", "{\"op\":\"follow\"}");
+        }
+
+        public int SendMountUse(int bagSlot) =>
+            SendEnvelope("mount.use", $"{{\"bagSlot\":{bagSlot}}}");
+
+        public int SendMountDismount() => SendEnvelope("mount.dismount", "{}");
+
+        // Run #27: Unique Bosses (sistem_dirilis-unique.js)
+        public int SendUniqueOp(string op = "board") =>
+            SendEnvelope("unique.op", $"{{\"op\":\"{EscapeJsonString(op)}\"}}");
+
+        // Run #27: Return Scroll (sistem_donus-isinlanma.js)
+        public int SendReturnStart() => SendEnvelope("return.start", "{}");
+        public int SendReturnCancel() => SendEnvelope("return.cancel", "{}");
+
+        // Run #27: Revive Offer Respond (sistem_yerinde-dirilis.js / sistem_dirilis-unique.js)
+        public int SendReviveRespond(int offerId, bool accept) =>
+            SendEnvelope("revive.respond", $"{{\"offerId\":{offerId},\"accept\":{(accept ? "true" : "false")}}}");
 
         public int SendStatsAllocate(int addStr, int addInt)
         {
@@ -887,6 +1184,96 @@ namespace Elsaidy.Sro.Net
                         Debug.LogWarning($"[SroWsClient] Kicked: {dto.reason}");
                         OnKick?.Invoke(dto);
                     }
+                    break;
+                }
+                case "item.enhanced":
+                {
+                    var dto = SafeFromJson<ItemEnhancedDto>(dJson);
+                    if (dto != null) OnItemEnhanced?.Invoke(dto);
+                    break;
+                }
+                case "stone.applied":
+                {
+                    var dto = SafeFromJson<StoneAppliedDto>(dJson);
+                    if (dto != null) OnStoneApplied?.Invoke(dto);
+                    break;
+                }
+                case "bank.items":
+                {
+                    var dto = SafeFromJson<BankItemsDto>(dJson);
+                    if (dto != null) OnBankItems?.Invoke(dto);
+                    break;
+                }
+                case "pet.state":
+                {
+                    var dto = SafeFromJson<PetStateDto>(dJson);
+                    if (dto != null) OnPetState?.Invoke(dto);
+                    break;
+                }
+                case "gpet.state":
+                {
+                    var dto = SafeFromJson<GrowthPetStateDto>(dJson);
+                    if (dto != null) OnGrowthPetState?.Invoke(dto);
+                    break;
+                }
+                case "mount.update":
+                {
+                    var dto = SafeFromJson<MountUpdateDto>(dJson);
+                    if (dto != null) OnMountUpdate?.Invoke(dto);
+                    break;
+                }
+                case "unique.timers":
+                {
+                    var dto = SafeFromJson<UniqueTimersDto>(dJson);
+                    if (dto != null) OnUniqueTimers?.Invoke(dto);
+                    break;
+                }
+                case "unique.board":
+                {
+                    var dto = SafeFromJson<UniqueBoardDto>(dJson);
+                    if (dto != null) OnUniqueBoard?.Invoke(dto);
+                    break;
+                }
+                case "return.begin":
+                {
+                    var dto = SafeFromJson<ReturnBeginDto>(dJson);
+                    if (dto != null) OnReturnBegin?.Invoke(dto);
+                    break;
+                }
+                case "return.end":
+                {
+                    OnReturnEnd?.Invoke();
+                    break;
+                }
+                case "fx.returnStart":
+                {
+                    var dto = SafeFromJson<EntityIdPayload>(dJson);
+                    if (dto != null) OnFxReturnStart?.Invoke(dto.id);
+                    break;
+                }
+                case "fx.returnStop":
+                {
+                    var dto = SafeFromJson<EntityIdPayload>(dJson);
+                    bool done = dJson != null && dJson.Contains("\"done\":true");
+                    if (dto != null) OnFxReturnStop?.Invoke(dto.id, done);
+                    break;
+                }
+                case "revive.offer":
+                {
+                    var dto = SafeFromJson<ReviveOfferDto>(dJson);
+                    if (dto != null) OnReviveOffer?.Invoke(dto);
+                    break;
+                }
+                case "revive.result":
+                {
+                    var dto = SafeFromJson<ReviveResultDto>(dJson);
+                    if (dto != null) OnReviveResult?.Invoke(dto);
+                    break;
+                }
+                case "sys.notice":
+                {
+                    var dto = SafeFromJson<SysNoticeDto>(dJson);
+                    if (dto != null) OnSysNotice?.Invoke(dto);
                     break;
                 }
             }

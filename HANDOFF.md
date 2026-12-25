@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #26** (`2026-12-25`)
+> Last updated: **Run #27** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -51,11 +51,12 @@
   - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
   - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
 - **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
-  - `jangan_full_v4.zip`: **2,830 files, `365,957,454` bytes (`349.00 MB`)**, `required: true` — unified full Jangan pack + Run #24: cropped single crystal Zerk orb (`ui/sro_ui/pmi_jahwan_orb_single.png`, `pmi_jahwan_glow_single.png`), complete 437-group vSRO Skills UI catalog (`data/skills_ui_catalog.json`), 102 `Map.pk2` tiles, 37+ `Media.pk2` UI PNGs, watermark-free artwork, radial edge-masked VFX sprites, 410 static GLBs, 32 mobs, 18 NPCs, 16 styles, weapons/armor/avatars, 57+ combat SFX, sky & maps.
+  - `jangan_full_v5.zip`: **2,877 files, `366,985,524` bytes (`349.98 MB`)**, `required: true` — unified full Jangan pack + Run #27: 44 authentic `Media.pk2` `ui/sro_menu/` assets (4×4 menu icons, Alchemy slot/FX sprites, outer cinematic brush bars, CS arrows, Return gauge, `death_banner.png`) + horse/pet SFX + all v4 assets.
+  - `jangan_full_v4.zip`: **2,830 files, `365,957,454` bytes (`349.00 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v3.zip`: **2,827 files, `365,937,115` bytes (`348.98 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v2.zip`: **2,678 files, `305,403,723` bytes (`291.26 MB`)**, kept on disk for backward compatibility.
   - `jangan_core_v3.zip`: **1,863 files, `64,910,908` bytes (`61.90 MB`)**, `required: false` — lite fallback pack kept on disk for older APKs.
-  - `packs.json`: `version: 6`, lists `jangan_full_v4` (required) and `jangan_core_v3` (optional fallback).
+  - `packs.json`: `version: 7`, lists `jangan_full_v5` (required) and `jangan_core_v3` (optional fallback).
   - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
 - **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
   - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).
@@ -108,7 +109,8 @@
 - **`SilkroadTheme.cs`**: Startup procedural sprite generator (cached statically, zero external shaders): 9-sliced obsidian/antique-gold bevel panels with corner diamonds, bronze-gold metallic headers, gold/dark/red buttons, tab sprites, glossy vertical HP/MP/EXP bars, 256×256 metallic circle medallions, recessed slots, ruby-gold Zerk orbs, chat fade gradient, directional chevron arrow, spotlight backdrop.
 - **`RuntimeUI.cs`** (`partial`): 3-Canvas architecture (`StaticHudCanvas` sort 10, `DynamicHudCanvas` sort 11 with **no** `GraphicRaycaster`, `ModalCanvas` sort 15) inside `SafeAreaFitter` + `CanvasScaler(1280×720 Expand)`. Houses Login (with version badge, auto-update button/progress bar, lobby art/music), Patcher, Char Select, Create Character (live 3D preview), floating top-left medallion HUD, real-time `128×128` CPU circular scrolling Jangan minimap (zero `Mask`), borderless chat, `F1–F4` × 8 combat cluster, `0.18s` throttled updates with string caching, `"ENTERING JANGAN..."` fade, sleep overlay, error overlay.
 - **`RuntimeModals.cs`** (`partial`): `SKL` (Skills & Masteries + slot assign), `INV` (real vSRO `ui/equip/slot_*.png` silhouettes + bag grid), `F10` (Item Mall + Silk balance), `NPC` (Shop Buy/Sell, Teleporter, Dialog), Chat Drawer.
-- **`RuntimeSromPanels.cs`** (`partial`): Right-side Hamburger Menu Drawer (`≡`), 3D `CHAR` Profile + `STR`/`INT` stat allocator, Auto-Hunt & Auto-Potion Config (`COMBAT`/`RECOVERY`), 2-Column real parchment Jangan/World Map + Auto-Walk (`24×24` player arrow), Settings (`AUDIO`/`GRAPHICS`/`PACKS`/`ACCOUNT` incl. `CHECK FOR UPDATE` / `UPDATE`).
+- **`RuntimeSromPanels.cs`** (`partial`): Centered ornate **4×4 Silkroad Icon Menu Grid** (`Media.pk2` icons + direct Logout bar), 3D `CHAR` Profile + `STR`/`INT` stat allocator, Auto-Hunt & Auto-Potion Config (`COMBAT`/`RECOVERY`), 2-Column real parchment Jangan/World Map + Auto-Walk (`24×24` player arrow), Settings (`AUDIO`/`GRAPHICS`/`PACKS`/`ACCOUNT` incl. `CHECK FOR UPDATE` / `UPDATE`).
+- **`RuntimeSystemsModals.cs`** (`partial`, Run #27): **Alchemy (++)** (`item.enhance` / `stone.apply` + `alcm_slot_open` / FX flash / `.ogg` SFX), **Storage / Warehouse** (`bank.*` + `npc_ch_warehouse_w` → `npc_ch_warehouse`), **Pets & Mounts** (`mount.*` / `pet.*` / `gpet.*`), **Unique Boss Timers & Ranking** (`unique.timers` / `unique.board`), **Return Scroll Casting Gauge** (`return.start`/`cancel`), and **Silkroad "You Have Died" Modal** (`respawn.request` / `revive.offer` / `revive.respond`).
 
 #### `Assets/Plugins/Android/`
 - **`ElsaidyUpdate.androidlib/`** (`project.properties`, `AndroidManifest.xml`, `res/xml/file_paths.xml`): Unity 2022.3-compliant Android Library plugin declaring `REQUEST_INSTALL_PACKAGES` and `UpdateFileProvider` (loose `Assets/Plugins/Android/res/` is **obsolete and throws an exception** in Unity 2022.3 LTS!).

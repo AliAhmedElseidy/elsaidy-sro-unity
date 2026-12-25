@@ -140,69 +140,114 @@ namespace Elsaidy.Sro.UI
             bool needSelect = _charPanel != null && _charPanel.activeSelf;
             bool needCreate = _createCharPanel != null && _createCharPanel.activeSelf;
             bool needCharModal = _char3dModal != null && _char3dModal.activeSelf;
-            _preview3D.SetActive(needSelect || needCreate || needCharModal);
+            bool needMallModal = _mallModal != null && _mallModal.activeSelf;
+            _preview3D.SetActive(needSelect || needCreate || needCharModal || needMallModal);
         }
 
-        #region 1. Right-Side Ornate Hamburger Menu Drawer (≡)
+        #region 1. Centered Ornate 4x4 Silkroad Icon Menu Grid
 
         private void BuildMenuDrawer()
         {
-            _menuDrawer = CreateNormBox("MenuDrawerRoot", _modalCanvasRoot, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.36f));
+            _menuDrawer = CreateNormBox("MenuDrawerRoot", _modalCanvasRoot, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.44f));
             _menuDrawer.GetComponent<Image>().raycastTarget = true;
             _menuDrawer.AddComponent<Button>().onClick.AddListener(() => _menuDrawer.SetActive(false));
 
-            var panel = CreateOrnatePanel("Drawer", _menuDrawer.transform, 0.72f, 0.04f, 0.99f, 0.96f, true);
-            CreateOrnateHeader(panel.transform, "MENU", 0.025f, 0.915f, 0.975f, 0.985f);
-            CreateThemedButton(panel.transform, "X", 0.80f, 0.923f, 0.955f, 0.977f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
+            var panel = CreateOrnatePanel("MenuGridPanel", _menuDrawer.transform, 0.22f, 0.10f, 0.78f, 0.90f, true);
+            CreateOrnateHeader(panel.transform, "ELSAIDY  •  MENU", 0.02f, 0.89f, 0.98f, 0.975f);
+            CreateThemedButton(panel.transform, "X", 0.89f, 0.90f, 0.97f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
                 .onClick.AddListener(() => _menuDrawer.SetActive(false));
 
-            // GROWTH
-            var gLbl = CreateNormText(panel.transform, "◆  GROWTH", 0.06f, 0.865f, 0.94f, 0.905f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-            SilkroadTheme.ApplyHudTextStyle(gLbl, false);
-            AddDrawerBtn(panel.transform, "SKILLS (SKL)", 0.06f, 0.795f, 0.94f, 0.860f, () => { _menuDrawer.SetActive(false); ToggleSkillModal(); });
-            AddDrawerBtn(panel.transform, "INVENTORY (INV)", 0.06f, 0.722f, 0.94f, 0.787f, () => { _menuDrawer.SetActive(false); ToggleInvModal(); });
-            AddDrawerBtn(panel.transform, "CHARACTER (3D)", 0.06f, 0.649f, 0.94f, 0.714f, () => { _menuDrawer.SetActive(false); ToggleChar3dModal(); });
-            AddDrawerBtn(panel.transform, "ITEM MALL (F10)", 0.06f, 0.576f, 0.94f, 0.641f, () => { _menuDrawer.SetActive(false); ToggleMallModal(); }, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f));
-            AddDrawerBtn(panel.transform, "BERSERK", 0.06f, 0.503f, 0.94f, 0.568f, () => { _menuDrawer.SetActive(false); _world.ActivateZerk(); });
+            // Authentic 4x4 Silkroad Icon Grid (Media.pk2 ui/sro_menu/ sprites + micro-labels)
+            var tiles = new (string label, Func<Sprite> iconFn, Action onClick, bool gold)[]
+            {
+                // Row 1
+                ("CHARACTER", () => SilkroadTheme.MenuCharacterSprite, () => ToggleChar3dModal(), false),
+                ("INVENTORY", () => SilkroadTheme.MenuInventorySprite, () => ToggleInvModal(), false),
+                ("SKILLS (S)", () => SilkroadTheme.MenuSkillSprite, () => ToggleSkillModal(), false),
+                ("ALCHEMY (++)", () => SilkroadTheme.MenuAlchemySprite, () => ToggleAlchemyModal(), true),
+                // Row 2
+                ("STORAGE", () => SilkroadTheme.MenuStorageSprite, () => OpenStorageModal("npc_ch_warehouse"), false),
+                ("PETS & MOUNT", () => SilkroadTheme.MenuPetsSprite ?? SilkroadTheme.MenuHorseSprite, () => TogglePetsModal(), false),
+                ("UNIQUES", () => SilkroadTheme.MenuUniqueSprite, () => ToggleUniquesModal(), false),
+                ("ITEM MALL", () => SilkroadTheme.MenuMallSprite, () => ToggleMallModal(), true),
+                // Row 3
+                ("MACRO AUTO", () => SilkroadTheme.MenuAutoSprite, () => ToggleAutoConfigModal(), false),
+                ("JANGAN MAP", () => SilkroadTheme.MenuMapSprite, () => ToggleZoneMapModal(), false),
+                ("RETURN", () => SilkroadTheme.MenuReturnSprite, () => _world?.StartReturnScroll(), false),
+                ("BERSERK", () => SilkroadTheme.MenuBerserkSprite ?? SilkroadTheme.MediaZerkLitSprite, () => _world?.ActivateZerk(), false),
+                // Row 4
+                ("NEARBY NPC", () => SilkroadTheme.MenuNpcSprite, () =>
+                {
+                    var npc = _world?.FindNearestNpc(45f);
+                    if (npc != null) OpenNpcModal(npc);
+                    else ShowToast("No NPC nearby");
+                }, false),
+                ("SLEEP MODE", () => SilkroadTheme.MenuSleepSprite, () => _sleepOverlay?.SetActive(true), false),
+                ("SETTINGS", () => SilkroadTheme.MenuSettingsSprite, () => ToggleSettingsModal(), false),
+                ("SWITCH CHAR", () => SilkroadTheme.MenuLogoutSprite, () =>
+                {
+                    _world?.SwitchCharacter();
+                    ShowScreen(ScreenMode.CharSelect);
+                    LoadCharacters();
+                }, false),
+            };
 
-            // WORLD & AUTO
-            var wLbl = CreateNormText(panel.transform, "◆  WORLD & AUTO", 0.06f, 0.448f, 0.94f, 0.488f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-            SilkroadTheme.ApplyHudTextStyle(wLbl, false);
-            AddDrawerBtn(panel.transform, "JANGAN MAP", 0.06f, 0.378f, 0.94f, 0.443f, () => { _menuDrawer.SetActive(false); ToggleZoneMapModal(); });
-            AddDrawerBtn(panel.transform, "AUTO CONFIG", 0.06f, 0.305f, 0.94f, 0.370f, () => { _menuDrawer.SetActive(false); ToggleAutoConfigModal(); });
-            AddDrawerBtn(panel.transform, "NEARBY NPC", 0.06f, 0.232f, 0.94f, 0.297f, () =>
-            {
-                _menuDrawer.SetActive(false);
-                var npc = _world.FindNearestNpc(45f);
-                if (npc != null) OpenNpcModal(npc);
-                else ShowToast("No NPC nearby");
-            });
+            const float padX = 0.04f;
+            const float padTop = 0.865f;
+            const float padBot = 0.115f;
+            float cellW = (1f - padX * 2f) / 4f;
+            float cellH = (padTop - padBot) / 4f;
 
-            // SYSTEM
-            var sLbl = CreateNormText(panel.transform, "◆  SYSTEM", 0.06f, 0.178f, 0.94f, 0.218f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-            SilkroadTheme.ApplyHudTextStyle(sLbl, false);
-            AddDrawerBtn(panel.transform, "SETTINGS", 0.06f, 0.120f, 0.49f, 0.174f, () => { _menuDrawer.SetActive(false); ToggleSettingsModal(); });
-            AddDrawerBtn(panel.transform, "SLEEP", 0.51f, 0.120f, 0.94f, 0.174f, () => { _menuDrawer.SetActive(false); _sleepOverlay?.SetActive(true); });
-            AddDrawerBtn(panel.transform, "SWITCH CHAR", 0.06f, 0.042f, 0.49f, 0.104f, () =>
+            for (int i = 0; i < tiles.Length; i++)
             {
-                _menuDrawer.SetActive(false);
-                _world.SwitchCharacter();
-                ShowScreen(ScreenMode.CharSelect);
-                LoadCharacters();
-            });
-            AddDrawerBtn(panel.transform, "LOGOUT", 0.51f, 0.042f, 0.94f, 0.104f, () =>
-            {
-                _menuDrawer.SetActive(false);
-                OnLogoutClicked();
-            }, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText);
+                int col = i % 4;
+                int row = i / 4;
+                float x0 = padX + col * cellW + 0.008f;
+                float x1 = padX + (col + 1) * cellW - 0.008f;
+                float y1 = padTop - row * cellH - 0.010f;
+                float y0 = padTop - (row + 1) * cellH + 0.010f;
+
+                var t = tiles[i];
+                var btnGo = CreateOrnateSlot($"MTile_{i}", panel.transform, x0, y0, x1, y1, t.gold);
+                var btnImg = btnGo.GetComponent<Image>();
+                btnImg.raycastTarget = true;
+                var btn = btnGo.AddComponent<Button>();
+                Action cb = t.onClick;
+                btn.onClick.AddListener(() => { _menuDrawer.SetActive(false); cb?.Invoke(); });
+
+                var icoGo = CreateNormBox("Icon", btnGo.transform, 0.24f, 0.30f, 0.76f, 0.88f, Color.clear);
+                var ico = icoGo.GetComponent<Image>();
+                ico.preserveAspect = true;
+                ico.raycastTarget = false;
+                var sp = t.iconFn?.Invoke();
+                if (sp != null) { ico.sprite = sp; ico.color = Color.white; }
+                else { _menuTileFallbackIcons.Add((ico, t.iconFn)); }
+
+                var lbl = CreateNormText(btnGo.transform, t.label, 0.04f, 0.04f, 0.96f, 0.30f,
+                    10, t.gold ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+                lbl.raycastTarget = false;
+                SilkroadTheme.ApplyHudTextStyle(lbl, false);
+            }
+
+            // Bottom quick action bar with direct Logout button
+            CreateThemedButton(panel.transform, "LOGOUT TO LOGIN", 0.30f, 0.025f, 0.70f, 0.095f,
+                SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
+                .onClick.AddListener(() => { _menuDrawer.SetActive(false); OnLogoutClicked(); });
 
             _menuDrawer.SetActive(false);
         }
 
-        private void AddDrawerBtn(Transform parent, string label, float x0, float y0, float x1, float y1, Action onClick, Sprite sprite = null, Color? fg = null)
+        private readonly List<(Image img, Func<Sprite> getter)> _menuTileFallbackIcons = new List<(Image, Func<Sprite>)>();
+
+        private void RefreshMenuGridIcons()
         {
-            var b = CreateThemedButton(parent, label, x0, y0, x1, y1, sprite ?? SilkroadTheme.DarkButtonSprite, fg ?? SilkroadTheme.IvoryText, out _, 12);
-            b.onClick.AddListener(() => onClick?.Invoke());
+            for (int i = 0; i < _menuTileFallbackIcons.Count; i++)
+            {
+                var pair = _menuTileFallbackIcons[i];
+                if (pair.img == null) continue;
+                var sp = pair.getter?.Invoke();
+                if (sp != null) { pair.img.sprite = sp; pair.img.color = Color.white; }
+            }
         }
 
         private void ToggleMenuDrawer()
@@ -210,6 +255,7 @@ namespace Elsaidy.Sro.UI
             if (_menuDrawer == null) return;
             bool next = !_menuDrawer.activeSelf;
             CloseOtherModals(next ? _menuDrawer : null);
+            if (next) RefreshMenuGridIcons();
             _menuDrawer.SetActive(next);
         }
 

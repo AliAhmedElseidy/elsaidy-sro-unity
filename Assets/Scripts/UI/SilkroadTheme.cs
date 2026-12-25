@@ -60,11 +60,40 @@ namespace Elsaidy.Sro.UI
         public static Sprite MediaZerkLitSprite { get; private set; }
         public static Sprite MediaLoginBoxSprite { get; private set; }
         public static Sprite MediaLoginBtnSprite { get; private set; }
+
+        // Run #27 authentic Media.pk2 ui/sro_menu/ sprites
+        public static Sprite MenuCharacterSprite { get; private set; }
+        public static Sprite MenuInventorySprite { get; private set; }
+        public static Sprite MenuSkillSprite { get; private set; }
+        public static Sprite MenuAlchemySprite { get; private set; }
+        public static Sprite MenuStorageSprite { get; private set; }
+        public static Sprite MenuPetsSprite { get; private set; }
+        public static Sprite MenuHorseSprite { get; private set; }
+        public static Sprite MenuUniqueSprite { get; private set; }
+        public static Sprite MenuAutoSprite { get; private set; }
+        public static Sprite MenuMallSprite { get; private set; }
+        public static Sprite MenuMapSprite { get; private set; }
+        public static Sprite MenuReturnSprite { get; private set; }
+        public static Sprite MenuBerserkSprite { get; private set; }
+        public static Sprite MenuNpcSprite { get; private set; }
+        public static Sprite MenuSleepSprite { get; private set; }
+        public static Sprite MenuSettingsSprite { get; private set; }
+        public static Sprite MenuLogoutSprite { get; private set; }
+        public static Sprite AlcmSlotOpenSprite { get; private set; }
+        public static Sprite AlcmEffectSuccessSprite { get; private set; }
+        public static Sprite AlcmEffectFailSprite { get; private set; }
+        public static Sprite DeathBannerSprite { get; private set; }
+        public static Sprite OuterArrowLeftSprite { get; private set; }
+        public static Sprite OuterArrowRightSprite { get; private set; }
+        public static Sprite OuterBlackbarUpSprite { get; private set; }
+        public static Sprite OuterBlackbarDownSprite { get; private set; }
+        public static Sprite ReturnGaugeSprite { get; private set; }
+        public static Sprite ReturnGaugeBrightSprite { get; private set; }
         private static bool _mediaLoadStarted;
 
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null)
         {
-            if (cache == null || (_mediaLoadStarted && MediaPlayerFrameSprite != null)) return;
+            if (cache == null || (_mediaLoadStarted && MediaPlayerFrameSprite != null && MenuAlchemySprite != null)) return;
             _mediaLoadStarted = true;
             try
             {
@@ -89,6 +118,36 @@ namespace Elsaidy.Sro.UI
                 if (lw != null) MediaLoginBoxSprite = lw;
                 var lb = await cache.LoadSpriteAsync("ui/sro_ui/login_btn.png");
                 if (lb != null) MediaLoginBtnSprite = lb;
+
+                // Run #27 ui/sro_menu/ icons & frames
+                MenuCharacterSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_character.png") ?? MenuCharacterSprite;
+                MenuInventorySprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_inventory.png") ?? MenuInventorySprite;
+                MenuSkillSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_skill.png") ?? MenuSkillSprite;
+                MenuAlchemySprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_alchemy.png") ?? MenuAlchemySprite;
+                MenuStorageSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_storage.png") ?? MenuStorageSprite;
+                MenuPetsSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_pets.png") ?? MenuPetsSprite;
+                MenuHorseSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_horse.png") ?? MenuHorseSprite;
+                MenuUniqueSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_unique.png") ?? MenuUniqueSprite;
+                MenuAutoSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_auto.png") ?? MenuAutoSprite;
+                MenuMallSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_mall.png") ?? MenuMallSprite;
+                MenuMapSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_map.png") ?? MenuMapSprite;
+                MenuReturnSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_return.png") ?? MenuReturnSprite;
+                MenuBerserkSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_berserk.png") ?? MenuBerserkSprite;
+                MenuNpcSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_npc.png") ?? MenuNpcSprite;
+                MenuSleepSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_sleep.png") ?? MenuSleepSprite;
+                MenuSettingsSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_settings.png") ?? MenuSettingsSprite;
+                MenuLogoutSprite = await cache.LoadSpriteAsync("ui/sro_menu/menu_logout.png") ?? MenuLogoutSprite;
+                AlcmSlotOpenSprite = await cache.LoadSpriteAsync("ui/sro_menu/alcm_slot_open.png") ?? AlcmSlotOpenSprite;
+                AlcmEffectSuccessSprite = await cache.LoadSpriteAsync("ui/sro_menu/alcm_effect_success.png") ?? AlcmEffectSuccessSprite;
+                AlcmEffectFailSprite = await cache.LoadSpriteAsync("ui/sro_menu/alcm_effect_fail.png") ?? AlcmEffectFailSprite;
+                DeathBannerSprite = await cache.LoadSpriteAsync("ui/sro_menu/death_banner.png") ?? DeathBannerSprite;
+                OuterArrowLeftSprite = await cache.LoadSpriteAsync("ui/sro_menu/outer_arrow_left.png") ?? OuterArrowLeftSprite;
+                OuterArrowRightSprite = await cache.LoadSpriteAsync("ui/sro_menu/outer_arrow_right.png") ?? OuterArrowRightSprite;
+                OuterBlackbarUpSprite = await cache.LoadSpriteAsync("ui/sro_menu/outer_blackbar_up.png") ?? OuterBlackbarUpSprite;
+                OuterBlackbarDownSprite = await cache.LoadSpriteAsync("ui/sro_menu/outer_blackbar_down.png") ?? OuterBlackbarDownSprite;
+                ReturnGaugeSprite = await cache.LoadSpriteAsync("ui/sro_menu/return_gauge.png") ?? ReturnGaugeSprite;
+                ReturnGaugeBrightSprite = await cache.LoadSpriteAsync("ui/sro_menu/return_gauge_bright.png") ?? ReturnGaugeBrightSprite;
+
                 onLoaded?.Invoke();
             }
             catch { }

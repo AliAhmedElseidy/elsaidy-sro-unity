@@ -30,10 +30,16 @@ namespace Elsaidy.Sro.UI
         public static Sprite OrnatePanelSprite { get; private set; }
         public static Sprite OrnateHeaderSprite { get; private set; }
         public static Sprite GoldButtonSprite { get; private set; }
+        public static Sprite GoldButtonPressSprite { get; private set; }
         public static Sprite DarkButtonSprite { get; private set; }
         public static Sprite RedButtonSprite { get; private set; }
+        public static Sprite RedButtonPressSprite { get; private set; }
         public static Sprite TabActiveSprite { get; private set; }
         public static Sprite TabIdleSprite { get; private set; }
+        public static Sprite InputBoxSprite { get; private set; }
+        public static Sprite CloseButtonSprite { get; private set; }
+        public static Sprite CloseButtonPressSprite { get; private set; }
+        public static bool UsingMediaV30Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -91,12 +97,44 @@ namespace Elsaidy.Sro.UI
         public static Sprite ReturnGaugeBrightSprite { get; private set; }
         private static bool _mediaLoadStarted;
 
-        public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null)
+        public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
-            if (cache == null || (_mediaLoadStarted && MediaPlayerFrameSprite != null && MenuAlchemySprite != null)) return;
+            if (cache == null) return;
+            if (!forceReload && _mediaLoadStarted && UsingMediaV30Skins) return;
             _mediaLoadStarted = true;
             try
             {
+                // Run #30 Global Media.pk2 9-slice window/header/button/tab/close/input skins
+                var v30Win = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_window_frame.png", new Vector4(42, 42, 42, 42));
+                var v30Hdr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_header_bar.png", new Vector4(6, 4, 6, 4));
+                var v30Slot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_slot_frame.png", new Vector4(6, 4, 6, 4));
+                var v30SlotSel = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_slot_selected.png", new Vector4(6, 4, 6, 4));
+                var v30Inp = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_input_box.png", new Vector4(6, 4, 6, 4));
+                var v30BtnPri = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_btn_primary.png", new Vector4(10, 6, 10, 6));
+                var v30BtnPriP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_btn_primary_press.png", new Vector4(10, 6, 10, 6));
+                var v30BtnDark = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_login_btn.png", new Vector4(8, 6, 8, 6));
+                var v30BtnRed = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_btn_red.png", new Vector4(8, 6, 8, 6));
+                var v30BtnRedP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_btn_red_press.png", new Vector4(8, 6, 8, 6));
+                var v30TabOn = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_tab_on.png", new Vector4(10, 6, 10, 6));
+                var v30TabOff = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v30_tab_off.png", new Vector4(10, 6, 10, 6));
+                var v30Close = await cache.LoadSpriteAsync("ui/sro_ui/v30_btn_close.png");
+                var v30CloseP = await cache.LoadSpriteAsync("ui/sro_ui/v30_btn_close_press.png");
+
+                if (v30Win != null) { OrnatePanelSprite = v30Win; UsingMediaV30Skins = true; }
+                if (v30Hdr != null) OrnateHeaderSprite = v30Hdr;
+                if (v30Slot != null) OrnateSlotSprite = v30Slot;
+                if (v30SlotSel != null) OrnateSlotSelectedSprite = v30SlotSel;
+                if (v30Inp != null) InputBoxSprite = v30Inp;
+                if (v30BtnPri != null) GoldButtonSprite = v30BtnPri;
+                if (v30BtnPriP != null) GoldButtonPressSprite = v30BtnPriP;
+                if (v30BtnDark != null) DarkButtonSprite = v30BtnDark;
+                if (v30BtnRed != null) RedButtonSprite = v30BtnRed;
+                if (v30BtnRedP != null) RedButtonPressSprite = v30BtnRedP;
+                if (v30TabOn != null) TabActiveSprite = v30TabOn;
+                if (v30TabOff != null) TabIdleSprite = v30TabOff;
+                if (v30Close != null) CloseButtonSprite = v30Close;
+                if (v30CloseP != null) CloseButtonPressSprite = v30CloseP;
+
                 var pmi = await cache.LoadSpriteAsync("ui/sro_ui/pmi_window.png");
                 if (pmi != null) MediaPlayerFrameSprite = pmi;
                 var php = await cache.LoadSpriteAsync("ui/sro_ui/pmi_hp.png");

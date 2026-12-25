@@ -137,11 +137,11 @@ namespace Elsaidy.Sro.UI
         private void SyncPreview3DState()
         {
             if (_preview3D == null) return;
-            bool needSelect = _charPanel != null && _charPanel.activeSelf;
-            bool needCreate = _createCharPanel != null && _createCharPanel.activeSelf;
+            bool needSelectFallback = _charPanel != null && _charPanel.activeSelf && (_cache == null || !_cache.HasAnyBasePackInstalled());
+            bool needCreateFallback = _createCharPanel != null && _createCharPanel.activeSelf && (_cache == null || !_cache.HasAnyBasePackInstalled());
             bool needCharModal = _char3dModal != null && _char3dModal.activeSelf;
             bool needMallModal = _mallModal != null && _mallModal.activeSelf;
-            _preview3D.SetActive(needSelect || needCreate || needCharModal || needMallModal);
+            _preview3D.SetActive(needSelectFallback || needCreateFallback || needCharModal || needMallModal);
         }
 
         #region 1. Centered Ornate 4x4 Silkroad Icon Menu Grid
@@ -911,22 +911,46 @@ namespace Elsaidy.Sro.UI
             }
             else if (_settingsTab == "packs")
             {
-                PackInfoDto full = FindPack("jangan_full_v4");
-                PackInfoDto core = FindPack("jangan_core_v3");
-                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v4");
-                bool coreDone = _cache != null && _cache.IsPackInstalled("jangan_core_v3");
+                PackInfoDto basePack = FindPack("jangan_full_v5") ?? FindPack("jangan_full_v4");
+                string installedBase = _cache != null ? _cache.GetInstalledBasePackLabel() : "None";
+                bool baseDone = _cache != null && _cache.HasAnyBasePackInstalled();
+                string baseId = basePack != null ? basePack.id : "jangan_full_v5";
+                string baseSize = basePack != null ? $"{basePack.sizeBytes / (1024f * 1024f):F1} MB • {basePack.fileCount} files" : "350.0 MB";
 
-                string fullSize = full != null ? $"{full.sizeBytes / (1024f * 1024f):F1} MB • {full.fileCount} files" : "349.0 MB";
-                string coreSize = core != null ? $"{core.sizeBytes / (1024f * 1024f):F1} MB • {core.fileCount} files" : "61.9 MB";
+                AddPackCard(
+                    baseDone ? $"Base: {installedBase} (installed)" : $"Base: Jangan Full Pack v5 ({baseSize})",
+                    baseDone ? "INSTALLED" : "DOWNLOAD",
+                    0.67f, 0.93f, baseDone,
+                    () => StartPackDownloadFromSettings(baseId));
 
-                AddPackCard($"Jangan Unified Full Pack v4 ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, fullDone,
-                    () => StartPackDownloadFromSettings("jangan_full_v4"));
-                AddPackCard($"Jangan Core Pack v3 (Lite) ({coreSize})", coreDone ? "INSTALLED" : "DOWNLOAD", 0.36f, 0.63f, coreDone,
-                    () => StartPackDownloadFromSettings("jangan_core_v3"));
+                // Delta Patch card (e.g. ui_patch_v30 ~67 KB)
+                PatchInfoDto latestPatch = (_cachedManifest != null && _cachedManifest.patches != null && _cachedManifest.patches.Length > 0)
+                    ? _cachedManifest.patches[_cachedManifest.patches.Length - 1]
+                    : null;
+                if (latestPatch != null)
+                {
+                    bool pDone = _cache != null && _cache.IsPatchInstalled(latestPatch);
+                    string pSize = $"{Mathf.Max(1f, latestPatch.sizeBytes / 1024f):F0} KB • {latestPatch.fileCount} files";
+                    AddPackCard($"Delta: {latestPatch.name} ({pSize})", pDone ? "INSTALLED" : "UPDATE",
+                        0.37f, 0.63f, pDone,
+                        () => StartDeltaPatchFromSettings(latestPatch));
+                }
+                else
+                {
+                    bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
+                    AddPackCard("Delta: Media.pk2 UI Skin Patch v30 (~67 KB)", pDone ? "INSTALLED" : "UPDATE",
+                        0.37f, 0.63f, pDone,
+                        async () =>
+                        {
+                            _cachedManifest = await _cache.FetchPacksManifestAsync(true);
+                            if (_cachedManifest?.patches != null && _cachedManifest.patches.Length > 0)
+                                StartDeltaPatchFromSettings(_cachedManifest.patches[_cachedManifest.patches.Length - 1]);
+                        });
+                }
 
                 long bytes = _cache != null ? _cache.GetTotalCacheBytes() : 0;
-                var info = CreateNormText(_settingsBody, $"Local Cache: {bytes / (1024f * 1024f):F1} MB", 0.04f, 0.22f, 0.56f, 0.33f,
-                    13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 15);
+                var info = CreateNormText(_settingsBody, $"Local Cache: {bytes / (1024f * 1024f):F1} MB  |  Delta-patch ready", 0.04f, 0.22f, 0.58f, 0.33f,
+                    12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
                 SilkroadTheme.ApplyHudTextStyle(info, false);
                 _settingsDynamic.Add(info.gameObject);
 
@@ -1003,6 +1027,34 @@ namespace Elsaidy.Sro.UI
                 if (_cachedManifest.packs[i] != null && string.Equals(_cachedManifest.packs[i].id, id, StringComparison.OrdinalIgnoreCase))
                     return _cachedManifest.packs[i];
             return null;
+        }
+
+        private async void StartDeltaPatchFromSettings(PatchInfoDto patch)
+        {
+            if (_settingsPackDownloading || _cache == null || patch == null) return;
+            if (_cache.IsPatchInstalled(patch))
+            {
+                ShowToast($"{patch.name} already installed!");
+                return;
+            }
+            _settingsPackDownloading = true;
+            if (_settingsPackStatus != null) _settingsPackStatus.text = $"Patching {patch.name}...";
+            bool ok = await _cache.DownloadDeltaPatchAsync(patch, (pct, msg) =>
+            {
+                if (_settingsPackBarFill != null) SetBarFill(_settingsPackBarFill, pct);
+                if (_settingsPackStatus != null) _settingsPackStatus.text = msg;
+            }, () => false);
+            _settingsPackDownloading = false;
+            if (ok)
+            {
+                SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins, true);
+                ShowToast("UI Skin Patch applied!");
+            }
+            else
+            {
+                ShowToast("Delta patch failed");
+            }
+            if (_settingsModal != null && _settingsModal.activeSelf) RefreshSettingsModal();
         }
 
         private async void StartPackDownloadFromSettings(string packId)

@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #27** (`2026-12-25`)
+> Last updated: **Run #30** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -51,12 +51,13 @@
   - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
   - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
 - **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
-  - `jangan_full_v5.zip`: **2,877 files, `366,985,524` bytes (`349.98 MB`)**, `required: true` — unified full Jangan pack + Run #27: 44 authentic `Media.pk2` `ui/sro_menu/` assets (4×4 menu icons, Alchemy slot/FX sprites, outer cinematic brush bars, CS arrows, Return gauge, `death_banner.png`) + horse/pet SFX + all v4 assets.
+  - **`ui_patch_v30.zip` (Delta Patch v30)**: **21 files, `68,448` bytes (`66.8 KB`)**, `stamp: ui_patch_v30.done`, `required: true` — authentic `Media.pk2` stitched 9-slice window frame (`v30_window_frame.png`), embossed header bar (`v30_header_bar.png`), buttons/pressed states (`v30_btn_primary/secondary/red/login_btn`), tabs (`v30_tab_on/off`), close `[X]` (`v30_btn_close`), slot & input boxes. Extracted cleanly on top of existing base pack — existing `v2–v5` installs skip the 350 MB base pack completely!
+  - `jangan_full_v5.zip`: **2,877 files, `366,985,524` bytes (`349.98 MB`)**, `required: true` (permanent base pack) — unified full Jangan pack + Run #27: 44 authentic `Media.pk2` `ui/sro_menu/` assets + horse/pet SFX + all v4 assets.
   - `jangan_full_v4.zip`: **2,830 files, `365,957,454` bytes (`349.00 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v3.zip`: **2,827 files, `365,937,115` bytes (`348.98 MB`)**, kept on disk for backward compatibility.
   - `jangan_full_v2.zip`: **2,678 files, `305,403,723` bytes (`291.26 MB`)**, kept on disk for backward compatibility.
   - `jangan_core_v3.zip`: **1,863 files, `64,910,908` bytes (`61.90 MB`)**, `required: false` — lite fallback pack kept on disk for older APKs.
-  - `packs.json`: `version: 7`, lists `jangan_full_v5` (required) and `jangan_core_v3` (optional fallback).
+  - `packs.json`: `version: 8`, lists permanent base `jangan_full_v5`, optional `jangan_core_v3`, and `"patches": [ui_patch_v30]`.
   - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
 - **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
   - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).

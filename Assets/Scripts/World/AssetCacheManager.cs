@@ -23,10 +23,25 @@ namespace Elsaidy.Sro.World
     }
 
     [Serializable]
+    public class PatchInfoDto
+    {
+        public string id;
+        public string name;
+        public string description;
+        public string url;
+        public long sizeBytes;
+        public int fileCount;
+        public int version;
+        public string stamp;
+        public bool required;
+    }
+
+    [Serializable]
     public class PacksManifestDto
     {
         public int version;
         public PackInfoDto[] packs;
+        public PatchInfoDto[] patches;
     }
 
     /// <summary>
@@ -92,6 +107,157 @@ namespace Elsaidy.Sro.World
         public bool IsPackInstalled(string packId)
         {
             return !string.IsNullOrEmpty(packId) && HasStamp($"{packId}.done");
+        }
+
+        public bool IsPatchInstalled(PatchInfoDto patch)
+        {
+            if (patch == null) return true;
+            string st = !string.IsNullOrEmpty(patch.stamp) ? patch.stamp : $"{patch.id}.done";
+            return HasStamp(st);
+        }
+
+        public bool HasAnyBasePackInstalled()
+        {
+            return HasStamp("jangan_full_v5.done") || HasStamp("jangan_full_v4.done") || HasStamp("jangan_full_v3.done") || HasStamp("jangan_full_v2.done");
+        }
+
+        public string GetInstalledBasePackLabel()
+        {
+            if (HasStamp("jangan_full_v5.done")) return "Jangan Full Pack v5";
+            if (HasStamp("jangan_full_v4.done")) return "Jangan Full Pack v4";
+            if (HasStamp("jangan_full_v3.done")) return "Jangan Full Pack v3";
+            if (HasStamp("jangan_full_v2.done")) return "Jangan Full Pack v2";
+            if (HasStamp("jangan_core_v3.done")) return "Jangan Core Pack v3 (Lite)";
+            return "None";
+        }
+
+        public async Task<Sprite> LoadNineSliceSpriteAsync(string relativeAssetPath, Vector4 border)
+        {
+            if (string.IsNullOrEmpty(relativeAssetPath)) return null;
+            string cacheKey = $"{relativeAssetPath}#9s";
+            if (_spriteCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            string localPath = await EnsureFileAsync(relativeAssetPath);
+            if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath)) return null;
+            try
+            {
+                byte[] bytes = await Task.Run(() => File.ReadAllBytes(localPath));
+                if (bytes == null || bytes.Length == 0) return null;
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                if (!tex.LoadImage(bytes, false)) { Destroy(tex); return null; }
+                tex.Apply(false, true);
+                var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
+                    100f, 0, SpriteMeshType.FullRect, border);
+                _spriteCache[cacheKey] = sp;
+                return sp;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public async Task<bool> DownloadDeltaPatchAsync(
+            PatchInfoDto patch,
+            Action<float, string> onProgress = null,
+            Func<bool> isCancelled = null)
+        {
+            EnsureRoot();
+            if (patch == null || string.IsNullOrEmpty(patch.id) || string.IsNullOrEmpty(patch.url))
+                return false;
+            if (_activePackDownloads.Contains(patch.id))
+                return false;
+
+            _activePackDownloads.Add(patch.id);
+            string tmpZip = Path.Combine(CacheRoot, $"{patch.id}.zip.tmp");
+            try
+            {
+                if (!Directory.Exists(CacheRoot))
+                    Directory.CreateDirectory(CacheRoot);
+
+                float totalKb = Mathf.Max(1f, patch.sizeBytes / 1024f);
+                onProgress?.Invoke(0.05f, $"Downloading {patch.name} ({totalKb:F0} KB)...");
+
+                using (var req = new UnityWebRequest(patch.url, UnityWebRequest.kHttpVerbGET))
+                {
+                    req.downloadHandler = new DownloadHandlerFile(tmpZip) { removeFileOnAbort = true };
+                    req.timeout = 120;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone)
+                    {
+                        if (isCancelled != null && isCancelled()) { req.Abort(); return false; }
+                        float dl = Mathf.Clamp01(req.downloadProgress);
+                        onProgress?.Invoke(dl * 0.65f, $"Patching {patch.name}... {dl * 100f:F0}%");
+                        await Task.Yield();
+                    }
+                    if (req.result != UnityWebRequest.Result.Success || req.responseCode < 200 || req.responseCode >= 300)
+                    {
+                        onProgress?.Invoke(0f, $"Patch failed: {req.error}");
+                        return false;
+                    }
+                }
+
+                string extractError = null;
+                string rootFull = Path.GetFullPath(CacheRoot);
+                if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                    rootFull += Path.DirectorySeparatorChar;
+                string cacheRootCopy = CacheRoot;
+                int done = 0;
+
+                await Task.Run(() =>
+                {
+                    try
+                    {
+                        using (var archive = ZipFile.OpenRead(tmpZip))
+                        {
+                            for (int i = 0; i < archive.Entries.Count; i++)
+                            {
+                                var entry = archive.Entries[i];
+                                if (string.IsNullOrEmpty(entry.Name) || entry.FullName.EndsWith("/") || entry.FullName.EndsWith("\\"))
+                                    continue;
+                                string rel = CleanRelative(entry.FullName);
+                                if (string.IsNullOrEmpty(rel)) continue;
+                                string destPath = Path.Combine(cacheRootCopy, rel.Replace('/', Path.DirectorySeparatorChar));
+                                string destFull = Path.GetFullPath(destPath);
+                                if (!destFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) continue;
+                                string dir = Path.GetDirectoryName(destFull);
+                                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                                entry.ExtractToFile(destFull, true);
+                                done++;
+                            }
+                        }
+                    }
+                    catch (Exception ex) { extractError = ex.Message; }
+                });
+
+                if (!string.IsNullOrEmpty(extractError))
+                {
+                    onProgress?.Invoke(0f, $"Patch extract error: {extractError}");
+                    return false;
+                }
+
+                _spriteCache.Clear();
+                _knownMissing.Clear();
+                string st = !string.IsNullOrEmpty(patch.stamp) ? patch.stamp : $"{patch.id}.done";
+                WriteStamp(st);
+                onProgress?.Invoke(1f, $"{patch.name} installed ({done} files)!");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                onProgress?.Invoke(0f, $"Patch error: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                _activePackDownloads.Remove(patch.id);
+                try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+            }
         }
 
         public long GetTotalCacheBytes()

@@ -171,7 +171,12 @@ namespace Elsaidy.Sro.UI
         private bool _registerMode;
         private int _defaultQuestionId = 1;
 
-        // Char select widgets (Full-Screen 3D Character Select)
+        // Run #30 global Media.pk2 skin registry (auto-updates every window/header/slot/button/input/close [X] when v30 sprites load!)
+        private readonly List<(Image img, string role, Text txt, Button btn)> _skinnedUi = new List<(Image, string, Text, Button)>();
+        private GameObject _csFallbackBox;
+        private GameObject _ccFallbackBox;
+
+        // Char select widgets (Live 3D Jangan Stage!)
         private RawImage _csPreviewRaw;
         private Text _csInfoName;
         private Text _csInfoMeta;
@@ -557,6 +562,13 @@ namespace Elsaidy.Sro.UI
                 _lobbyArtRt.anchoredPosition = new Vector2(Mathf.Sin(t * 0.055f) * 16f, Mathf.Cos(t * 0.042f) * 8f);
             }
 
+            // Seamlessly drop the 2D silkroad backdrop the instant the live 3D Jangan plaza finishes streaming
+            if (_backdrop != null && _world != null && !_world.InWorld && _world.LobbyStage != WorldManager.LobbyStageMode.Off)
+            {
+                bool show2d = !_world.IsLobby3DReady;
+                if (_backdrop.activeSelf != show2d) _backdrop.SetActive(show2d);
+            }
+
             UpdateSystemsOverlays();
 
             if (_hudPanel != null && _hudPanel.activeSelf)
@@ -611,18 +623,39 @@ namespace Elsaidy.Sro.UI
         private void ShowScreen(ScreenMode mode)
         {
             bool isHud = mode == ScreenMode.Hud;
-            if (_backdrop != null) _backdrop.SetActive(!isHud);
+            bool hasBasePack = _cache != null && _cache.HasAnyBasePackInstalled();
+            bool useLive3D = !isHud && hasBasePack && (mode == ScreenMode.Login || mode == ScreenMode.CharSelect || mode == ScreenMode.CreateChar);
+
+            if (_backdrop != null)
+                _backdrop.SetActive(!isHud && !(useLive3D && _world != null && _world.IsLobby3DReady));
+
             _loginPanel.SetActive(mode == ScreenMode.Login);
             if (_patcherPanel != null) _patcherPanel.SetActive(mode == ScreenMode.Patcher);
             _charPanel.SetActive(mode == ScreenMode.CharSelect);
             if (_createCharPanel != null) _createCharPanel.SetActive(mode == ScreenMode.CreateChar);
             if (_staticHudRoot != null) _staticHudRoot.gameObject.SetActive(isHud);
             if (_dynamicHudRoot != null) _dynamicHudRoot.gameObject.SetActive(isHud);
+
+            if (_csFallbackBox != null) _csFallbackBox.SetActive(mode == ScreenMode.CharSelect && !hasBasePack);
+            if (_ccFallbackBox != null) _ccFallbackBox.SetActive(mode == ScreenMode.CreateChar && !hasBasePack);
+
             if (!isHud)
             {
-                LoadLobbyArtAsync(mode == ScreenMode.CharSelect || mode == ScreenMode.CreateChar
-                    ? "ui/sro_art/charselect_bg.jpg"
-                    : "ui/sro_art/login_bg.jpg");
+                if (!hasBasePack || !(_world != null && _world.IsLobby3DReady))
+                {
+                    LoadLobbyArtAsync(mode == ScreenMode.CharSelect || mode == ScreenMode.CreateChar
+                        ? "ui/sro_art/charselect_bg.jpg"
+                        : "ui/sro_art/login_bg.jpg");
+                }
+                if (useLive3D && _world != null)
+                {
+                    var stage = mode == ScreenMode.Login
+                        ? WorldManager.LobbyStageMode.LoginOrbit
+                        : mode == ScreenMode.CreateChar
+                            ? WorldManager.LobbyStageMode.CreateHero
+                            : WorldManager.LobbyStageMode.CharHero;
+                    _world.EnterLobby3DStage(stage);
+                }
                 CloseOtherModals(null);
                 if (_chatDrawer != null) _chatDrawer.SetActive(false);
                 if (_sleepOverlay != null) _sleepOverlay.SetActive(false);
@@ -965,22 +998,28 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 12);
             logoutBtn.onClick.AddListener(OnLogoutClicked);
 
-            // Large centered 3D Character Viewport (drag-to-rotate)
-            var csStage = CreateOrnateSlot("CenterStage3D", _charPanel.transform, 0.25f, 0.155f, 0.75f, 0.89f, true);
-            var csSpot = CreateNormBox("Spotlight", csStage.transform, 0.015f, 0.015f, 0.985f, 0.985f, Color.white).GetComponent<Image>();
-            csSpot.sprite = SilkroadTheme.SpotlightBgSprite;
+            // Transparent open-center drag surface rotating the live 3D hero standing DIRECTLY on Jangan Plaza!
+            var csDragZone = CreateNormBox("CenterDrag3D", _charPanel.transform, 0.20f, 0.14f, 0.76f, 0.90f, Color.clear);
+            csDragZone.GetComponent<Image>().raycastTarget = true;
+            var csDrag = csDragZone.AddComponent<LobbyHeroDragHandler>();
+            csDrag.World = _world;
+            csDrag.FallbackPreview = _preview3D;
+            var csHint = CreateNormText(_charPanel.transform, "Drag to rotate  •  Use < > to switch", 0.25f, 0.14f, 0.75f, 0.185f,
+                10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
+            SilkroadTheme.ApplyHudTextStyle(csHint, true);
+
+            // First-launch fallback preview ONLY when base pack is not yet downloaded
+            _csFallbackBox = CreateOrnateSlot("CsFallback3D", _charPanel.transform, 0.28f, 0.19f, 0.72f, 0.87f, true);
             var csRawGo = new GameObject("CsPreviewRaw");
-            csRawGo.transform.SetParent(csStage.transform, false);
+            csRawGo.transform.SetParent(_csFallbackBox.transform, false);
             _csPreviewRaw = csRawGo.AddComponent<RawImage>();
             _csPreviewRaw.raycastTarget = true;
             if (_preview3D != null && _preview3D.Texture != null)
                 _csPreviewRaw.texture = _preview3D.Texture;
             SetAnchors(_csPreviewRaw.rectTransform, 0.02f, 0.02f, 0.98f, 0.98f);
-            var csDrag = csRawGo.AddComponent<PreviewDragHandler>();
-            csDrag.Preview = _preview3D;
-            var csHint = CreateNormText(csStage.transform, "Drag to rotate  •  Use < > to switch", 0.05f, 0.015f, 0.95f, 0.075f,
-                10, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
-            SilkroadTheme.ApplyHudTextStyle(csHint, true);
+            var fbDrag = csRawGo.AddComponent<PreviewDragHandler>();
+            fbDrag.Preview = _preview3D;
+            _csFallbackBox.SetActive(false);
 
             // Left / Right "<" and ">" arrows cycling characters smoothly
             var prevBtn = CreateThemedButton(_charPanel.transform, "<", 0.12f, 0.44f, 0.20f, 0.58f,
@@ -1026,54 +1065,63 @@ namespace Elsaidy.Sro.UI
 
         private void BuildCreateCharPanel()
         {
+            // Live 3D Create Character: hero stands directly on the left side of sunlit Jangan Plaza!
             _createCharPanel = CreateNormBox("CreateCharPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
-            var card = CreateOrnatePanel("Card", _createCharPanel.transform, 0.12f, 0.08f, 0.88f, 0.92f, true);
-            CreateOrnateHeader(card.transform, "CREATE CHARACTER", 0.02f, 0.88f, 0.98f, 0.975f);
 
-            // Live 3D rotating Character + Weapon preview with spotlight backdrop
-            var previewBox = CreateOrnateSlot("Preview3DBox", card.transform, 0.04f, 0.14f, 0.40f, 0.855f, true);
-            var spotImg = CreateNormBox("Spotlight", previewBox.transform, 0.02f, 0.02f, 0.98f, 0.98f, Color.white).GetComponent<Image>();
-            spotImg.sprite = SilkroadTheme.SpotlightBgSprite;
+            // Transparent drag-to-rotate zone over the live 3D hero (NO grey box!)
+            var ccDragZone = CreateNormBox("CcDragZone", _createCharPanel.transform, 0.02f, 0.06f, 0.46f, 0.92f, Color.clear);
+            ccDragZone.GetComponent<Image>().raycastTarget = true;
+            var ccDrag = ccDragZone.AddComponent<LobbyHeroDragHandler>();
+            ccDrag.World = _world;
+            ccDrag.FallbackPreview = _preview3D;
+            var ccHint = CreateNormText(_createCharPanel.transform, "Drag character to rotate", 0.04f, 0.04f, 0.44f, 0.095f,
+                10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
+            SilkroadTheme.ApplyHudTextStyle(ccHint, true);
+
+            // First-launch fallback preview ONLY when base pack is not yet cached
+            _ccFallbackBox = CreateOrnateSlot("Preview3DBox", _createCharPanel.transform, 0.05f, 0.14f, 0.44f, 0.86f, true);
             var rawGo = new GameObject("PreviewRaw");
-            rawGo.transform.SetParent(previewBox.transform, false);
+            rawGo.transform.SetParent(_ccFallbackBox.transform, false);
             _ccPreviewRaw = rawGo.AddComponent<RawImage>();
             _ccPreviewRaw.raycastTarget = true;
             if (_preview3D != null && _preview3D.Texture != null)
                 _ccPreviewRaw.texture = _preview3D.Texture;
             SetAnchors(_ccPreviewRaw.rectTransform, 0.03f, 0.03f, 0.97f, 0.97f);
-            var ccDrag = rawGo.AddComponent<PreviewDragHandler>();
-            ccDrag.Preview = _preview3D;
-            var ccHint = CreateNormText(previewBox.transform, "Drag to rotate", 0.06f, 0.02f, 0.94f, 0.10f,
-                10, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
-            SilkroadTheme.ApplyHudTextStyle(ccHint, true);
+            var fbDrag = rawGo.AddComponent<PreviewDragHandler>();
+            fbDrag.Preview = _preview3D;
+            _ccFallbackBox.SetActive(false);
 
-            _ccNameInput = CreateNormInputField(card.transform, "Character Name", false, 0.44f, 0.72f, 0.96f, 0.84f);
-            var raceBtn = CreateThemedButton(card.transform, "RACE: CHINESE", 0.44f, 0.58f, 0.69f, 0.69f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _ccRaceText, 12);
+            // Right-side compact Media.pk2-skinned customization panel
+            var card = CreateOrnatePanel("Card", _createCharPanel.transform, 0.48f, 0.09f, 0.96f, 0.91f, true);
+            CreateOrnateHeader(card.transform, "CREATE CHARACTER", 0.03f, 0.875f, 0.97f, 0.972f);
+
+            _ccNameInput = CreateNormInputField(card.transform, "Character Name", false, 0.06f, 0.72f, 0.94f, 0.84f);
+            var raceBtn = CreateThemedButton(card.transform, "RACE: CHINESE", 0.06f, 0.58f, 0.48f, 0.69f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _ccRaceText, 12);
             raceBtn.onClick.AddListener(() => { _ccRace = _ccRace == "chinese" ? "european" : "chinese"; _ccStyleIdx = 0; _ccWeaponIdx = 0; RefreshCreateCharUi(); });
-            var genderBtn = CreateThemedButton(card.transform, "GENDER: MALE", 0.71f, 0.58f, 0.96f, 0.69f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _ccGenderText, 12);
+            var genderBtn = CreateThemedButton(card.transform, "GENDER: MALE", 0.52f, 0.58f, 0.94f, 0.69f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _ccGenderText, 12);
             genderBtn.onClick.AddListener(() => { _ccGender = _ccGender == "male" ? "female" : "male"; _ccStyleIdx = 0; RefreshCreateCharUi(); });
 
-            CreateThemedButton(card.transform, "<", 0.44f, 0.44f, 0.51f, 0.55f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
+            CreateThemedButton(card.transform, "<", 0.06f, 0.44f, 0.16f, 0.55f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
                 .onClick.AddListener(() => { _ccStyleIdx--; RefreshCreateCharUi(); });
-            _ccStyleText = CreateNormText(card.transform, "Style", 0.52f, 0.44f, 0.88f, 0.55f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
-            CreateThemedButton(card.transform, ">", 0.89f, 0.44f, 0.96f, 0.55f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
+            _ccStyleText = CreateNormText(card.transform, "Style", 0.18f, 0.44f, 0.82f, 0.55f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
+            CreateThemedButton(card.transform, ">", 0.84f, 0.44f, 0.94f, 0.55f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
                 .onClick.AddListener(() => { _ccStyleIdx++; RefreshCreateCharUi(); });
 
-            var armorBtn = CreateThemedButton(card.transform, "ARMOR: HEAVY", 0.44f, 0.30f, 0.69f, 0.41f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _ccArmorText, 12);
+            var armorBtn = CreateThemedButton(card.transform, "ARMOR: HEAVY", 0.06f, 0.30f, 0.48f, 0.41f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _ccArmorText, 12);
             armorBtn.onClick.AddListener(() => { _ccArmorIdx = (_ccArmorIdx + 1) % ArmorClasses.Length; RefreshCreateCharUi(); });
-            CreateThemedButton(card.transform, "<", 0.71f, 0.30f, 0.76f, 0.41f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
+            CreateThemedButton(card.transform, "<", 0.52f, 0.30f, 0.60f, 0.41f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
                 .onClick.AddListener(() => { _ccWeaponIdx--; RefreshCreateCharUi(); });
-            _ccWeaponText = CreateNormText(card.transform, "sword", 0.77f, 0.30f, 0.90f, 0.41f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 15);
-            CreateThemedButton(card.transform, ">", 0.91f, 0.30f, 0.96f, 0.41f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
+            _ccWeaponText = CreateNormText(card.transform, "sword", 0.61f, 0.30f, 0.85f, 0.41f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 14);
+            CreateThemedButton(card.transform, ">", 0.86f, 0.30f, 0.94f, 0.41f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _)
                 .onClick.AddListener(() => { _ccWeaponIdx++; RefreshCreateCharUi(); });
 
-            CreateThemedButton(card.transform, "CREATE", 0.44f, 0.14f, 0.69f, 0.26f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _)
+            CreateThemedButton(card.transform, "CREATE", 0.06f, 0.13f, 0.48f, 0.25f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _)
                 .onClick.AddListener(OnSubmitCreateCharClicked);
-            CreateThemedButton(card.transform, "BACK", 0.71f, 0.14f, 0.96f, 0.26f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(card.transform, "BACK", 0.52f, 0.13f, 0.94f, 0.25f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => { ShowScreen(ScreenMode.CharSelect); LoadCharacters(); });
 
-            _ccStatusText = CreateNormText(card.transform, string.Empty, 0.04f, 0.03f, 0.96f, 0.11f,
-                13, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 16);
+            _ccStatusText = CreateNormText(card.transform, string.Empty, 0.06f, 0.03f, 0.94f, 0.11f,
+                12, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 15);
             _createCharPanel.SetActive(false);
         }
 
@@ -1737,7 +1785,9 @@ namespace Elsaidy.Sro.UI
 
         private void ProceedAfterAuth()
         {
-            if (_janganLoader != null && _cache != null && !_cache.HasStamp(JanganWorldLoader.PatchStampName))
+            // Smart Base + Delta Patcher: skips 350 MB base pack if v2/v3/v4/v5 already installed, pulls ONLY tiny delta patches!
+            bool needInstall = _cache != null && (!_cache.HasAnyBasePackInstalled() || !_cache.HasStamp(JanganWorldLoader.LatestDeltaStampName));
+            if (_janganLoader != null && needInstall)
                 StartFirstLaunchPatcher();
             else { ShowScreen(ScreenMode.CharSelect); LoadCharacters(); }
         }
@@ -1759,7 +1809,7 @@ namespace Elsaidy.Sro.UI
             finally { _patcherRunning = false; }
             if (!_patcherCancelled)
             {
-                SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
+                SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins, true);
                 ShowScreen(ScreenMode.CharSelect);
                 LoadCharacters();
             }
@@ -1897,8 +1947,95 @@ namespace Elsaidy.Sro.UI
                 _csArrowRightImg.color = Color.white;
                 if (_csArrowRightLbl != null) _csArrowRightLbl.text = "";
             }
+            // Globally apply authentic Media.pk2 9-slice window/header/slot/button/tab/close/input skins
+            for (int i = _skinnedUi.Count - 1; i >= 0; i--)
+            {
+                var entry = _skinnedUi[i];
+                if (entry.img == null) { _skinnedUi.RemoveAt(i); continue; }
+                ApplyRoleSkin(entry.img, entry.role, entry.txt, entry.btn);
+            }
             RefreshMenuGridIcons();
             RefreshHud();
+        }
+
+        private static void ApplyRoleSkin(Image img, string role, Text txt, Button btn)
+        {
+            if (img == null) return;
+            switch (role)
+            {
+                case "panel":
+                    img.sprite = SilkroadTheme.OrnatePanelSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "header":
+                    img.sprite = SilkroadTheme.OrnateHeaderSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "slot":
+                    img.sprite = SilkroadTheme.OrnateSlotSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "slot_sel":
+                    img.sprite = SilkroadTheme.OrnateSlotSelectedSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "input":
+                    if (SilkroadTheme.InputBoxSprite != null)
+                    {
+                        img.sprite = SilkroadTheme.InputBoxSprite;
+                        img.type = Image.Type.Sliced;
+                    }
+                    break;
+                case "btn_gold":
+                    img.sprite = SilkroadTheme.GoldButtonSprite;
+                    img.type = Image.Type.Sliced;
+                    if (SilkroadTheme.UsingMediaV30Skins && txt != null)
+                    {
+                        txt.color = SilkroadTheme.IvoryText;
+                        SilkroadTheme.ApplyHudTextStyle(txt, true);
+                    }
+                    if (btn != null && SilkroadTheme.GoldButtonPressSprite != null)
+                    {
+                        var st = btn.spriteState; st.pressedSprite = SilkroadTheme.GoldButtonPressSprite;
+                        btn.transition = Selectable.Transition.SpriteSwap; btn.spriteState = st;
+                    }
+                    break;
+                case "btn_dark":
+                    img.sprite = SilkroadTheme.DarkButtonSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "btn_red":
+                    img.sprite = SilkroadTheme.RedButtonSprite;
+                    img.type = Image.Type.Sliced;
+                    if (btn != null && SilkroadTheme.RedButtonPressSprite != null)
+                    {
+                        var st = btn.spriteState; st.pressedSprite = SilkroadTheme.RedButtonPressSprite;
+                        btn.transition = Selectable.Transition.SpriteSwap; btn.spriteState = st;
+                    }
+                    break;
+                case "tab_on":
+                    img.sprite = SilkroadTheme.TabActiveSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "tab_off":
+                    img.sprite = SilkroadTheme.TabIdleSprite;
+                    img.type = Image.Type.Sliced;
+                    break;
+                case "btn_close":
+                    if (SilkroadTheme.CloseButtonSprite != null)
+                    {
+                        img.sprite = SilkroadTheme.CloseButtonSprite;
+                        img.type = Image.Type.Simple;
+                        img.preserveAspect = true;
+                        if (txt != null) txt.text = string.Empty;
+                        if (btn != null && SilkroadTheme.CloseButtonPressSprite != null)
+                        {
+                            var st = btn.spriteState; st.pressedSprite = SilkroadTheme.CloseButtonPressSprite;
+                            btn.transition = Selectable.Transition.SpriteSwap; btn.spriteState = st;
+                        }
+                    }
+                    break;
+            }
         }
 
         private void AddMicroLabel(Transform parent, string text, float x0, float y0, float x1, float y1)
@@ -1919,8 +2056,11 @@ namespace Elsaidy.Sro.UI
             if (_ccStyleText != null) _ccStyleText.text = FormatHumanStyleName(styles[_ccStyleIdx]);
             if (_ccArmorText != null) _ccArmorText.text = $"ARMOR: {ArmorClasses[_ccArmorIdx].ToUpperInvariant()}";
             if (_ccWeaponText != null) _ccWeaponText.text = FormatHumanWeaponName(weapons[_ccWeaponIdx]);
-            // Immediately dress 3D preview in selected Armor (Heavy/Light/Clothes) + Weapon, facing camera!
-            if (_preview3D != null) _preview3D.ShowSelection(styles[_ccStyleIdx], ArmorClasses[_ccArmorIdx], weapons[_ccWeaponIdx]);
+            // Immediately dress 3D hero directly in Jangan Plaza (fallback to previewRT only before base pack downloads!)
+            if (_cache != null && _cache.HasAnyBasePackInstalled() && _world != null)
+                _world.ShowLobbyHeroSelection(styles[_ccStyleIdx], ArmorClasses[_ccArmorIdx], weapons[_ccWeaponIdx]);
+            else if (_preview3D != null)
+                _preview3D.ShowSelection(styles[_ccStyleIdx], ArmorClasses[_ccArmorIdx], weapons[_ccWeaponIdx]);
         }
 
         private void OnSubmitCreateCharClicked()
@@ -1991,23 +2131,24 @@ namespace Elsaidy.Sro.UI
             if (_csHpText != null) _csHpText.text = $"HP  {sel.hp:N0}";
             if (_csMpText != null) _csMpText.text = $"MP  {sel.mp:N0}";
 
-            if (_preview3D != null)
+            bool useLive3D = _cache != null && _cache.HasAnyBasePackInstalled() && _world != null;
+            var cachedEq = WorldManager.LoadEquippedLoadoutCache(sel.name);
+            string gender = string.IsNullOrEmpty(sel.gender)
+                ? (sel.style != null && sel.style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0 ? "female" : "male")
+                : sel.gender;
+            string defWep = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "eu_sword" : "sword";
+
+            if (useLive3D)
+            {
+                if (cachedEq != null) _world.ShowLobbyHero(sel.style, gender, cachedEq);
+                else _world.ShowLobbyHeroSelection(sel.style, "heavy", defWep);
+            }
+            else if (_preview3D != null)
             {
                 if (_csPreviewRaw != null && _preview3D.Texture != null)
                     _csPreviewRaw.texture = _preview3D.Texture;
-                var cachedEq = WorldManager.LoadEquippedLoadoutCache(sel.name);
-                if (cachedEq != null)
-                {
-                    string g = string.IsNullOrEmpty(sel.gender)
-                        ? (sel.style != null && sel.style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0 ? "female" : "male")
-                        : sel.gender;
-                    _preview3D.ShowEquipped(sel.style, g, cachedEq);
-                }
-                else
-                {
-                    string defWep = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "eu_sword" : "sword";
-                    _preview3D.ShowSelection(sel.style, "heavy", defWep);
-                }
+                if (cachedEq != null) _preview3D.ShowEquipped(sel.style, gender, cachedEq);
+                else _preview3D.ShowSelection(sel.style, "heavy", defWep);
             }
         }
 
@@ -2642,6 +2783,7 @@ namespace Elsaidy.Sro.UI
             img.sprite = SilkroadTheme.OrnatePanelSprite;
             img.type = Image.Type.Sliced;
             img.raycastTarget = raycastTarget;
+            _skinnedUi.Add((img, "panel", null, null));
             return go;
         }
 
@@ -2651,6 +2793,7 @@ namespace Elsaidy.Sro.UI
             var img = go.GetComponent<Image>();
             img.sprite = SilkroadTheme.OrnateHeaderSprite;
             img.type = Image.Type.Sliced;
+            _skinnedUi.Add((img, "header", null, null));
             var txt = CreateNormText(go.transform, title, 0.04f, 0.06f, 0.96f, 0.94f, 18, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 11, 24);
             SilkroadTheme.ApplyHudTextStyle(txt, true);
             return txt;
@@ -2662,6 +2805,7 @@ namespace Elsaidy.Sro.UI
             var img = go.GetComponent<Image>();
             img.sprite = selected ? SilkroadTheme.OrnateSlotSelectedSprite : SilkroadTheme.OrnateSlotSprite;
             img.type = Image.Type.Sliced;
+            _skinnedUi.Add((img, selected ? "slot_sel" : "slot", null, null));
             return go;
         }
 
@@ -2677,13 +2821,29 @@ namespace Elsaidy.Sro.UI
             btn.targetGraphic = img;
             textComp = CreateNormText(go.transform, label, 0.05f, 0.08f, 0.95f, 0.92f, fontSize, fg, TextAnchor.MiddleCenter, FontStyle.Bold, 8, fontSize + 6);
             if (fg.r + fg.g + fg.b > 1.2f) SilkroadTheme.ApplyHudTextStyle(textComp, false);
+
+            string role = null;
+            if (label == "X") role = "btn_close";
+            else if (sprite == SilkroadTheme.GoldButtonSprite) role = "btn_gold";
+            else if (sprite == SilkroadTheme.DarkButtonSprite) role = "btn_dark";
+            else if (sprite == SilkroadTheme.RedButtonSprite) role = "btn_red";
+            else if (sprite == SilkroadTheme.TabActiveSprite) role = "tab_on";
+            else if (sprite == SilkroadTheme.TabIdleSprite) role = "tab_off";
+            if (role != null)
+            {
+                _skinnedUi.Add((img, role, textComp, btn));
+                ApplyRoleSkin(img, role, textComp, btn);
+            }
             return btn;
         }
 
         private InputField CreateNormInputField(Transform parent, string placeholder, bool password, float minX, float minY, float maxX, float maxY)
         {
             var go = CreateOrnateSlot("Input_" + placeholder, parent, minX, minY, maxX, maxY, false);
-            go.GetComponent<Image>().raycastTarget = true;
+            var bg = go.GetComponent<Image>();
+            bg.raycastTarget = true;
+            _skinnedUi.Add((bg, "input", null, null));
+            if (SilkroadTheme.InputBoxSprite != null) ApplyRoleSkin(bg, "input", null, null);
             var input = go.AddComponent<InputField>();
             input.textComponent = CreateNormText(go.transform, string.Empty, 0.04f, 0.08f, 0.96f, 0.92f, 18, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 14, 24);
             input.placeholder = CreateNormText(go.transform, placeholder, 0.04f, 0.08f, 0.96f, 0.92f, 18, SilkroadTheme.MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, 14, 24);
@@ -2825,6 +2985,23 @@ namespace Elsaidy.Sro.UI
         {
             if (Preview != null)
                 Preview.AddYaw(-eventData.delta.x * 0.45f);
+        }
+    }
+
+    /// <summary>
+    /// Rotates the live 3D hero standing directly on Jangan Town Plaza during Character Select / Create.
+    /// Falls back to CharacterPreview3D before base pack finishes downloading.
+    /// </summary>
+    public class LobbyHeroDragHandler : MonoBehaviour, IDragHandler
+    {
+        public WorldManager World;
+        public CharacterPreview3D FallbackPreview;
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (World != null && World.LobbyStage != WorldManager.LobbyStageMode.Off)
+                World.AddLobbyHeroYaw(-eventData.delta.x * 0.45f);
+            else if (FallbackPreview != null)
+                FallbackPreview.AddYaw(-eventData.delta.x * 0.45f);
         }
     }
 }

@@ -258,6 +258,20 @@ namespace Elsaidy.Sro.World
         private bool _wasInJanganWalls;
         private bool _hasWallState;
 
+        // Run #30 Live 3D Jangan Lobby Stage (Login orbit + CharSelect / CreateChar hero directly on Jangan Plaza!)
+        public enum LobbyStageMode { Off, LoginOrbit, CharHero, CreateHero }
+        public static readonly Vector3 LobbyPlazaAnchor = new Vector3(9649.35f, -4.85f, 1645.35f);
+        public LobbyStageMode LobbyStage { get; private set; } = LobbyStageMode.Off;
+        public bool IsLobby3DReady => _janganLoader != null && _janganLoader.CenterChunkReady;
+
+        private GameObject _lobbyHeroRoot;
+        private CharacterVisualComposer _lobbyHeroComposer;
+        private string _lobbyHeroStyle;
+        private string _lobbyHeroGender = "male";
+        private float _lobbyHeroYawDeg = 162f;
+        private float _lobbyOrbitYawDeg = 18f;
+        private int _lobbyHeroLoadVersion;
+
         private Shader _cachedShader;
 
         public void Initialize(SroWsClient ws, TouchControls controls, AssetCacheManager cache = null, JanganWorldLoader janganLoader = null)
@@ -324,9 +338,18 @@ namespace Elsaidy.Sro.World
             if (_groundPlane != null)
                 _groundPlane.SetActive(false);
 
-            // Snap player & entities onto authentic Jangan terrain surface immediately
-            SnapEntitiesToTerrain();
-            SnapCameraToTarget();
+            // Snap player & entities (or live 3D lobby hero) onto authentic Jangan terrain surface immediately
+            if (InWorld)
+            {
+                SnapEntitiesToTerrain();
+                SnapCameraToTarget();
+            }
+            else if (_lobbyHeroRoot != null)
+            {
+                float gy = ResolveGroundY(LobbyPlazaAnchor.x, LobbyPlazaAnchor.z, LobbyPlazaAnchor.y);
+                _lobbyHeroRoot.transform.position = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
+            }
+            OnWorldStateChanged?.Invoke();
         }
 
         private static readonly RaycastHit[] _groundHits = new RaycastHit[16];
@@ -431,7 +454,16 @@ namespace Elsaidy.Sro.World
 
         private void Update()
         {
-            if (!InWorld) return;
+            if (!InWorld)
+            {
+                if (LobbyStage != LobbyStageMode.Off)
+                {
+                    if (LobbyStage == LobbyStageMode.LoginOrbit)
+                        _lobbyOrbitYawDeg = (_lobbyOrbitYawDeg + 6.0f * Time.unscaledDeltaTime) % 360f;
+                    _janganLoader?.UpdateStreaming(LobbyPlazaAnchor);
+                }
+                return;
+            }
 
             float dt = Time.deltaTime;
             TickCooldownsAndZerk(dt);
@@ -441,6 +473,161 @@ namespace Elsaidy.Sro.World
             UpdateTargetRing();
             StepAutoHunt(dt);
             _janganLoader?.UpdateStreaming(SelfPosition);
+        }
+
+        public void EnterLobby3DStage(LobbyStageMode mode)
+        {
+            if (_cache == null || _janganLoader == null || !_cache.HasAnyBasePackInstalled())
+            {
+                LobbyStage = LobbyStageMode.Off;
+                return;
+            }
+            LobbyStage = mode;
+            EnsureLightingAndCamera();
+            EnsureAudioAndVfx();
+            _vfx?.EnsureSilkroadSkyDome(_mainCam);
+
+            if (_lobbyHeroRoot != null)
+                _lobbyHeroRoot.SetActive(mode == LobbyStageMode.CharHero || mode == LobbyStageMode.CreateHero);
+
+            // Stream Jangan Town Plaza seamlessly (no-op if already loaded!)
+            _ = _janganLoader.LoadZoneAsync("jangan_province", LobbyPlazaAnchor);
+            SnapLobbyCameraImmediate();
+        }
+
+        public void ExitLobby3DStage(bool unloadTerrain)
+        {
+            LobbyStage = LobbyStageMode.Off;
+            _lobbyHeroLoadVersion++;
+            if (_lobbyHeroRoot != null)
+            {
+                Destroy(_lobbyHeroRoot);
+                _lobbyHeroRoot = null;
+            }
+            _lobbyHeroComposer = null;
+            _lobbyHeroStyle = null;
+            if (unloadTerrain)
+                _janganLoader?.Unload();
+        }
+
+        public void AddLobbyHeroYaw(float deltaDeg)
+        {
+            _lobbyHeroYawDeg += deltaDeg;
+            if (_lobbyHeroRoot != null)
+                _lobbyHeroRoot.transform.localRotation = Quaternion.Euler(0f, _lobbyHeroYawDeg, 0f);
+        }
+
+        public void ShowLobbyHeroSelection(string style, string armorClass, string weaponId)
+        {
+            string gender = (!string.IsNullOrEmpty(style) && style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0)
+                ? "female"
+                : "male";
+            string racePrefix = (!string.IsNullOrEmpty(style) && style.StartsWith("europe", StringComparison.OrdinalIgnoreCase))
+                ? "eu_"
+                : "";
+            string ac = string.IsNullOrEmpty(armorClass) ? "heavy" : armorClass.ToLowerInvariant();
+            if (ac != "heavy" && ac != "light" && ac != "clothes") ac = "heavy";
+            string pfx = $"{racePrefix}{ac}_01";
+            var eq = new EquipSlotsDto
+            {
+                head = new InvItemDto { itemId = $"{pfx}_head", qty = 1 },
+                shoulder = new InvItemDto { itemId = $"{pfx}_shoulder", qty = 1 },
+                chest = new InvItemDto { itemId = $"{pfx}_chest", qty = 1 },
+                gloves = new InvItemDto { itemId = $"{pfx}_gloves", qty = 1 },
+                pants = new InvItemDto { itemId = $"{pfx}_pants", qty = 1 },
+                boots = new InvItemDto { itemId = $"{pfx}_boots", qty = 1 },
+                weapon = string.IsNullOrEmpty(weaponId) ? null : new InvItemDto { itemId = weaponId, qty = 1 }
+            };
+            ShowLobbyHero(style, gender, eq);
+        }
+
+        public void ShowLobbyHero(string style, string gender, EquipSlotsDto equip)
+        {
+            if (_cache == null || string.IsNullOrEmpty(style)) return;
+            if (LobbyStage == LobbyStageMode.Off)
+                EnterLobby3DStage(LobbyStageMode.CharHero);
+
+            _lobbyHeroGender = string.IsNullOrEmpty(gender) ? "male" : gender;
+            bool styleChanged = style != _lobbyHeroStyle || _lobbyHeroRoot == null;
+            _lobbyHeroStyle = style;
+
+            if (!styleChanged && _lobbyHeroComposer != null)
+            {
+                _lobbyHeroRoot.SetActive(LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero);
+                _ = _lobbyHeroComposer.ApplyEquipmentAsync(_lobbyHeroGender, equip ?? new EquipSlotsDto(), false);
+                return;
+            }
+
+            int ver = ++_lobbyHeroLoadVersion;
+            _ = LoadLobbyHeroAsync(style, _lobbyHeroGender, equip ?? new EquipSlotsDto(), ver);
+        }
+
+        private async Task LoadLobbyHeroAsync(string style, string gender, EquipSlotsDto equip, int ver)
+        {
+            try
+            {
+                string local = await _cache.EnsureFileAsync($"characters/{style}/base.glb");
+                if (ver != _lobbyHeroLoadVersion || string.IsNullOrEmpty(local)) return;
+
+                var gltf = new GltfImport(materialGenerator: AndroidSafeMaterialGenerator.Instance);
+                if (!await gltf.Load(new Uri(local).AbsoluteUri)) return;
+                if (ver != _lobbyHeroLoadVersion) return;
+
+                if (_lobbyHeroRoot != null) Destroy(_lobbyHeroRoot);
+                _lobbyHeroComposer = null;
+
+                float gy = ResolveGroundY(LobbyPlazaAnchor.x, LobbyPlazaAnchor.z, LobbyPlazaAnchor.y);
+                _lobbyHeroRoot = new GameObject($"LobbyHero_{style}");
+                _lobbyHeroRoot.transform.SetParent(transform, false);
+                _lobbyHeroRoot.transform.position = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
+                _lobbyHeroRoot.transform.localRotation = Quaternion.Euler(0f, _lobbyHeroYawDeg, 0f);
+                _lobbyHeroRoot.transform.localScale = Vector3.one * 0.15f;
+
+                if (!await gltf.InstantiateMainSceneAsync(_lobbyHeroRoot.transform)) return;
+                if (ver != _lobbyHeroLoadVersion) return;
+
+                var anim = _lobbyHeroRoot.GetComponentInChildren<Animation>();
+                if (anim != null)
+                {
+                    var clip = anim.GetClip("idle") ?? anim.GetClip("stand01");
+                    if (clip != null)
+                    {
+                        anim[clip.name].wrapMode = WrapMode.Loop;
+                        anim.Play(clip.name);
+                    }
+                }
+                _lobbyHeroComposer = new CharacterVisualComposer(_cache, _lobbyHeroRoot);
+                await _lobbyHeroComposer.ApplyEquipmentAsync(gender, equip, true);
+                if (_lobbyHeroRoot != null)
+                    _lobbyHeroRoot.SetActive(LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[WorldManager] Lobby hero load warning: {ex.Message}");
+            }
+        }
+
+        private void SnapLobbyCameraImmediate()
+        {
+            if (_mainCam == null) return;
+            if (LobbyStage == LobbyStageMode.LoginOrbit)
+            {
+                float rad = _lobbyOrbitYawDeg * Mathf.Deg2Rad;
+                Vector3 pivot = LobbyPlazaAnchor + Vector3.up * 3.0f;
+                Vector3 camPos = LobbyPlazaAnchor + new Vector3(Mathf.Sin(rad) * 22f, 7.2f, Mathf.Cos(rad) * 22f);
+                _mainCam.transform.position = camPos;
+                _mainCam.transform.LookAt(pivot);
+            }
+            else if (LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero)
+            {
+                float gy = ResolveGroundY(LobbyPlazaAnchor.x, LobbyPlazaAnchor.z, LobbyPlazaAnchor.y);
+                Vector3 heroBase = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
+                bool shiftRight = LobbyStage == LobbyStageMode.CreateHero;
+                Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.38f, 0f);
+                Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.72f, -4.9f);
+                _mainCam.transform.position = camPos;
+                _mainCam.transform.LookAt(pivot);
+            }
         }
 
         private void TickCooldownsAndZerk(float dt)
@@ -1156,7 +1343,7 @@ namespace Elsaidy.Sro.World
         public void SwitchCharacter()
         {
             _ws?.Disconnect();
-            ClearWorld();
+            ClearWorld(true);
         }
 
         private void LoadClientPrefs()
@@ -1361,7 +1548,7 @@ namespace Elsaidy.Sro.World
             UpdateCamera();
         }
 
-        public void ClearWorld()
+        public void ClearWorld(bool keepTerrain = false)
         {
             InWorld = false;
             _controls.InputEnabled = false;
@@ -1381,7 +1568,7 @@ namespace Elsaidy.Sro.World
             if (_targetRing != null)
                 _targetRing.SetActive(false);
 
-            if (_groundPlane != null)
+            if (_groundPlane != null && !keepTerrain)
                 _groundPlane.SetActive(true);
 
             AutoHuntEnabled = false;
@@ -1405,7 +1592,8 @@ namespace Elsaidy.Sro.World
             _trailTimer = 0f;
             _combatStanceTimer = 0f;
 
-            _janganLoader?.Unload();
+            if (!keepTerrain)
+                _janganLoader?.Unload();
 
             OnWorldStateChanged?.Invoke();
         }
@@ -1821,6 +2009,7 @@ namespace Elsaidy.Sro.World
                 PositionGroundUnder(SelfPosition);
             }
 
+            ExitLobby3DStage(false);
             InWorld = true;
             _controls.InputEnabled = true;
 
@@ -2882,16 +3071,44 @@ namespace Elsaidy.Sro.World
         private void UpdateCamera()
         {
             if (_mainCam == null) return;
-            Vector3 pivot = InWorld ? SelfPosition + Vector3.up * 1.6f : Vector3.up * 1.5f;
+            if (!InWorld && LobbyStage != LobbyStageMode.Off)
+            {
+                float dt = Time.unscaledDeltaTime;
+                if (LobbyStage == LobbyStageMode.LoginOrbit)
+                {
+                    float rad = _lobbyOrbitYawDeg * Mathf.Deg2Rad;
+                    Vector3 pivot = LobbyPlazaAnchor + Vector3.up * 3.0f;
+                    Vector3 camPos = LobbyPlazaAnchor + new Vector3(Mathf.Sin(rad) * 22f, 7.2f, Mathf.Cos(rad) * 22f);
+                    float gy = _janganLoader != null && _janganLoader.HasHeights ? _janganLoader.SampleHeight(camPos.x, camPos.z) : LobbyPlazaAnchor.y;
+                    camPos.y = Mathf.Max(camPos.y, gy + 2.4f);
+                    _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, camPos, Mathf.Clamp01(dt * 2.5f));
+                    _mainCam.transform.LookAt(pivot);
+                    return;
+                }
+                if (LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero)
+                {
+                    float gy = ResolveGroundY(LobbyPlazaAnchor.x, LobbyPlazaAnchor.z, LobbyPlazaAnchor.y);
+                    Vector3 heroBase = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
+                    if (_lobbyHeroRoot != null)
+                        _lobbyHeroRoot.transform.position = Vector3.Lerp(_lobbyHeroRoot.transform.position, heroBase, Mathf.Clamp01(dt * 12f));
+                    bool shiftRight = LobbyStage == LobbyStageMode.CreateHero;
+                    Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.38f, 0f);
+                    Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.72f, -4.9f);
+                    _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, camPos, Mathf.Clamp01(dt * 5f));
+                    _mainCam.transform.LookAt(pivot);
+                    return;
+                }
+            }
+            Vector3 wPivot = InWorld ? SelfPosition + Vector3.up * 1.6f : Vector3.up * 1.5f;
             Quaternion rot = Quaternion.Euler(_controls.Pitch, _controls.Yaw, 0f);
-            Vector3 desired = pivot + rot * new Vector3(0f, 0f, -_controls.Distance);
+            Vector3 desired = wPivot + rot * new Vector3(0f, 0f, -_controls.Distance);
             if (InWorld)
             {
                 float groundAtCam = ResolveGroundY(desired.x, desired.z, SelfPosition.y);
                 desired.y = Mathf.Max(desired.y, groundAtCam + 1.35f);
             }
             _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, desired, InWorld ? 14f * Time.deltaTime : 4f * Time.deltaTime);
-            _mainCam.transform.LookAt(pivot);
+            _mainCam.transform.LookAt(wPivot);
         }
 
         #endregion

@@ -334,6 +334,7 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
+        public const string LatestDeltaStampName = "ui_patch_v30.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 
@@ -342,24 +343,31 @@ namespace Elsaidy.Sro.World
             return string.Equals(zoneId, "jangan_province", StringComparison.OrdinalIgnoreCase);
         }
 
+        public bool HasAllRequiredPacksLocal()
+        {
+            return _cache != null && _cache.HasAnyBasePackInstalled() && _cache.HasStamp(LatestDeltaStampName);
+        }
+
         /// <summary>
-        /// Downloads & extracts jangan_core_v1.zip from /assets/packs/packs.json in ONE request
-        /// onto a background thread (zero UI freeze). Falls back to legacy per-file download
-        /// only if packs.json is unreachable. Skips instantly when jangan_core_v1.done exists.
+        /// Smart Base + Delta Patcher:
+        ///   - Existing v2/v3/v4/v5 installs SKIP the 350 MB base pack and download ONLY tiny delta patches!
+        ///   - Brand-new installs download jangan_full_v5.zip once, then apply newer delta patches automatically.
         /// </summary>
         public async Task RunFirstLaunchPatcherAsync(
             Action<float, string> onProgress,
             Func<bool> isCancelled)
         {
-            if (_cache == null || _cache.HasStamp(PatchStampName))
+            if (_cache == null)
             {
                 onProgress?.Invoke(1f, "Game data ready.");
                 return;
             }
 
-            // Primary path: single versioned ZIP pack via Cloudflare CDN
-            var manifest = await _cache.FetchPacksManifestAsync(false);
-            if (manifest != null && manifest.packs != null)
+            var manifest = await _cache.FetchPacksManifestAsync(true);
+            bool hasBase = _cache.HasAnyBasePackInstalled();
+
+            // 1. Download permanent base pack ONLY if no full base pack is installed yet
+            if (!hasBase && manifest != null && manifest.packs != null)
             {
                 bool hasCore = false;
                 for (int i = 0; i < manifest.packs.Length; i++)
@@ -373,10 +381,32 @@ namespace Elsaidy.Sro.World
                 if (hasCore)
                 {
                     bool ok = await _cache.DownloadPackAsync(CorePackId, onProgress, isCancelled);
-                    if (ok || (isCancelled != null && isCancelled()))
-                        return;
-                    Debug.LogWarning("[JanganWorldLoader] ZIP pack failed, falling back to per-file cache.");
+                    if (isCancelled != null && isCancelled()) return;
+                    if (ok) hasBase = true;
+                    else Debug.LogWarning("[JanganWorldLoader] Base ZIP pack failed, falling back to per-file cache.");
                 }
+            }
+
+            // 2. Apply any missing tiny delta patches (e.g. ui_patch_v30.zip ~67 KB) right on top of base cache
+            if (hasBase && manifest != null && manifest.patches != null)
+            {
+                for (int i = 0; i < manifest.patches.Length; i++)
+                {
+                    var patch = manifest.patches[i];
+                    if (patch == null || _cache.IsPatchInstalled(patch)) continue;
+                    if (isCancelled != null && isCancelled()) return;
+                    await _cache.DownloadDeltaPatchAsync(patch, onProgress, isCancelled);
+                }
+                if (isCancelled == null || !isCancelled())
+                {
+                    onProgress?.Invoke(1f, "Game data & UI patches up to date!");
+                    return;
+                }
+            }
+            if (hasBase)
+            {
+                onProgress?.Invoke(1f, "Game data ready.");
+                return;
             }
 
             // 1. Download core compressed zone files first

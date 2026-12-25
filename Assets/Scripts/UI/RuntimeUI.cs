@@ -216,6 +216,9 @@ namespace Elsaidy.Sro.UI
 
         // Top-Left HUD (exact vSRO pmi_window 220x76 aspect-locked layout)
         private Image _playerFrameBg;
+        private Image _chatBgImg;
+        private Image _goldBadgeImg;
+        private Image _csTitleRibbonImg;
         private Image _hudPortraitImg;
         private Text _camModeText;
         private Text _zerkBtnText;
@@ -452,6 +455,7 @@ namespace Elsaidy.Sro.UI
 
             LoadLobbyArtAsync();
             SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
+            _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
             LoadMinimapSourceMapsAsync();
             _world?.StartLobbyMusic();
             ShowScreen(ScreenMode.Login);
@@ -671,6 +675,7 @@ namespace Elsaidy.Sro.UI
             {
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
                 EnsureSkillCatalogLoadedAsync();
+                _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
                 AutoPopulateHotbarIfEmpty();
                 if (_miniTownSrc == null || _townSrc == null)
                     LoadMinimapSourceMapsAsync();
@@ -858,7 +863,7 @@ namespace Elsaidy.Sro.UI
             _loginUpdateBtn.onClick.AddListener(StartAppUpdateDownloadAsync);
             _loginUpdateBtn.gameObject.SetActive(false);
 
-            _loginUpdateBarRoot = CreateOrnateSlot("LoginUpdateBar", _loginPanel.transform, 0.26f, 0.025f, 0.74f, 0.105f, true);
+            _loginUpdateBarRoot = CreateOrnateSlot("LoginUpdateBar", _loginPanel.transform, 0.26f, 0.015f, 0.74f, 0.092f, true);
             _loginUpdateStatus = CreateNormText(_loginUpdateBarRoot.transform, string.Empty, 0.03f, 0.44f, 0.97f, 0.96f,
                 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
             SilkroadTheme.ApplyHudTextStyle(_loginUpdateStatus, false);
@@ -866,12 +871,12 @@ namespace Elsaidy.Sro.UI
             SetBarFill(_loginUpdateBarFill, 0f);
             _loginUpdateBarRoot.SetActive(false);
 
-            var clearBtn = CreateThemedButton(_loginPanel.transform, "CLEAR CACHE", 0.81f, 0.03f, 0.97f, 0.10f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 10);
+            var clearBtn = CreateThemedButton(_loginPanel.transform, "CLEAR CACHE", 0.875f, 0.018f, 0.978f, 0.068f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 8);
             clearBtn.onClick.AddListener(() => { _cache?.ClearAllCache(); _loginStatusText.text = "Local cache cleared."; });
 
-            // Classic vSRO Login Box (ID / PW / Server / Connect / Sign Up / Exit / Remember me)
-            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.26f, 0.10f, 0.74f, 0.66f, true);
+            // Classic vSRO Login Box (ID / PW / Server / Connect / Sign Up / Exit / Remember me) — cleanly above update bar
+            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.26f, 0.115f, 0.74f, 0.675f, true);
             _loginCardBg = card.GetComponent<Image>();
             _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY  •  LOGIN", 0.025f, 0.835f, 0.975f, 0.965f);
 
@@ -990,21 +995,25 @@ namespace Elsaidy.Sro.UI
             // Full-Screen 3D Character Select over clean Silkroad backdrop!
             _charPanel = CreateNormBox("CharSelectPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
 
-            // Top bar: "CHARACTER SELECT" left, [Log out] right
-            var csTitle = CreateNormText(_charPanel.transform, "CHARACTER SELECT", 0.03f, 0.90f, 0.45f, 0.975f,
-                20, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 13, 24);
+            // Top bar: ornate title ribbon + "CHARACTER SELECT" left, [Log out] right
+            _csTitleRibbonImg = CreateNormBox("TitleRibbon", _charPanel.transform, 0.02f, 0.892f, 0.36f, 0.982f,
+                SilkroadTheme.TitleRibbonSprite != null ? Color.white : Color.clear).GetComponent<Image>();
+            _csTitleRibbonImg.preserveAspect = false;
+            if (SilkroadTheme.TitleRibbonSprite != null) _csTitleRibbonImg.sprite = SilkroadTheme.TitleRibbonSprite;
+            var csTitle = CreateNormText(_charPanel.transform, "CHARACTER SELECT", 0.035f, 0.90f, 0.35f, 0.975f,
+                18, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 12, 22);
             SilkroadTheme.ApplyHudTextStyle(csTitle, true);
             var logoutBtn = CreateThemedButton(_charPanel.transform, "Log out", 0.86f, 0.905f, 0.97f, 0.972f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 12);
             logoutBtn.onClick.AddListener(OnLogoutClicked);
 
             // Transparent open-center drag surface rotating the live 3D hero standing DIRECTLY on Jangan Plaza!
-            var csDragZone = CreateNormBox("CenterDrag3D", _charPanel.transform, 0.20f, 0.14f, 0.76f, 0.90f, Color.clear);
+            var csDragZone = CreateNormBox("CenterDrag3D", _charPanel.transform, 0.20f, 0.18f, 0.76f, 0.90f, Color.clear);
             csDragZone.GetComponent<Image>().raycastTarget = true;
             var csDrag = csDragZone.AddComponent<LobbyHeroDragHandler>();
             csDrag.World = _world;
             csDrag.FallbackPreview = _preview3D;
-            var csHint = CreateNormText(_charPanel.transform, "Drag to rotate  •  Use < > to switch", 0.25f, 0.14f, 0.75f, 0.185f,
+            var csHint = CreateNormText(_charPanel.transform, "Drag to rotate  •  Use < > to switch", 0.25f, 0.172f, 0.75f, 0.212f,
                 10, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
             SilkroadTheme.ApplyHudTextStyle(csHint, true);
 
@@ -1047,18 +1056,18 @@ namespace Elsaidy.Sro.UI
             (_csHpFill, _csHpText) = CreateNormBar(infoCard.transform, SilkroadTheme.CrimsonHp, "HP", 0.07f, 0.30f, 0.93f, 0.48f);
             (_csMpFill, _csMpText) = CreateNormBar(infoCard.transform, SilkroadTheme.SapphireMp, "MP", 0.07f, 0.09f, 0.93f, 0.27f);
 
-            // Bottom action bar: [DELETE] | [START] (gold) | [CREATE]
-            CreateThemedButton(_charPanel.transform, "DELETE", 0.24f, 0.045f, 0.39f, 0.125f,
+            // Bottom action bar: [DELETE] | [START] (gold) | [CREATE] — generous padding from hint & status text
+            CreateThemedButton(_charPanel.transform, "DELETE", 0.24f, 0.072f, 0.39f, 0.148f,
                 SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
                 .onClick.AddListener(OnDeleteCharClicked);
-            CreateThemedButton(_charPanel.transform, "START", 0.41f, 0.040f, 0.59f, 0.132f,
+            CreateThemedButton(_charPanel.transform, "START", 0.41f, 0.068f, 0.59f, 0.156f,
                 SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 16)
                 .onClick.AddListener(OnEnterWorldClicked);
-            CreateThemedButton(_charPanel.transform, "CREATE", 0.61f, 0.045f, 0.76f, 0.125f,
+            CreateThemedButton(_charPanel.transform, "CREATE", 0.61f, 0.072f, 0.76f, 0.148f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 13)
                 .onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
 
-            _charStatusText = CreateNormText(_charPanel.transform, string.Empty, 0.20f, 0.005f, 0.80f, 0.040f,
+            _charStatusText = CreateNormText(_charPanel.transform, string.Empty, 0.20f, 0.012f, 0.80f, 0.056f,
                 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 8, 14);
             SilkroadTheme.ApplyHudTextStyle(_charStatusText, true);
         }
@@ -1188,8 +1197,12 @@ namespace Elsaidy.Sro.UI
                 _zerkOrbImgs[i] = orb;
             }
 
-            // Subtle Gold balance neatly below HP/MP bars
-            _hudGoldText = CreateNormText(_dynamicHudRoot, "Gold 0", 0.086f, 0.770f, 0.285f, 0.808f,
+            // Subtle Gold balance neatly below HP/MP bars with v31 gold badge backing
+            _goldBadgeImg = CreateNormBox("GoldBadge", _staticHudRoot, 0.080f, 0.766f, 0.275f, 0.810f,
+                SilkroadTheme.GoldBadgeSprite != null ? Color.white : new Color(0.05f, 0.04f, 0.03f, 0.72f)).GetComponent<Image>();
+            _goldBadgeImg.sprite = SilkroadTheme.GoldBadgeSprite != null ? SilkroadTheme.GoldBadgeSprite : SilkroadTheme.TranslucentPillSprite;
+            _goldBadgeImg.type = Image.Type.Sliced;
+            _hudGoldText = CreateNormText(_dynamicHudRoot, "Gold 0", 0.088f, 0.768f, 0.270f, 0.808f,
                 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
             SilkroadTheme.ApplyHudTextStyle(_hudGoldText, true);
 
@@ -1351,7 +1364,7 @@ namespace Elsaidy.Sro.UI
             joyH.Handle = joyThumb.GetComponent<RectTransform>();
             joyH.OnInputChanged = (vec, active) => _controls.SetJoystickInput(vec, active);
 
-            _hudExpLabel = CreateNormText(_dynamicHudRoot, "60 FPS  |  EXP 0.0%", 0.012f, 0.026f, 0.20f, 0.054f,
+            _hudExpLabel = CreateNormText(_dynamicHudRoot, "60 FPS  |  EXP 0.0%", 0.012f, 0.030f, 0.21f, 0.058f,
                 9, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
             SilkroadTheme.ApplyHudTextStyle(_hudExpLabel, true);
 
@@ -1360,7 +1373,9 @@ namespace Elsaidy.Sro.UI
                 Color.white, Color.white, SilkroadTheme.GoldBright, 7, "icons/act_party.png", ToggleChatDrawer, out _);
 
             var chatBg = CreateNormBox("ChatFadeBg", _staticHudRoot, 0.242f, 0.032f, 0.548f, 0.168f, Color.white);
-            chatBg.GetComponent<Image>().sprite = SilkroadTheme.ChatFadeSprite;
+            _chatBgImg = chatBg.GetComponent<Image>();
+            _chatBgImg.sprite = SilkroadTheme.ChatBgSprite != null ? SilkroadTheme.ChatBgSprite : SilkroadTheme.ChatFadeSprite;
+            _chatBgImg.type = SilkroadTheme.ChatBgSprite != null ? Image.Type.Sliced : Image.Type.Simple;
             _chatMiniLog = CreateNormText(_dynamicHudRoot, "<color=#f5d67a>[System]</color> Welcome to Elsaidy.", 0.250f, 0.038f, 0.540f, 0.160f,
                 10, SilkroadTheme.IvoryText, TextAnchor.LowerLeft, FontStyle.Normal, 7, 12);
             _chatMiniLog.supportRichText = true;
@@ -1462,12 +1477,14 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_zoneBannerSub, true);
             _zoneBannerRoot.SetActive(false);
 
-            // Slim glossy bottom EXP bar
+            // Slim glossy bottom EXP bar (dark obsidian track + authentic v31 green EXP fill!)
             var expBg = CreateNormBox("ExpBarBg", _staticHudRoot, 0f, 0f, 1f, 0.024f, Color.white).GetComponent<Image>();
             expBg.sprite = SilkroadTheme.GlossyBarTrackSprite; expBg.type = Image.Type.Sliced;
             var expDyn = CreateNormBox("ExpBarDyn", _dynamicHudRoot, 0f, 0f, 1f, 0.024f, Color.clear);
-            _hudExpFill = CreateNormBox("Fill", expDyn.transform, 0f, 0.10f, 0f, 0.90f, SilkroadTheme.EmeraldExp).GetComponent<Image>();
-            _hudExpFill.sprite = SilkroadTheme.GlossyBarSprite; _hudExpFill.type = Image.Type.Sliced;
+            _hudExpFill = CreateNormBox("Fill", expDyn.transform, 0f, 0.10f, 0f, 0.90f,
+                SilkroadTheme.ExpFillSprite != null ? Color.white : SilkroadTheme.EmeraldExp).GetComponent<Image>();
+            _hudExpFill.sprite = SilkroadTheme.ExpFillSprite != null ? SilkroadTheme.ExpFillSprite : SilkroadTheme.GlossyBarSprite;
+            _hudExpFill.type = Image.Type.Sliced;
 
             BuildChatDrawer();
         }
@@ -1810,6 +1827,7 @@ namespace Elsaidy.Sro.UI
             if (!_patcherCancelled)
             {
                 SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins, true);
+                _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
                 ShowScreen(ScreenMode.CharSelect);
                 LoadCharacters();
             }
@@ -1946,6 +1964,49 @@ namespace Elsaidy.Sro.UI
                 _csArrowRightImg.sprite = SilkroadTheme.OuterArrowRightSprite;
                 _csArrowRightImg.color = Color.white;
                 if (_csArrowRightLbl != null) _csArrowRightLbl.text = "";
+            }
+            if (_chatBgImg != null && SilkroadTheme.ChatBgSprite != null)
+            {
+                _chatBgImg.sprite = SilkroadTheme.ChatBgSprite;
+                _chatBgImg.type = Image.Type.Sliced;
+                _chatBgImg.color = Color.white;
+            }
+            if (_goldBadgeImg != null && SilkroadTheme.GoldBadgeSprite != null)
+            {
+                _goldBadgeImg.sprite = SilkroadTheme.GoldBadgeSprite;
+                _goldBadgeImg.type = Image.Type.Sliced;
+                _goldBadgeImg.color = Color.white;
+            }
+            if (_hudExpFill != null && SilkroadTheme.ExpFillSprite != null)
+            {
+                _hudExpFill.sprite = SilkroadTheme.ExpFillSprite;
+                _hudExpFill.type = Image.Type.Sliced;
+                _hudExpFill.color = Color.white;
+            }
+            if (_csTitleRibbonImg != null && SilkroadTheme.TitleRibbonSprite != null)
+            {
+                _csTitleRibbonImg.sprite = SilkroadTheme.TitleRibbonSprite;
+                _csTitleRibbonImg.color = Color.white;
+            }
+            if (_char3dSpotImg != null && SilkroadTheme.EquipBgSprite != null)
+            {
+                _char3dSpotImg.sprite = SilkroadTheme.EquipBgSprite;
+                _char3dSpotImg.color = Color.white;
+            }
+            if (_alcmRightBgImg != null && SilkroadTheme.AlchemyBgSprite != null)
+            {
+                _alcmRightBgImg.sprite = SilkroadTheme.AlchemyBgSprite;
+                _alcmRightBgImg.color = new Color(1f, 1f, 1f, 0.46f);
+            }
+            if (_mallBannerImg != null && SilkroadTheme.MallFrameSprite != null)
+            {
+                _mallBannerImg.sprite = SilkroadTheme.MallFrameSprite;
+                _mallBannerImg.color = new Color(1f, 1f, 1f, 0.25f);
+            }
+            if (_tipBgImg != null && SilkroadTheme.TooltipBgSprite != null)
+            {
+                _tipBgImg.sprite = SilkroadTheme.TooltipBgSprite;
+                _tipBgImg.type = Image.Type.Sliced;
             }
             // Globally apply authentic Media.pk2 9-slice window/header/slot/button/tab/close/input skins
             for (int i = _skinnedUi.Count - 1; i >= 0; i--)
@@ -2797,6 +2858,17 @@ namespace Elsaidy.Sro.UI
             var txt = CreateNormText(go.transform, title, 0.04f, 0.06f, 0.96f, 0.94f, 18, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 11, 24);
             SilkroadTheme.ApplyHudTextStyle(txt, true);
             return txt;
+        }
+
+        private void AttachWindowDrag(Text hdrText, GameObject modalGo)
+        {
+            if (hdrText == null || modalGo == null) return;
+            var hdrBox = hdrText.transform.parent != null ? hdrText.transform.parent.gameObject : hdrText.gameObject;
+            var hdrImg = hdrBox.GetComponent<Image>();
+            if (hdrImg != null) hdrImg.raycastTarget = true;
+            var drag = hdrBox.GetComponent<ModalWindowDragHandler>() ?? hdrBox.AddComponent<ModalWindowDragHandler>();
+            drag.WindowRt = modalGo.GetComponent<RectTransform>();
+            drag.BoundsRt = _modalCanvasRoot;
         }
 
         private GameObject CreateOrnateSlot(string name, Transform parent, float minX, float minY, float maxX, float maxY, bool selected)

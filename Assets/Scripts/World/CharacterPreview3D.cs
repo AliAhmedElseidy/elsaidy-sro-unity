@@ -51,12 +51,12 @@ namespace Elsaidy.Sro.World
 
             var camGo = new GameObject("PreviewCam");
             camGo.transform.SetParent(stage.transform, false);
-            camGo.transform.localPosition = new Vector3(0f, 1.55f, 4.6f);
-            camGo.transform.LookAt(StageOrigin + new Vector3(0f, 1.35f, 0f));
+            camGo.transform.localPosition = new Vector3(0f, 1.72f, 5.75f);
+            camGo.transform.LookAt(StageOrigin + new Vector3(0f, 1.50f, 0f));
             _cam = camGo.AddComponent<Camera>();
             _cam.clearFlags = CameraClearFlags.SolidColor;
-            _cam.backgroundColor = new Color(0.09f, 0.11f, 0.15f, 1f);
-            _cam.fieldOfView = 32f;
+            _cam.backgroundColor = new Color(0.06f, 0.05f, 0.04f, 1f);
+            _cam.fieldOfView = 35f;
             _cam.nearClipPlane = 0.2f;
             _cam.farClipPlane = 20f;
             _cam.targetTexture = _rt;
@@ -136,7 +136,7 @@ namespace Elsaidy.Sro.World
                 : "";
             string ac = string.IsNullOrEmpty(armorClass) ? "heavy" : armorClass.ToLowerInvariant();
             if (ac != "heavy" && ac != "light" && ac != "clothes") ac = "heavy";
-            string pfx = $"{racePrefix}{ac}_01";
+            string pfx = $"{racePrefix}{ac}01";
             // Dress immediately with starter Heavy/Light/Clothes armor + weapon (full part names matching ResolveGearGlb — NEVER naked!)
             var eq = new EquipSlotsDto
             {

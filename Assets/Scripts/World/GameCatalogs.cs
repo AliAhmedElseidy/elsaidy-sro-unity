@@ -89,8 +89,128 @@ namespace Elsaidy.Sro.World
     /// <summary>
     /// Static gameplay catalogs verified directly from /opt/sro-mobile/app/server/data/.
     /// </summary>
+    [Serializable]
+    public class ItemTooltipEntry
+    {
+        public string id;
+        public string n;
+        public int d;
+        public int lvl;
+        public string r;
+        public string t;
+        public string sl;
+        public string rar;
+        public int paMin;
+        public int paMax;
+        public int maMin;
+        public int maMax;
+        public float pd;
+        public float md;
+        public int blk;
+        public int ar;
+        public int pr;
+        public int cr;
+        public int dur;
+        public float paAbs;
+        public float maAbs;
+        public float ppPa;
+        public float ppMa;
+        public float ppPd;
+        public float ppMd;
+        public float ppAbs;
+        public int buy;
+        public int sell;
+        public string desc;
+    }
+
+    [Serializable]
+    public class ItemTooltipCatalogDto
+    {
+        public int version;
+        public ItemTooltipEntry[] items;
+    }
+
     public static class GameCatalogs
     {
+        private static Dictionary<string, ItemTooltipEntry> _itemTooltipMap;
+        private static bool _tooltipCatalogLoading;
+
+        public static bool HasItemTooltipCatalog => _itemTooltipMap != null && _itemTooltipMap.Count > 0;
+
+        public static async System.Threading.Tasks.Task EnsureItemTooltipCatalogLoadedAsync(AssetCacheManager cache)
+        {
+            if (HasItemTooltipCatalog || _tooltipCatalogLoading || cache == null) return;
+            _tooltipCatalogLoading = true;
+            try
+            {
+                string json = await cache.LoadTextAsync("data/items_tooltip_catalog.json");
+                if (!string.IsNullOrEmpty(json))
+                {
+                    var dto = UnityEngine.JsonUtility.FromJson<ItemTooltipCatalogDto>(json);
+                    if (dto?.items != null && dto.items.Length > 0)
+                    {
+                        var map = new Dictionary<string, ItemTooltipEntry>(dto.items.Length, StringComparer.OrdinalIgnoreCase);
+                        for (int i = 0; i < dto.items.Length; i++)
+                        {
+                            var e = dto.items[i];
+                            if (e != null && !string.IsNullOrEmpty(e.id))
+                                map[e.id] = e;
+                        }
+                        _itemTooltipMap = map;
+                    }
+                }
+            }
+            catch { }
+            finally { _tooltipCatalogLoading = false; }
+        }
+
+        public static bool TryGetItemTooltip(string itemId, out ItemTooltipEntry entry)
+        {
+            entry = null;
+            if (string.IsNullOrEmpty(itemId) || _itemTooltipMap == null) return false;
+            return _itemTooltipMap.TryGetValue(itemId.Trim(), out entry);
+        }
+
+        public static string GetItemDisplayName(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return string.Empty;
+            if (TryGetItemTooltip(itemId, out var e) && !string.IsNullOrEmpty(e.n))
+                return e.n;
+            return FormatItemName(itemId);
+        }
+
+        public static string FormatBlueOpt(int id, float value)
+        {
+            string val = Math.Abs(value - Math.Round(value)) < 0.001 ? $"{(int)Math.Round(value)}" : $"{value:0.#}";
+            if ((id >= 11 && id <= 16) || (id >= 68 && id <= 73) || id == 357) return $"STR +{val}";
+            if ((id >= 5 && id <= 10) || (id >= 74 && id <= 79) || id == 358) return $"INT +{val}";
+            if ((id >= 17 && id <= 22) || (id >= 164 && id <= 169)) return $"Frostbite Resist +{val}%";
+            if ((id >= 23 && id <= 28) || (id >= 170 && id <= 175)) return $"Electric Shock Resist +{val}%";
+            if ((id >= 29 && id <= 34) || (id >= 176 && id <= 181)) return $"Burn Resist +{val}%";
+            if ((id >= 35 && id <= 40) || (id >= 182 && id <= 187)) return $"Poison Resist +{val}%";
+            if ((id >= 41 && id <= 46) || (id >= 188 && id <= 193)) return $"Zombie Resist +{val}%";
+            if ((id >= 47 && id <= 52) || (id >= 194 && id <= 199)) return $"Immortal ({val} time(s))";
+            if ((id >= 53 && id <= 58) || (id >= 200 && id <= 205)) return $"Steady ({val} time(s))";
+            if ((id >= 59 && id <= 64) || (id >= 206 && id <= 211) || id == 363) return $"Lucky ({val} time(s))";
+            if ((id >= 80 && id <= 91) || id == 362) return $"Durability +{val}%";
+            if (id >= 92 && id <= 103) return $"Attack Rate +{val}%";
+            if (id >= 104 && id <= 115) return $"Block Ratio +{val}";
+            if (id >= 116 && id <= 127) return $"Parry Critical +{val}";
+            if ((id >= 128 && id <= 139) || id == 359) return $"Parry Rate +{val}%";
+            if ((id >= 140 && id <= 151) || id == 360) return $"HP +{val}";
+            if ((id >= 152 && id <= 163) || id == 361) return $"MP +{val}";
+            if (id >= 212 && id <= 223) return $"Astral ({val} time(s))";
+            if (id >= 257 && id <= 268) return $"Critical +{val}";
+            if (id >= 269 && id <= 280) return $"Blocking Rate +{val}";
+            if (id == 246 || (id >= 364 && id <= 366)) return $"STR +{val} (Avatar)";
+            if (id == 247 || (id >= 367 && id <= 369)) return $"INT +{val} (Avatar)";
+            if (id == 250) return $"HP +{val} (Avatar)";
+            if (id == 251) return $"MP +{val} (Avatar)";
+            if (id >= 373 && id <= 376) return $"Lucky +{val}% (Avatar)";
+            if (id == 248) return $"Attack Rate +{val}% (Avatar)";
+            if (id == 249) return $"Parry Rate +{val}% (Avatar)";
+            return $"Magic Option #{id} +{val}";
+        }
         public static readonly MasteryDef[] Masteries =
         {
             new MasteryDef("bicheon", "Bicheon", "chinese", "sro_mastery_bicheon"),
@@ -459,6 +579,7 @@ namespace Elsaidy.Sro.World
                 string cls = classes[c];
                 if (!id.StartsWith(cls)) continue;
                 int afterCls = cls.Length;
+                while (afterCls < id.Length && id[afterCls] == '_') afterCls++;
                 int degEnd = afterCls;
                 while (degEnd < id.Length && char.IsDigit(id[degEnd])) degEnd++;
                 if (degEnd == afterCls) return false;

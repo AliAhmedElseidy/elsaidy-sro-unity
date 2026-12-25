@@ -61,6 +61,7 @@ namespace Elsaidy.Sro.UI
 
         // 2. 3D Character + STR/INT Allocation modal
         private GameObject _char3dModal;
+        private Image _char3dSpotImg;
         private RawImage _char3dRaw;
         private Text _char3dStatsText;
         private RectTransform _char3dLeftEquip;
@@ -148,12 +149,13 @@ namespace Elsaidy.Sro.UI
 
         private void BuildMenuDrawer()
         {
-            _menuDrawer = CreateNormBox("MenuDrawerRoot", _modalCanvasRoot, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.44f));
+            _menuDrawer = CreateNormBox("MenuDrawerRoot", _modalCanvasRoot, 0f, 0f, 1f, 1f, new Color(0f, 0f, 0f, 0.08f));
             _menuDrawer.GetComponent<Image>().raycastTarget = true;
             _menuDrawer.AddComponent<Button>().onClick.AddListener(() => _menuDrawer.SetActive(false));
 
             var panel = CreateOrnatePanel("MenuGridPanel", _menuDrawer.transform, 0.22f, 0.10f, 0.78f, 0.90f, true);
-            CreateOrnateHeader(panel.transform, "ELSAIDY  •  MENU", 0.02f, 0.89f, 0.98f, 0.975f);
+            var mHdr = CreateOrnateHeader(panel.transform, "ELSAIDY  •  MENU", 0.02f, 0.89f, 0.98f, 0.975f);
+            AttachWindowDrag(mHdr, panel);
             CreateThemedButton(panel.transform, "X", 0.89f, 0.90f, 0.97f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13)
                 .onClick.AddListener(() => _menuDrawer.SetActive(false));
 
@@ -266,7 +268,8 @@ namespace Elsaidy.Sro.UI
         private void BuildChar3dModal()
         {
             _char3dModal = CreateOrnatePanel("Char3dModal", _modalCanvasRoot, 0.08f, 0.09f, 0.92f, 0.91f, true);
-            CreateOrnateHeader(_char3dModal.transform, "CHARACTER PROFILE", 0.015f, 0.885f, 0.985f, 0.975f);
+            var cHdr = CreateOrnateHeader(_char3dModal.transform, "CHARACTER PROFILE", 0.015f, 0.885f, 0.985f, 0.975f);
+            AttachWindowDrag(cHdr, _char3dModal);
             CreateThemedButton(_char3dModal.transform, "X", 0.915f, 0.895f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => { _statAllocBox.SetActive(false); _char3dModal.SetActive(false); SyncPreview3DState(); });
 
@@ -274,10 +277,10 @@ namespace Elsaidy.Sro.UI
             var leftEq = CreateOrnateSlot("LeftEquip", _char3dModal.transform, 0.025f, 0.06f, 0.225f, 0.86f, false);
             _char3dLeftEquip = leftEq.GetComponent<RectTransform>();
 
-            // Center 3D Preview with atmospheric spotlight backdrop
+            // Center 3D Preview with authentic Media.pk2 v31 equip backdrop
             var pBox = CreateOrnateSlot("PreviewCenter", _char3dModal.transform, 0.24f, 0.06f, 0.515f, 0.86f, true);
-            var spotImg = CreateNormBox("Spotlight", pBox.transform, 0.025f, 0.025f, 0.975f, 0.975f, Color.white).GetComponent<Image>();
-            spotImg.sprite = SilkroadTheme.SpotlightBgSprite;
+            _char3dSpotImg = CreateNormBox("Spotlight", pBox.transform, 0.025f, 0.025f, 0.975f, 0.975f, Color.white).GetComponent<Image>();
+            _char3dSpotImg.sprite = SilkroadTheme.EquipBgSprite != null ? SilkroadTheme.EquipBgSprite : SilkroadTheme.SpotlightBgSprite;
             var rawGo = new GameObject("Char3dRaw");
             rawGo.transform.SetParent(pBox.transform, false);
             _char3dRaw = rawGo.AddComponent<RawImage>();
@@ -460,7 +463,18 @@ namespace Elsaidy.Sro.UI
             var ico = CreateNormBox("Ico", cell.transform, 0.14f, 0.30f, 0.86f, 0.93f, Color.clear).GetComponent<Image>();
             ico.preserveAspect = true; ico.raycastTarget = false;
             if (has)
-                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
+            {
+                var eqItem = item;
+                string eqLbl = label;
+                cell.GetComponent<Image>().raycastTarget = true;
+                cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "CLOSE", null));
+                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
+                if (eqItem.plus > 0)
+                {
+                    var pTxt = CreateNormText(cell.transform, $"+{eqItem.plus}", 0.48f, 0.66f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
+                    SilkroadTheme.ApplyHudTextStyle(pTxt, true);
+                }
+            }
             else if (!string.IsNullOrEmpty(silhouetteName))
                 ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.36f));
             _char3dDynamic.Add(cell);
@@ -473,7 +487,8 @@ namespace Elsaidy.Sro.UI
         private void BuildAutoConfigModal()
         {
             _autoConfigModal = CreateOrnatePanel("AutoConfigModal", _modalCanvasRoot, 0.22f, 0.17f, 0.78f, 0.83f, true);
-            CreateOrnateHeader(_autoConfigModal.transform, "AUTO-HUNT CONFIG", 0.015f, 0.86f, 0.985f, 0.97f);
+            var aHdr = CreateOrnateHeader(_autoConfigModal.transform, "AUTO-HUNT CONFIG", 0.015f, 0.86f, 0.985f, 0.97f);
+            AttachWindowDrag(aHdr, _autoConfigModal);
             CreateThemedButton(_autoConfigModal.transform, "X", 0.90f, 0.872f, 0.972f, 0.958f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => _autoConfigModal.SetActive(false));
 
@@ -565,7 +580,8 @@ namespace Elsaidy.Sro.UI
         private void BuildZoneMapModal()
         {
             _zoneMapModal = CreateOrnatePanel("ZoneMapModal", _modalCanvasRoot, 0.06f, 0.07f, 0.94f, 0.93f, true);
-            CreateOrnateHeader(_zoneMapModal.transform, "SILKROAD MAP  —  Tap Pin or Map to Auto-Walk", 0.015f, 0.895f, 0.985f, 0.98f);
+            var zHdr = CreateOrnateHeader(_zoneMapModal.transform, "SILKROAD MAP  —  Tap Pin or Map to Auto-Walk", 0.015f, 0.895f, 0.985f, 0.98f);
+            AttachWindowDrag(zHdr, _zoneMapModal);
             CreateThemedButton(_zoneMapModal.transform, "X", 0.92f, 0.905f, 0.975f, 0.97f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => _zoneMapModal.SetActive(false));
 
@@ -827,7 +843,8 @@ namespace Elsaidy.Sro.UI
         private void BuildSettingsModal()
         {
             _settingsModal = CreateOrnatePanel("SettingsModal", _modalCanvasRoot, 0.14f, 0.11f, 0.86f, 0.89f, true);
-            CreateOrnateHeader(_settingsModal.transform, "SETTINGS", 0.015f, 0.885f, 0.985f, 0.975f);
+            var sHdr = CreateOrnateHeader(_settingsModal.transform, "SETTINGS", 0.015f, 0.885f, 0.985f, 0.975f);
+            AttachWindowDrag(sHdr, _settingsModal);
             CreateThemedButton(_settingsModal.transform, "X", 0.915f, 0.895f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => { _clearCacheConfirm = false; _settingsModal.SetActive(false); });
 
@@ -938,7 +955,7 @@ namespace Elsaidy.Sro.UI
                 else
                 {
                     bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
-                    AddPackCard("Delta: Media.pk2 UI Skin Patch v30 (~67 KB)", pDone ? "INSTALLED" : "UPDATE",
+                    AddPackCard("Delta: Media.pk2 UI & Item Tooltip Patch v31 (~205 KB)", pDone ? "INSTALLED" : "UPDATE",
                         0.37f, 0.63f, pDone,
                         async () =>
                         {

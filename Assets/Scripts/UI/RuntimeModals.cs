@@ -70,6 +70,7 @@ namespace Elsaidy.Sro.UI
 
         // F10 Mall modal (Run #27: 3-column Silkroad Mall w/ live 3D Avatar try-on preview)
         private GameObject _mallModal;
+        private Image _mallBannerImg;
         private Text _mallBalanceText;
         private RectTransform _mallTabsArea;
         private RectTransform _mallGridArea;
@@ -125,7 +126,8 @@ namespace Elsaidy.Sro.UI
         private void BuildInvModal()
         {
             _invModal = CreateOrnatePanel("InvCharModal", _modalCanvasRoot, 0.14f, 0.12f, 0.86f, 0.88f, true);
-            CreateOrnateHeader(_invModal.transform, "CHARACTER & INVENTORY", 0.015f, 0.885f, 0.985f, 0.975f);
+            var hdr = CreateOrnateHeader(_invModal.transform, "CHARACTER & INVENTORY", 0.015f, 0.885f, 0.985f, 0.975f);
+            AttachWindowDrag(hdr, _invModal);
             CreateThemedButton(_invModal.transform, "X", 0.915f, 0.895f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => _invModal.SetActive(false));
 
@@ -148,7 +150,12 @@ namespace Elsaidy.Sro.UI
             bool next = !_invModal.activeSelf;
             CloseOtherModals(next ? _invModal : null);
             _invModal.SetActive(next);
-            if (next) RefreshInvModal();
+            if (next)
+            {
+                _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
+                _invModal.transform.SetAsLastSibling();
+                RefreshInvModal();
+            }
         }
 
         private void RefreshInvModal()
@@ -183,7 +190,16 @@ namespace Elsaidy.Sro.UI
                 ico.preserveAspect = true; ico.raycastTarget = false;
                 if (has)
                 {
-                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(slots[i].it.itemId, _world.SelfGender), null);
+                    var eqItem = slots[i].it;
+                    string eqLbl = slots[i].lbl;
+                    cell.GetComponent<Image>().raycastTarget = true;
+                    cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "CLOSE", null));
+                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
+                    if (eqItem.plus > 0)
+                    {
+                        var pTxt = CreateNormText(cell.transform, $"+{eqItem.plus}", 0.50f, 0.65f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
+                        SilkroadTheme.ApplyHudTextStyle(pTxt, true);
+                    }
                 }
                 else if (!string.IsNullOrEmpty(slots[i].sil))
                 {
@@ -203,12 +219,27 @@ namespace Elsaidy.Sro.UI
                 var cell = CreateOrnateSlot($"Bag_{i}", _invBagArea, x0, y1 - 0.20f, x0 + 0.11f, y1, has);
                 cell.GetComponent<Image>().raycastTarget = true;
                 int slotIdx = i;
-                cell.AddComponent<Button>().onClick.AddListener(() => { if (has) { _world.UseBagSlot(slotIdx); ShowToast($"Using {item.itemId}"); } });
+                var bItem = item;
+                cell.AddComponent<Button>().onClick.AddListener(() =>
+                {
+                    if (!has) return;
+                    bool isEq = GameCatalogs.IsEnhanceableEquipment(bItem.itemId) || bItem.itemId.StartsWith("avatar_", StringComparison.OrdinalIgnoreCase);
+                    ShowItemTooltip(bItem, bItem.itemId, $"Bag Slot {slotIdx + 1}", isEq ? "EQUIP" : "USE", () =>
+                    {
+                        _world.UseBagSlot(slotIdx);
+                        ShowToast($"{(isEq ? "Equipped" : "Used")} {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
+                    });
+                });
                 if (has)
                 {
                     var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.16f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true; ico.raycastTarget = false;
                     ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
+                    if (item.plus > 0)
+                    {
+                        var pTxt = CreateNormText(cell.transform, $"+{item.plus}", 0.45f, 0.66f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
+                        SilkroadTheme.ApplyHudTextStyle(pTxt, true);
+                    }
                     if (item.qty > 1)
                     {
                         var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.05f, 0.02f, 0.95f, 0.34f, 10, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 12);
@@ -743,10 +774,11 @@ namespace Elsaidy.Sro.UI
         {
             _mallModal = CreateOrnatePanel("MallModal", _modalCanvasRoot, 0.04f, 0.06f, 0.96f, 0.94f, true);
             var hdr = CreateOrnateHeader(_mallModal.transform, "F10  ITEM  MALL", 0.015f, 0.895f, 0.985f, 0.975f);
-            hdr.raycastTarget = true;
-            var drag = hdr.gameObject.AddComponent<ModalWindowDragHandler>();
-            drag.WindowRt = _mallModal.GetComponent<RectTransform>();
-            drag.BoundsRt = _modalCanvasRoot as RectTransform;
+            AttachWindowDrag(hdr, _mallModal);
+            _mallBannerImg = CreateNormBox("MallFrameAccent", _mallModal.transform, 0.015f, 0.895f, 0.985f, 0.975f,
+                SilkroadTheme.MallFrameSprite != null ? new Color(1f, 1f, 1f, 0.25f) : Color.clear).GetComponent<Image>();
+            _mallBannerImg.raycastTarget = false;
+            if (SilkroadTheme.MallFrameSprite != null) _mallBannerImg.sprite = SilkroadTheme.MallFrameSprite;
 
             CreateThemedButton(_mallModal.transform, "X", 0.92f, 0.903f, 0.978f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => { _mallModal.SetActive(false); SyncPreview3DState(); });
@@ -794,65 +826,113 @@ namespace Elsaidy.Sro.UI
             _mallModal.SetActive(false);
         }
 
+        private static InvItemDto CloneItemDto(InvItemDto s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.itemId)) return null;
+            return new InvItemDto { itemId = s.itemId, qty = s.qty, plus = s.plus, dur = s.dur, maxDur = s.maxDur, blues = s.blues };
+        }
+
         private static EquipSlotsDto CloneEquipSlots(EquipSlotsDto src)
         {
             if (src == null) return new EquipSlotsDto();
-            string json = JsonUtility.ToJson(src);
-            return JsonUtility.FromJson<EquipSlotsDto>(json) ?? new EquipSlotsDto();
+            return new EquipSlotsDto
+            {
+                weapon = CloneItemDto(src.weapon),
+                shield = CloneItemDto(src.shield),
+                head = CloneItemDto(src.head),
+                shoulder = CloneItemDto(src.shoulder),
+                chest = CloneItemDto(src.chest),
+                gloves = CloneItemDto(src.gloves),
+                pants = CloneItemDto(src.pants),
+                boots = CloneItemDto(src.boots),
+                avatarDress = CloneItemDto(src.avatarDress),
+                avatarHat = CloneItemDto(src.avatarHat),
+                avatarAttach = CloneItemDto(src.avatarAttach),
+                earring = CloneItemDto(src.earring),
+                necklace = CloneItemDto(src.necklace),
+                ringL = CloneItemDto(src.ringL),
+                ringR = CloneItemDto(src.ringR)
+            };
         }
 
         private void ResetMallPreviewLook()
         {
             if (_world == null) return;
-            _mallPreviewEquip = CloneEquipSlots(_world.EquippedSlots);
-            _mallPreviewLabelText = "Live Character Look";
-            if (_mallPreviewLabel != null) _mallPreviewLabel.text = _mallPreviewLabelText;
-            if (_preview3D != null)
+            try
             {
-                if (_mallPreviewRaw != null && _preview3D.Texture != null) _mallPreviewRaw.texture = _preview3D.Texture;
-                _preview3D.ResetYaw(0f);
-                _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _mallPreviewEquip);
+                _mallPreviewEquip = CloneEquipSlots(_world.EquippedSlots);
+                _mallPreviewLabelText = "Live Character Look";
+                if (_mallPreviewLabel != null) _mallPreviewLabel.text = _mallPreviewLabelText;
+                if (_preview3D != null)
+                {
+                    if (_mallPreviewRaw != null && _preview3D.Texture != null) _mallPreviewRaw.texture = _preview3D.Texture;
+                    _preview3D.ResetYaw(0f);
+                    _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _mallPreviewEquip);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RuntimeModals] ResetMallPreviewLook warning: {ex.Message}");
             }
         }
 
         private void PreviewMallItemOnCharacter(MallItemDef it)
         {
             if (_world == null || _preview3D == null) return;
-            if (_mallPreviewEquip == null) _mallPreviewEquip = CloneEquipSlots(_world.EquippedSlots);
-            string id = it.ItemId.ToLowerInvariant();
-            if (id.EndsWith("_dress")) _mallPreviewEquip.avatarDress = new InvItemDto { itemId = it.ItemId, qty = 1 };
-            else if (id.EndsWith("_hat") || id.EndsWith("_hat2")) _mallPreviewEquip.avatarHat = new InvItemDto { itemId = it.ItemId, qty = 1 };
-            else if (id.EndsWith("_attach")) _mallPreviewEquip.avatarAttach = new InvItemDto { itemId = it.ItemId, qty = 1 };
-            else if (id.StartsWith("sword") || id.StartsWith("blade") || id.StartsWith("spear") || id.StartsWith("glavie") || id.StartsWith("bow"))
-                _mallPreviewEquip.weapon = new InvItemDto { itemId = it.ItemId, qty = 1 };
-            else return;
+            try
+            {
+                if (_mallPreviewEquip == null) _mallPreviewEquip = CloneEquipSlots(_world.EquippedSlots);
+                string id = (it.ItemId ?? string.Empty).ToLowerInvariant();
+                if (id.EndsWith("_dress")) _mallPreviewEquip.avatarDress = new InvItemDto { itemId = it.ItemId, qty = 1 };
+                else if (id.EndsWith("_hat") || id.EndsWith("_hat2")) _mallPreviewEquip.avatarHat = new InvItemDto { itemId = it.ItemId, qty = 1 };
+                else if (id.EndsWith("_attach")) _mallPreviewEquip.avatarAttach = new InvItemDto { itemId = it.ItemId, qty = 1 };
+                else if (id.StartsWith("sword") || id.StartsWith("blade") || id.StartsWith("spear") || id.StartsWith("glavie") || id.StartsWith("bow"))
+                    _mallPreviewEquip.weapon = new InvItemDto { itemId = it.ItemId, qty = 1 };
+                else return;
 
-            _mallPreviewLabelText = $"Trying: {it.Label}";
-            if (_mallPreviewLabel != null) _mallPreviewLabel.text = _mallPreviewLabelText;
-            _preview3D.SetActive(true);
-            if (_mallPreviewRaw != null && _preview3D.Texture != null) _mallPreviewRaw.texture = _preview3D.Texture;
-            _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _mallPreviewEquip);
+                _mallPreviewLabelText = $"Trying: {it.Label}";
+                if (_mallPreviewLabel != null) _mallPreviewLabel.text = _mallPreviewLabelText;
+                _preview3D.SetActive(true);
+                if (_mallPreviewRaw != null && _preview3D.Texture != null) _mallPreviewRaw.texture = _preview3D.Texture;
+                _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _mallPreviewEquip);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RuntimeModals] PreviewMallItemOnCharacter warning: {ex.Message}");
+            }
         }
 
         private void ToggleMallModal()
         {
-            if (_mallModal == null) return;
-            bool next = !_mallModal.activeSelf;
-            CloseOtherModals(next ? _mallModal : null);
-            _mallModal.SetActive(next);
-            SyncPreview3DState();
-            if (next)
+            if (_mallModal == null) { ShowToast("Item Mall unavailable"); return; }
+            try
             {
-                _mallPage = 0;
-                _world?.RefreshWalletBalance();
-                ResetMallPreviewLook();
-                RefreshMallModal();
+                bool next = !_mallModal.activeSelf;
+                CloseOtherModals(next ? _mallModal : null);
+                _mallModal.SetActive(next);
+                if (next) _mallModal.transform.SetAsLastSibling();
+                SyncPreview3DState();
+                if (next)
+                {
+                    if (string.IsNullOrEmpty(_activeMallTab)) _activeMallTab = "Avatars";
+                    _mallPage = 0;
+                    _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
+                    _world?.RefreshWalletBalance();
+                    ResetMallPreviewLook();
+                    RefreshMallModal();
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RuntimeModals] ToggleMallModal error: {ex.Message}");
+                ShowToast("Mall error: " + ex.Message);
             }
         }
 
         private void RefreshMallModal()
         {
-            if (_mallBalanceText != null)
+            if (_mallTabsArea == null || _mallGridArea == null) return;
+            if (_mallBalanceText != null && _world != null)
                 _mallBalanceText.text = $"{_world.SelfSilk:N0} Silk";
             foreach (var g in _mallDynamic) Destroy(g);
             _mallDynamic.Clear();
@@ -926,6 +1006,11 @@ namespace Elsaidy.Sro.UI
                 bool canPreview = it.ItemId.StartsWith("avatar_", StringComparison.OrdinalIgnoreCase);
                 string iid = it.ItemId;
                 MallItemDef capIt = it;
+                card.GetComponent<Image>().raycastTarget = true;
+                card.AddComponent<Button>().onClick.AddListener(() =>
+                    ShowItemTooltip(null, capIt.ItemId, "F10 Item Mall", "BUY", () => _world.BuyMallItem(iid),
+                        canPreview ? "PREVIEW" : null, canPreview ? () => PreviewMallItemOnCharacter(capIt) : (Action)null,
+                        priceSilk: capIt.Jade));
                 if (canPreview)
                 {
                     CreateThemedButton(card.transform, "PREVIEW", 0.04f, 0.06f, 0.48f, 0.30f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
@@ -950,6 +1035,7 @@ namespace Elsaidy.Sro.UI
         {
             _npcModal = CreateOrnatePanel("NpcModal", _modalCanvasRoot, 0.16f, 0.14f, 0.84f, 0.86f, true);
             _npcTitleText = CreateOrnateHeader(_npcModal.transform, "NPC", 0.015f, 0.875f, 0.985f, 0.975f);
+            AttachWindowDrag(_npcTitleText, _npcModal);
             CreateThemedButton(_npcModal.transform, "X", 0.915f, 0.885f, 0.975f, 0.965f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
                 .onClick.AddListener(() => _npcModal.SetActive(false));
             _npcBodyArea = CreateOrnateSlot("Body", _npcModal.transform, 0.03f, 0.05f, 0.97f, 0.855f, false).GetComponent<RectTransform>();
@@ -970,6 +1056,8 @@ namespace Elsaidy.Sro.UI
             _npcTab = "buy";
             CloseOtherModals(_npcModal);
             _npcModal.SetActive(true);
+            _npcModal.transform.SetAsLastSibling();
+            _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
             RefreshNpcModal();
         }
 
@@ -1025,11 +1113,16 @@ namespace Elsaidy.Sro.UI
                         float x0 = 0.03f + col * 0.485f, y1 = 0.84f - row * 0.20f;
                         var box = CreateOrnateSlot($"Shop_{i}", _npcBodyArea, x0, y1 - 0.175f, x0 + 0.46f, y1, false);
                         var ico = CreateNormBox("Ico", box.transform, 0.03f, 0.14f, 0.20f, 0.86f, Color.clear).GetComponent<Image>();
-                        ico.preserveAspect = true; ApplyIconAsync(ico, $"icons/sro_item_{it.ItemId}.png", null);
-                        CreateNormText(box.transform, $"{it.Label}\n{it.PriceGold}g", 0.23f, 0.08f, 0.70f, 0.92f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
+                        ico.preserveAspect = true; ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.ItemId, _world.SelfGender), null);
+                        string dispLbl = GameCatalogs.TryGetItemTooltip(it.ItemId, out var tt) && !string.IsNullOrEmpty(tt.n) ? tt.n : it.Label;
+                        CreateNormText(box.transform, $"{dispLbl}\n{it.PriceGold:N0}g", 0.23f, 0.08f, 0.70f, 0.92f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
                         string iid = it.ItemId;
+                        int priceG = it.PriceGold;
+                        box.GetComponent<Image>().raycastTarget = true;
+                        box.AddComponent<Button>().onClick.AddListener(() =>
+                            ShowItemTooltip(null, iid, _activeNpc.Name, "BUY", () => { _world.ShopBuy(npcId, iid, 1); ShowToast($"Bought {dispLbl}"); }, priceGold: priceG));
                         CreateThemedButton(box.transform, "BUY", 0.72f, 0.16f, 0.97f, 0.84f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _)
-                            .onClick.AddListener(() => { _world.ShopBuy(npcId, iid, 1); ShowToast($"Bought {it.Label}"); });
+                            .onClick.AddListener(() => { _world.ShopBuy(npcId, iid, 1); ShowToast($"Bought {dispLbl}"); });
                         _npcDynamic.Add(box);
                     }
                 }
@@ -1047,11 +1140,17 @@ namespace Elsaidy.Sro.UI
                             float x0 = 0.03f + col * 0.485f, y1 = 0.84f - row * 0.20f;
                             var box = CreateOrnateSlot($"Sell_{i}", _npcBodyArea, x0, y1 - 0.175f, x0 + 0.46f, y1, false);
                             var ico = CreateNormBox("Ico", box.transform, 0.03f, 0.14f, 0.20f, 0.86f, Color.clear).GetComponent<Image>();
-                            ico.preserveAspect = true; ApplyIconAsync(ico, $"icons/sro_item_{it.itemId}.png", null);
-                            CreateNormText(box.transform, $"{it.itemId} x{Mathf.Max(1, it.qty)}", 0.23f, 0.08f, 0.70f, 0.92f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
+                            ico.preserveAspect = true; ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.itemId, _world.SelfGender), null);
+                            string dispName = GameCatalogs.GetItemDisplayName(it.itemId);
+                            string plusTag = it.plus > 0 ? $" +{it.plus}" : "";
+                            CreateNormText(box.transform, $"{dispName}{plusTag} x{Mathf.Max(1, it.qty)}", 0.23f, 0.08f, 0.70f, 0.92f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
                             int slot = i;
+                            var sItem = it;
+                            box.GetComponent<Image>().raycastTarget = true;
+                            box.AddComponent<Button>().onClick.AddListener(() =>
+                                ShowItemTooltip(sItem, sItem.itemId, "Sell to NPC", "SELL", () => { _world.ShopSell(npcId, slot, 1); ShowToast($"Sold {dispName}"); }));
                             CreateThemedButton(box.transform, "SELL", 0.72f, 0.16f, 0.97f, 0.84f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
-                                .onClick.AddListener(() => { _world.ShopSell(npcId, slot, 1); ShowToast($"Sold {it.itemId}"); });
+                                .onClick.AddListener(() => { _world.ShopSell(npcId, slot, 1); ShowToast($"Sold {dispName}"); });
                             _npcDynamic.Add(box);
                             shown++;
                         }
@@ -1131,26 +1230,42 @@ namespace Elsaidy.Sro.UI
     }
 
     /// <summary>
-    /// Lightweight draggable title-bar handler allowing modal windows (e.g. SKILLS) to be dragged on screen.
+    /// Lightweight draggable title-bar handler allowing ALL modal windows to be dragged on screen
+    /// and brought cleanly to front (SetAsLastSibling) while keeping the header &amp; [X] inside bounds.
     /// </summary>
-    public class ModalWindowDragHandler : MonoBehaviour, IDragHandler
+    public class ModalWindowDragHandler : MonoBehaviour, IPointerDownHandler, IDragHandler
     {
         public RectTransform WindowRt;
         public RectTransform BoundsRt;
 
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (WindowRt != null)
+                WindowRt.SetAsLastSibling();
+        }
+
         public void OnDrag(PointerEventData eventData)
         {
             if (WindowRt == null) return;
+            WindowRt.SetAsLastSibling();
             float scale = 1f;
             var canvas = WindowRt.GetComponentInParent<Canvas>();
             if (canvas != null && canvas.scaleFactor > 0.01f) scale = canvas.scaleFactor;
             Vector2 next = WindowRt.anchoredPosition + eventData.delta / scale;
             if (BoundsRt != null)
             {
-                float maxX = BoundsRt.rect.width * 0.42f;
-                float maxY = BoundsRt.rect.height * 0.36f;
-                next.x = Mathf.Clamp(next.x, -maxX, maxX);
-                next.y = Mathf.Clamp(next.y, -maxY, maxY);
+                Rect b = BoundsRt.rect;
+                Rect w = WindowRt.rect;
+                Vector2 anchorCenter = Vector2.Lerp(WindowRt.anchorMin, WindowRt.anchorMax, 0.5f);
+                float baseCenterX = (anchorCenter.x - 0.5f) * b.width;
+                float baseCenterY = (anchorCenter.y - 0.5f) * b.height;
+                float minX = b.xMin + w.width * 0.25f - baseCenterX;
+                float maxX = b.xMax - w.width * 0.25f - baseCenterX;
+                // Keep top header bar & [X] always comfortably inside screen bounds
+                float minY = b.yMin - w.height * 0.35f - baseCenterY;
+                float maxY = b.yMax - w.height * 0.50f - baseCenterY;
+                if (minX <= maxX) next.x = Mathf.Clamp(next.x, minX, maxX);
+                if (minY <= maxY) next.y = Mathf.Clamp(next.y, minY, maxY);
             }
             WindowRt.anchoredPosition = next;
         }

@@ -40,6 +40,17 @@ namespace Elsaidy.Sro.UI
         public static Sprite CloseButtonSprite { get; private set; }
         public static Sprite CloseButtonPressSprite { get; private set; }
         public static bool UsingMediaV30Skins { get; private set; }
+
+        // Run #31 Unified v31 Media.pk2 UI sprites
+        public static Sprite EquipBgSprite { get; private set; }
+        public static Sprite AlchemyBgSprite { get; private set; }
+        public static Sprite TooltipBgSprite { get; private set; }
+        public static Sprite ChatBgSprite { get; private set; }
+        public static Sprite ExpFillSprite { get; private set; }
+        public static Sprite GoldBadgeSprite { get; private set; }
+        public static Sprite TitleRibbonSprite { get; private set; }
+        public static Sprite MallFrameSprite { get; private set; }
+        public static bool UsingMediaV31Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -100,7 +111,7 @@ namespace Elsaidy.Sro.UI
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
             if (cache == null) return;
-            if (!forceReload && _mediaLoadStarted && UsingMediaV30Skins) return;
+            if (!forceReload && _mediaLoadStarted && UsingMediaV31Skins) return;
             _mediaLoadStarted = true;
             try
             {
@@ -185,6 +196,25 @@ namespace Elsaidy.Sro.UI
                 OuterBlackbarDownSprite = await cache.LoadSpriteAsync("ui/sro_menu/outer_blackbar_down.png") ?? OuterBlackbarDownSprite;
                 ReturnGaugeSprite = await cache.LoadSpriteAsync("ui/sro_menu/return_gauge.png") ?? ReturnGaugeSprite;
                 ReturnGaugeBrightSprite = await cache.LoadSpriteAsync("ui/sro_menu/return_gauge_bright.png") ?? ReturnGaugeBrightSprite;
+
+                // Run #31 Unified v31 Media.pk2 overrides (loaded LAST so circular Zerk orbs & golden arrows ALWAYS win!)
+                var z31Empty = await cache.LoadSpriteAsync("ui/sro_ui/v31_zerk_orb_empty.png");
+                var z31Full = await cache.LoadSpriteAsync("ui/sro_ui/v31_zerk_orb_full.png");
+                if (z31Empty != null) { ZerkOrbEmptySprite = z31Empty; MediaZerkEmptySprite = z31Empty; }
+                if (z31Full != null) { ZerkOrbLitSprite = z31Full; MediaZerkLitSprite = z31Full; UsingMediaV31Skins = true; }
+
+                EquipBgSprite = await cache.LoadSpriteAsync("ui/sro_ui/v31_equip_bg.png") ?? EquipBgSprite;
+                AlchemyBgSprite = await cache.LoadSpriteAsync("ui/sro_ui/v31_alchemy_bg.png") ?? AlchemyBgSprite;
+                TooltipBgSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v31_tooltip_bg.png", new Vector4(12, 12, 12, 12)) ?? TooltipBgSprite;
+                ChatBgSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v31_chat_bg.png", new Vector4(8, 8, 8, 8)) ?? ChatBgSprite;
+                ExpFillSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v31_exp_fill.png", new Vector4(4, 2, 4, 2)) ?? ExpFillSprite;
+                GoldBadgeSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v31_gold_badge.png", new Vector4(8, 4, 8, 4)) ?? GoldBadgeSprite;
+                TitleRibbonSprite = await cache.LoadSpriteAsync("ui/sro_ui/v31_title_ribbon.png") ?? TitleRibbonSprite;
+                MallFrameSprite = await cache.LoadSpriteAsync("ui/sro_ui/v31_mall_frame.png") ?? MallFrameSprite;
+                var a31L = await cache.LoadSpriteAsync("ui/sro_ui/v31_arrow_left.png");
+                var a31R = await cache.LoadSpriteAsync("ui/sro_ui/v31_arrow_right.png");
+                if (a31L != null) OuterArrowLeftSprite = a31L;
+                if (a31R != null) OuterArrowRightSprite = a31R;
 
                 onLoaded?.Invoke();
             }

@@ -32,6 +32,13 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class BlueOptDto
+    {
+        public int id;
+        public float value;
+    }
+
+    [Serializable]
     public class InvItemDto
     {
         public string itemId;
@@ -39,6 +46,7 @@ namespace Elsaidy.Sro.Net
         public int plus;
         public int dur;
         public int maxDur;
+        public BlueOptDto[] blues;
     }
 
     [Serializable]

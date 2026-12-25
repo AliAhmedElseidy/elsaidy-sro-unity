@@ -149,7 +149,7 @@ namespace Elsaidy.Sro.World
         private float _autoWalkSendTimer;
         private int _entityDecodeFrame = -1;
         private int _entityDecodesThisFrame;
-        private const int MaxEntityDecodesPerFrame = 2;
+        private const int MaxEntityDecodesPerFrame = 6;
 
         private float _moveSendTimer;
         private bool _wasSteering;
@@ -527,7 +527,7 @@ namespace Elsaidy.Sro.World
                 : "";
             string ac = string.IsNullOrEmpty(armorClass) ? "heavy" : armorClass.ToLowerInvariant();
             if (ac != "heavy" && ac != "light" && ac != "clothes") ac = "heavy";
-            string pfx = $"{racePrefix}{ac}_01";
+            string pfx = $"{racePrefix}{ac}01";
             var eq = new EquipSlotsDto
             {
                 head = new InvItemDto { itemId = $"{pfx}_head", qty = 1 },
@@ -554,7 +554,7 @@ namespace Elsaidy.Sro.World
             if (!styleChanged && _lobbyHeroComposer != null)
             {
                 _lobbyHeroRoot.SetActive(LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero);
-                _ = _lobbyHeroComposer.ApplyEquipmentAsync(_lobbyHeroGender, equip ?? new EquipSlotsDto(), false);
+                _ = _lobbyHeroComposer.ApplyEquipmentAsync(_lobbyHeroGender, equip ?? new EquipSlotsDto(), true);
                 return;
             }
 
@@ -1973,6 +1973,7 @@ namespace Elsaidy.Sro.World
                     SelfGold = dto.self.inventory.gold;
                     InventoryBag = dto.self.inventory.bag;
                     EquippedSlots = dto.self.inventory.equip;
+                    SaveEquippedLoadoutCache(SelfName, EquippedSlots);
                 }
             }
 
@@ -2204,6 +2205,19 @@ namespace Elsaidy.Sro.World
 
         private void HandleServerError(ErrDto dto)
         {
+            if (dto == null) return;
+            if (dto.code == "ERR_RANGE")
+            {
+                var tgt = SelectedTarget;
+                if (tgt != null && tgt.Kind == "npc")
+                {
+                    OnStatusMessage?.Invoke($"Too far from {tgt.Name} — walking closer...");
+                    StartAutoWalk(tgt.Position.x, tgt.Position.z, tgt.Name);
+                    return;
+                }
+                OnStatusMessage?.Invoke("Too far away — move closer.");
+                return;
+            }
             OnStatusMessage?.Invoke($"Server: {dto.code}");
         }
 
@@ -2316,11 +2330,13 @@ namespace Elsaidy.Sro.World
                     e.Position = next;
                     Vector3 delta = target - e.Position;
                     delta.y = 0f;
-                    if (delta.sqrMagnitude < 0.002f)
+                    float distXZ = Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z);
+                    if (distXZ <= 0.12f)
                     {
+                        e.Position = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
                         e.IsMoving = false;
                         if (e.CombatAnimLock <= 0f)
-                            PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+                            PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true, true);
                     }
                     else
                     {
@@ -2377,7 +2393,7 @@ namespace Elsaidy.Sro.World
         private void StepJoystickMovement(float dt)
         {
             Vector2 joy = _controls.MoveVector;
-            bool steering = _controls.IsJoystickActive && joy.sqrMagnitude > 0.04f;
+            bool steering = _controls.IsJoystickActive && joy.magnitude >= 0.08f;
 
             if (steering && !SelfDead)
             {
@@ -2405,6 +2421,13 @@ namespace Elsaidy.Sro.World
                 _wasSteering = false;
                 _moveSendTimer = 0f;
                 _ws.SendMoveStop();
+                if (!AutoWalkActive && _entities.TryGetValue(SelfEntityId, out var selfEnt))
+                {
+                    selfEnt.IsMoving = false;
+                    selfEnt.MoveTarget = selfEnt.Position;
+                    if (selfEnt.CombatAnimLock <= 0f)
+                        PlayEntityAnim(selfEnt, new[] { "idle", "stand01", "stand02" }, true, true);
+                }
             }
         }
 
@@ -2413,25 +2436,36 @@ namespace Elsaidy.Sro.World
             if (!InWorld || _mainCam == null) return;
 
             Ray ray = _mainCam.ScreenPointToRay(screenPos);
-            if (Physics.Raycast(ray, out RaycastHit hit, 200f))
+            if (Physics.Raycast(ray, out RaycastHit hit, 220f))
             {
                 var tag = hit.collider.GetComponentInParent<EntityTag>();
                 if (tag != null && tag.EntityId != 0 && tag.EntityId != SelfEntityId)
                 {
                     SelectTarget(tag.EntityId);
                     OnStatusMessage?.Invoke($"Target: {tag.EntityName}");
-                    if (tag.Kind == "npc" && _entities.TryGetValue(tag.EntityId, out var npcEnt) &&
-                        Vector3.Distance(SelfPosition, npcEnt.Position) <= 14f)
+                    if (tag.Kind == "npc" && _entities.TryGetValue(tag.EntityId, out var npcEnt))
                     {
-                        RequestOpenNpc(npcEnt);
+                        float dNpc = Vector3.Distance(SelfPosition, npcEnt.Position);
+                        if (dNpc <= 14f)
+                            RequestOpenNpc(npcEnt);
+                        else
+                        {
+                            OnStatusMessage?.Invoke($"Walking to {npcEnt.Name}...");
+                            StartAutoWalk(npcEnt.Position.x, npcEnt.Position.z, npcEnt.Name);
+                        }
                     }
                     return;
                 }
 
-                // Ground or Jangan terrain tap -> click-to-move (cancels auto-walk)
-                if (!SelfDead && (hit.collider.gameObject == _groundPlane || hit.collider.gameObject.name.StartsWith("Terrain_")))
+                // Ground, Jangan Terrain, OR WalkableSurface marble plaza/bridge/stairs (ignore vertical walls!)
+                bool isWalkableHit = hit.collider.gameObject == _groundPlane
+                                  || hit.collider.gameObject.name.StartsWith("Terrain_")
+                                  || hit.collider.GetComponent<WalkableSurface>() != null;
+                if (!SelfDead && isWalkableHit && hit.normal.y >= 0.55f)
                 {
                     CancelAutoWalk(true);
+                    _vfx?.SpawnAuraRing(new Vector3(hit.point.x, hit.point.y + 0.08f, hit.point.z),
+                        new Color(0.98f, 0.86f, 0.36f, 0.85f), 0.55f);
                     _ws.SendMoveClick(hit.point.x, hit.point.z);
                 }
             }

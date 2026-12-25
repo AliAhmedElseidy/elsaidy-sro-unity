@@ -139,13 +139,13 @@ namespace Elsaidy.Sro.World
         private const int TerrainUnloadRadiusChunks = 3;
         private const int ChunkTexSize = 512; // ~5.33 texels/m (16x sharper than 128!)
 
-        // Static prop streaming (runtime-adjustable for Graphics Low/Medium/High)
+        // Static prop streaming (Run #31: higher local-disk budgets eliminate Jangan pop-in!)
         private const float BucketSize = 64f;
         private float _staticLoadRadius = 110f;
         private float _staticUnloadRadius = 150f;
-        private const int MaxConcurrentStaticLoads = 4;
-        private const int MaxStaticOpsPerFrame = 2;
-        private const int MaxPrototypeCache = 64;
+        private const int MaxConcurrentStaticLoads = 8;
+        private const int MaxStaticOpsPerFrame = 8;
+        private const int MaxPrototypeCache = 128;
 
         private struct PendingStaticSpawn
         {
@@ -334,7 +334,7 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "ui_patch_v30.done";
+        public const string LatestDeltaStampName = "ui_patch_v31.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 
@@ -734,7 +734,7 @@ namespace Elsaidy.Sro.World
             _lastStreamPos = pos;
 
             StreamTerrainChunks(pos);
-            StreamStatics(pos);
+            StreamStatics(pos, force);
         }
 
         private void StreamTerrainChunks(Vector3 pos)
@@ -1078,7 +1078,7 @@ namespace Elsaidy.Sro.World
 
         #region Static Buildings & Props Streaming
 
-        private void StreamStatics(Vector3 pos)
+        private void StreamStatics(Vector3 pos, bool immediateCached = false)
         {
             if (_placements == null || _placements.Length == 0) return;
 
@@ -1106,7 +1106,8 @@ namespace Elsaidy.Sro.World
             for (int i = 0; i < toUnload.Count; i++)
                 _activeStatics.Remove(toUnload[i]);
 
-            // Spawn nearby statics (time-sliced to max 2 instantiations/decodes per frame)
+            // Spawn nearby statics (instant burst for already-cached RAM prototypes on zone entry -> zero pop-in!)
+            int burstSpawned = 0;
             for (int bz = minBz; bz <= maxBz; bz++)
             {
                 for (int bx = minBx; bx <= maxBx; bx++)
@@ -1124,8 +1125,16 @@ namespace Elsaidy.Sro.World
 
                         if (_staticPrototypes.TryGetValue(p.modelKey, out var proto) && proto != null)
                         {
-                            _loadingStaticIndices.Add(idx);
-                            _pendingStaticSpawns.Enqueue(new PendingStaticSpawn { Index = idx, Placement = p, Proto = proto });
+                            if (immediateCached && burstSpawned < 48)
+                            {
+                                SpawnStaticInstance(idx, p, proto);
+                                burstSpawned++;
+                            }
+                            else
+                            {
+                                _loadingStaticIndices.Add(idx);
+                                _pendingStaticSpawns.Enqueue(new PendingStaticSpawn { Index = idx, Placement = p, Proto = proto });
+                            }
                         }
                         else if (_activeLoadCount < MaxConcurrentStaticLoads)
                         {

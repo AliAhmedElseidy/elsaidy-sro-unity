@@ -169,7 +169,7 @@ namespace Elsaidy.Sro.UI
                     $"{_world.SelfName}  Lv.{_world.SelfLevel}\n" +
                     $"HP: {_world.SelfHp}/{_world.SelfMaxHp}   MP: {_world.SelfMp}/{_world.SelfMaxMp}\n" +
                     $"STR: {_world.SelfStr}   INT: {_world.SelfInt}   SP: {_world.SelfSp}\n" +
-                    $"Gold: {_world.SelfGold:N0}";
+                    $"Gold: {_world.GetDisplayGold():N0}";
             }
             foreach (var g in _invDynamic) Destroy(g);
             _invDynamic.Clear();
@@ -1135,7 +1135,7 @@ namespace Elsaidy.Sro.UI
                     _npcTab == "sell" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite,
                     _npcTab == "sell" ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _);
                 sTab.onClick.AddListener(() => { _npcTab = "sell"; RefreshNpcModal(); });
-                var goldLbl = CreateNormText(_npcBodyArea, $"Gold: {_world.SelfGold:N0}", 0.62f, 0.87f, 0.97f, 0.97f, 13, ColGoldBright, TextAnchor.MiddleRight, FontStyle.Bold);
+                var goldLbl = CreateNormText(_npcBodyArea, $"Gold: {_world.GetDisplayGold():N0}", 0.62f, 0.87f, 0.97f, 0.97f, 13, ColGoldBright, TextAnchor.MiddleRight, FontStyle.Bold);
                 _npcDynamic.Add(bTab.gameObject); _npcDynamic.Add(sTab.gameObject); _npcDynamic.Add(goldLbl.gameObject);
 
                 if (_npcTab == "buy")

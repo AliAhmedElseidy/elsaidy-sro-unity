@@ -556,7 +556,7 @@ namespace Elsaidy.Sro.UI
             CreateThemedButton(goldBar.transform, "-1M GOLD", 0.67f, 0.14f, 0.82f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => _world?.BankWithdrawGold(1000000L));
             CreateThemedButton(goldBar.transform, "ALL IN", 0.83f, 0.14f, 0.97f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 10)
-                .onClick.AddListener(() => { if (_world != null && _world.SelfGold > 0) _world.BankDepositGold(System.Math.Min(_world.SelfGold, 2000000000L)); });
+                .onClick.AddListener(() => { if (_world != null && _world.GetDisplayGold() > 0) _world.BankDepositGold(System.Math.Min(_world.GetDisplayGold(), 2000000000L)); });
 
             _storageModal.SetActive(false);
         }
@@ -586,7 +586,7 @@ namespace Elsaidy.Sro.UI
             foreach (var g in _storageDynamic) Destroy(g);
             _storageDynamic.Clear();
 
-            _storageGoldText.text = $"Bag: {_world.SelfGold:N0}g   |   Storage: {_world.BankGold:N0}g";
+            _storageGoldText.text = $"Bag: {_world.GetDisplayGold():N0}g   |   Storage: {_world.BankGold:N0}g";
             _storageCapText.text = $"STORAGE  ({_world.BankSlots.Count}/{_world.BankCapacity})";
 
             const int perPage = 6;

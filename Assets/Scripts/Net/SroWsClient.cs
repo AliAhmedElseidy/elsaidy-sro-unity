@@ -75,6 +75,7 @@ namespace Elsaidy.Sro.Net
         public long gold;
         public InvItemDto[] bag;
         public EquipSlotsDto equip;
+        [NonSerialized] public bool hasGold;
     }
 
     [Serializable]
@@ -1650,7 +1651,11 @@ namespace Elsaidy.Sro.Net
                 case "inv.update":
                 {
                     var dto = SafeFromJson<InvUpdateDto>(dJson);
-                    if (dto != null) OnInvUpdate?.Invoke(dto);
+                    if (dto != null)
+                    {
+                        dto.hasGold = !string.IsNullOrEmpty(dJson) && dJson.IndexOf("\"gold\"", StringComparison.Ordinal) >= 0;
+                        OnInvUpdate?.Invoke(dto);
+                    }
                     break;
                 }
                 case "mastery.update":

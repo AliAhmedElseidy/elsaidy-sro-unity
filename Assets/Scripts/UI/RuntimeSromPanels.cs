@@ -238,12 +238,15 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.ApplyHudTextStyle(lbl, false);
             }
 
-            // Bottom bar: SLEEP MODE + LOGOUT TO LOGIN
-            CreateThemedButton(panel.transform, "SLEEP MODE", 0.16f, 0.025f, 0.47f, 0.095f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+            // Bottom bar: SIT / ACTIONS + SLEEP MODE + LOGOUT TO LOGIN
+            CreateThemedButton(panel.transform, "SIT / EMOTES", 0.06f, 0.025f, 0.34f, 0.095f,
+                SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 10)
+                .onClick.AddListener(() => { _menuDrawer.SetActive(false); ToggleActionsPanel(); });
+            CreateThemedButton(panel.transform, "SLEEP MODE", 0.36f, 0.025f, 0.64f, 0.095f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { _menuDrawer.SetActive(false); _sleepOverlay?.SetActive(true); });
-            CreateThemedButton(panel.transform, "LOGOUT TO LOGIN", 0.53f, 0.025f, 0.84f, 0.095f,
-                SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
+            CreateThemedButton(panel.transform, "LOGOUT", 0.66f, 0.025f, 0.94f, 0.095f,
+                SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 10)
                 .onClick.AddListener(() => { _menuDrawer.SetActive(false); OnLogoutClicked(); });
 
             _menuDrawer.SetActive(false);
@@ -427,7 +430,7 @@ namespace Elsaidy.Sro.UI
                     $"STR: {_world.SelfStr}   INT: {_world.SelfInt}\n" +
                     $"Points: <color=#f5d67a>{_world.SelfStatPoints}</color>\n" +
                     $"SP: {_world.SelfSp:N0}\n" +
-                    $"Gold: <color=#f5d67a>{_world.SelfGold:N0}</color>\n" +
+                    $"Gold: <color=#f5d67a>{_world.GetDisplayGold():N0}</color>\n" +
                     $"Silk: {_world.SelfSilk:N0}";
             }
             if (_statAllocBox != null && _statAllocBox.activeSelf)
@@ -1158,7 +1161,7 @@ namespace Elsaidy.Sro.UI
                 else
                 {
                     bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
-                    AddPackCard("Delta: PC vSRO 1.188 UI Overhaul v34 (~339 KB)", pDone ? "INSTALLED" : "UPDATE",
+                    AddPackCard("Delta: Authentic vSRO 1.188 UI v35 (~442 KB)", pDone ? "INSTALLED" : "UPDATE",
                         0.37f, 0.63f, pDone,
                         async () =>
                         {

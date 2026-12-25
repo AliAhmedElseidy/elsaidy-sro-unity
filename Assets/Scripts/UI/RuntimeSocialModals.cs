@@ -763,7 +763,7 @@ namespace Elsaidy.Sro.UI
                 if (_world.ViewingStall != null)
                 {
                     var vs = _world.ViewingStall;
-                    var t = CreateNormText(_stallBody, $"<color=#f5d67a><b>{vs.title}</b></color> — by {vs.ownerName}  •  Gold: {_world.SelfGold:N0}",
+                    var t = CreateNormText(_stallBody, $"<color=#f5d67a><b>{vs.title}</b></color> — by {vs.ownerName}  •  Gold: {_world.GetDisplayGold():N0}",
                         0.03f, 0.89f, 0.76f, 0.98f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold);
                     t.supportRichText = true;
                     _stallDynamic.Add(t.gameObject);
@@ -778,12 +778,24 @@ namespace Elsaidy.Sro.UI
                             var li = vs.listings[i];
                             float y1 = 0.86f - i * 0.135f;
                             var row = CreateOrnateSlot($"SV_{i}", _stallBody, 0.025f, y1 - 0.122f, 0.975f, y1, false);
+                            var rowImg = row.GetComponent<Image>();
+                            if (SilkroadTheme.StallSlotWideSprite != null) { rowImg.sprite = SilkroadTheme.StallSlotWideSprite; rowImg.type = Image.Type.Sliced; rowImg.color = Color.white; }
+                            var icoBox = CreateNormBox("Ico", row.transform, 0.015f, 0.12f, 0.085f, 0.88f, Color.clear).GetComponent<Image>();
+                            icoBox.preserveAspect = true;
+                            if (li.item != null) ApplyIconAsync(icoBox, GameCatalogs.ResolveItemIconPath(li.item.itemId, _world.SelfGender), null);
                             string nm = li.item != null ? $"{GameCatalogs.GetItemDisplayName(li.item.itemId)}{(li.item.plus > 0 ? $" +{li.item.plus}" : "")}" : "Item";
                             CreateNormText(row.transform, $"{nm} x{Mathf.Max(1, li.qty)}  —  <color=#f5d67a>{li.price:N0} Gold</color>",
-                                0.03f, 0.10f, 0.74f, 0.90f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold).supportRichText = true;
+                                0.095f, 0.10f, 0.74f, 0.90f, 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold).supportRichText = true;
+                            if (li.item != null)
+                            {
+                                var tipItem = li.item;
+                                var tipBtn = row.AddComponent<Button>(); tipBtn.targetGraphic = rowImg; rowImg.raycastTarget = true;
+                                long liPrice = li.price; int ownIdTip = vs.ownerId; int bsTip = li.bagSlot;
+                                tipBtn.onClick.AddListener(() => ShowItemTooltip(tipItem, tipItem.itemId, vs.title, "BUY", () => _ws?.SendStallBuy(ownIdTip, bsTip), priceGold: liPrice));
+                            }
                             int ownerId = vs.ownerId;
                             int bs = li.bagSlot;
-                            CreateThemedButton(row.transform, "BUY", 0.77f, 0.16f, 0.96f, 0.84f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
+                            CreateThemedButton(row.transform, "BUY", 0.77f, 0.16f, 0.96f, 0.84f, SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 10)
                                 .onClick.AddListener(() => _ws?.SendStallBuy(ownerId, bs));
                             _stallDynamic.Add(row);
                         }
@@ -825,9 +837,14 @@ namespace Elsaidy.Sro.UI
             // TAB: MY STALL
             var own = _world.OwnStall;
             string curTitle = own != null ? own.title : $"{_world.SelfName}'s Shop";
-            _stallTitleInput = CreateNormInputField(_stallBody, "Stall Title (1–30)", false, 0.02f, 0.87f, 0.42f, 0.97f);
+            // Authentic vSRO Stall Title Icon + Raw Joymax Header Bar
+            var sIco = CreateNormBox("StlIcon", _stallBody, 0.015f, 0.875f, 0.055f, 0.965f, Color.white).GetComponent<Image>();
+            sIco.sprite = SilkroadTheme.StallTitleIconSprite;
+            sIco.preserveAspect = true;
+            _stallDynamic.Add(sIco.gameObject);
+            _stallTitleInput = CreateNormInputField(_stallBody, "Stall Title (1–30)", false, 0.06f, 0.87f, 0.43f, 0.97f);
             _stallTitleInput.text = curTitle;
-            _stallNoticeInput = CreateNormInputField(_stallBody, "Notice (optional)", false, 0.44f, 0.87f, 0.78f, 0.97f);
+            _stallNoticeInput = CreateNormInputField(_stallBody, "Notice (optional)", false, 0.45f, 0.87f, 0.78f, 0.97f);
             _stallPriceInput = CreateNormInputField(_stallBody, "Price (Gold)", false, 0.80f, 0.87f, 0.98f, 0.97f);
             _stallPriceInput.text = "100000";
             _stallDynamic.Add(_stallTitleInput.gameObject);
@@ -843,8 +860,14 @@ namespace Elsaidy.Sro.UI
                 {
                     var l = own.listings[i];
                     float y1 = 0.86f - i * 0.125f;
-                    CreateNormText(left.transform, $"• {(l.item != null ? GameCatalogs.GetItemDisplayName(l.item.itemId) : "Item")} x{l.qty} — {l.price:N0}g",
-                        0.04f, y1 - 0.11f, 0.96f, y1, 9, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft);
+                    var rowBg = CreateOrnateSlot($"SO_{i}", left.transform, 0.03f, y1 - 0.115f, 0.97f, y1, false);
+                    var rImg = rowBg.GetComponent<Image>();
+                    if (SilkroadTheme.StallSlotSprite != null) { rImg.sprite = SilkroadTheme.StallSlotSprite; rImg.type = Image.Type.Sliced; rImg.color = Color.white; }
+                    var si = CreateNormBox("Ico", rowBg.transform, 0.02f, 0.10f, 0.14f, 0.90f, Color.clear).GetComponent<Image>();
+                    si.preserveAspect = true;
+                    if (l.item != null) ApplyIconAsync(si, GameCatalogs.ResolveItemIconPath(l.item.itemId, _world.SelfGender), null);
+                    CreateNormText(rowBg.transform, $"{(l.item != null ? GameCatalogs.GetItemDisplayName(l.item.itemId) : "Item")} x{l.qty} — <color=#f5d67a>{l.price:N0}g</color>",
+                        0.15f, 0.08f, 0.97f, 0.92f, 9, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft).supportRichText = true;
                 }
             }
             else

@@ -45,6 +45,7 @@ namespace Elsaidy.Sro.World
         public string ActiveAnimState;
         public float CombatAnimLock;
         public bool ModelLoadStarted;
+        public GameObject StallPropGo;
     }
 
     /// <summary>
@@ -185,6 +186,14 @@ namespace Elsaidy.Sro.World
         public int SelfStr { get; private set; }
         public int SelfInt { get; private set; }
         public long SelfGold { get; private set; }
+        private long _cachedCharGold;
+        public long GetDisplayGold() => SelfGold > 0 ? SelfGold : _cachedCharGold;
+        public bool IsSitting { get; private set; }
+        private float _idleFidgetTimer;
+        private float _stallMoveToastCooldown;
+        private Texture2D _stallMatTex;
+        private bool _stallMatLoadStarted;
+        private readonly List<Renderer> _stallMatRenderers = new List<Renderer>();
         public long SelfJadeUnits { get; private set; }
         public long SelfJade { get; private set; }
         public long SelfSilk => SelfJadeUnits > 0 ? SelfJadeUnits / 10000L : SelfJade / 100L;
@@ -1407,7 +1416,10 @@ namespace Elsaidy.Sro.World
             ReturnDurationSec = Mathf.Max(0.5f, (dto?.durationMs ?? 5000f) / 1000f);
             ReturnEndUnscaledTime = Time.unscaledTime + ReturnDurationSec;
             if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+            {
+                PlayEntityAnim(selfEnt, new[] { "ready", "idle" }, true, true);
                 _vfx?.SpawnAuraRing(selfEnt.Position, new Color(0.36f, 0.88f, 1f, 0.95f), ReturnDurationSec);
+            }
             OnStatusMessage?.Invoke(ReturnKind == "teleport" ? "Teleporting..." : "Returning to town...");
             OnWorldStateChanged?.Invoke();
         }
@@ -1415,6 +1427,8 @@ namespace Elsaidy.Sro.World
         private void HandleReturnEnd()
         {
             ReturnActive = false;
+            if (_entities.TryGetValue(SelfEntityId, out var selfEnt) && !selfEnt.Dead && OwnStall == null)
+                PlayEntityAnim(selfEnt, new[] { "idle", "stand01" }, true, true);
             OnWorldStateChanged?.Invoke();
         }
 
@@ -1471,7 +1485,9 @@ namespace Elsaidy.Sro.World
                     {
                         selfEnt.Dead = false;
                         selfEnt.Hp = SelfHp;
-                        PlayEntityAnim(selfEnt, new[] { "idle", "stand01" }, true, true);
+                        IsSitting = false;
+                        selfEnt.CombatAnimLock = 0.85f;
+                        PlayEntityAnim(selfEnt, new[] { "wakeup", "idle", "stand01" }, false, true);
                         _vfx?.SpawnAuraRing(selfEnt.Position, new Color(0.42f, 1f, 0.65f, 0.95f), 1.4f);
                     }
                     _sfx?.PlayBuffOrZerk();
@@ -2039,6 +2055,10 @@ namespace Elsaidy.Sro.World
             _vfx?.SetBerserkAura(null, false);
             _trailTimer = 0f;
             _combatStanceTimer = 0f;
+            IsSitting = false;
+            OwnStall = null;
+            StallBoards.Clear();
+            _stallMatRenderers.Clear();
 
             if (!keepTerrain)
                 _janganLoader?.Unload();
@@ -2248,7 +2268,11 @@ namespace Elsaidy.Sro.World
         private void HandleInvUpdate(InvUpdateDto dto)
         {
             if (dto == null) return;
-            SelfGold = dto.gold;
+            if (dto.hasGold || dto.gold > 0)
+            {
+                SelfGold = dto.gold;
+                if (dto.gold > 0) _cachedCharGold = dto.gold;
+            }
             if (dto.bag != null) InventoryBag = dto.bag;
             if (dto.equip != null)
             {
@@ -2499,9 +2523,12 @@ namespace Elsaidy.Sro.World
                 }
                 ActiveBuffs.Clear();
                 if (dto.self.buffs != null) ActiveBuffs.AddRange(dto.self.buffs);
+                LoadCharStatsCache(SelfName, out long cachedG, out _, out _);
+                _cachedCharGold = cachedG;
                 if (dto.self.inventory != null)
                 {
-                    SelfGold = dto.self.inventory.gold > 0 ? dto.self.inventory.gold : dto.self.gold;
+                    SelfGold = dto.self.inventory.gold > 0 ? dto.self.inventory.gold : (dto.self.gold > 0 ? dto.self.gold : _cachedCharGold);
+                    if (SelfGold > 0) _cachedCharGold = SelfGold;
                     InventoryBag = dto.self.inventory.bag;
                     EquippedSlots = dto.self.inventory.equip;
                     SaveEquippedLoadoutCache(SelfName, EquippedSlots);
@@ -2509,6 +2536,11 @@ namespace Elsaidy.Sro.World
                 else if (dto.self.gold > 0)
                 {
                     SelfGold = dto.self.gold;
+                    _cachedCharGold = SelfGold;
+                }
+                else if (_cachedCharGold > 0)
+                {
+                    SelfGold = _cachedCharGold;
                 }
                 SaveCharStatsCache(SelfName, SelfGold, SelfMaxHp, SelfMaxMp);
                 LoadMacroPrefsForSelf();
@@ -2898,7 +2930,27 @@ namespace Elsaidy.Sro.World
 
         private void HandleStallOwn(StallOwnDto dto)
         {
+            bool wasOpen = OwnStall != null;
             OwnStall = (dto != null && dto.hasStall) ? dto.stall : null;
+            bool isOpen = OwnStall != null;
+            if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
+            {
+                SyncEntityStallVisual(selfEnt, isOpen);
+                if (isOpen && !wasOpen)
+                {
+                    IsSitting = true;
+                    selfEnt.IsMoving = false;
+                    CancelAutoWalk(true);
+                    selfEnt.CombatAnimLock = 0.55f;
+                    PlayEntityAnim(selfEnt, new[] { "sit", "sit_breath" }, false, true);
+                }
+                else if (!isOpen && wasOpen)
+                {
+                    IsSitting = false;
+                    selfEnt.CombatAnimLock = 0.55f;
+                    PlayEntityAnim(selfEnt, new[] { "sit_stand", "idle" }, false, true);
+                }
+            }
             OnSocialStateChanged?.Invoke();
         }
 
@@ -2918,8 +2970,11 @@ namespace Elsaidy.Sro.World
         private void HandleStallBoard(StallBoardDto dto)
         {
             if (dto == null) return;
-            if (dto.hasStall && dto.stall != null) StallBoards[dto.id] = dto.stall;
+            bool has = dto.hasStall && dto.stall != null;
+            if (has) StallBoards[dto.id] = dto.stall;
             else StallBoards.Remove(dto.id);
+            if (_entities.TryGetValue(dto.id, out var ent))
+                SyncEntityStallVisual(ent, has);
             OnSocialStateChanged?.Invoke();
         }
 
@@ -3047,8 +3102,10 @@ namespace Elsaidy.Sro.World
                 WorldEntity e = kv.Value;
                 if (e.Root == null) continue;
                 if (e.CombatAnimLock > 0f) e.CombatAnimLock = Mathf.Max(0f, e.CombatAnimLock - dt);
+                bool hasStall = (e.Id == SelfEntityId && OwnStall != null) || StallBoards.ContainsKey(e.Id);
+                SyncEntityStallVisual(e, hasStall);
 
-                if (e.IsMoving)
+                if (e.IsMoving && !hasStall)
                 {
                     Vector3 target = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
                     Vector3 next = Vector3.MoveTowards(e.Position, target, e.MoveSpeed * dt);
@@ -3073,21 +3130,39 @@ namespace Elsaidy.Sro.World
                             PlayEntityAnim(e, new[] { "run", "walk" }, true);
                     }
                 }
-                else if (!e.Dead && e.CombatAnimLock <= 0f && e.AnimComponent != null && !e.AnimComponent.isPlaying)
+                else if (!e.Dead && e.CombatAnimLock <= 0f)
                 {
-                    if (e.Id == SelfEntityId && _combatStanceTimer > 0f)
+                    if (hasStall || (e.Id == SelfEntityId && IsSitting))
                     {
-                        string wc = GetEquippedWeaponClass();
-                        string[] readyAnims = wc == "spear"
-                            ? new[] { "ready_spear", "ready", "idle_spear", "idle" }
-                            : wc == "bow"
-                                ? new[] { "ready_bow", "ready", "idle_bow", "idle" }
-                                : new[] { "ready", "idle" };
-                        PlayEntityAnim(e, readyAnims, true);
+                        if (e.AnimComponent == null || !e.AnimComponent.isPlaying || e.ActiveAnimState != "sit_breath")
+                            PlayEntityAnim(e, new[] { "sit_breath", "sit" }, true);
                     }
-                    else
+                    else if (e.AnimComponent != null && !e.AnimComponent.isPlaying)
                     {
-                        PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+                        if (e.Id == SelfEntityId && _combatStanceTimer > 0f)
+                        {
+                            string wc = GetEquippedWeaponClass();
+                            string[] readyAnims = wc == "spear"
+                                ? new[] { "ready_spear", "ready", "idle_spear", "idle" }
+                                : wc == "bow"
+                                    ? new[] { "ready_bow", "ready", "idle_bow", "idle" }
+                                    : new[] { "ready", "idle" };
+                            PlayEntityAnim(e, readyAnims, true);
+                        }
+                        else
+                        {
+                            PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true);
+                        }
+                    }
+                    else if (e.Id == SelfEntityId && !ReturnActive)
+                    {
+                        _idleFidgetTimer += dt;
+                        if (_idleFidgetTimer >= 18f)
+                        {
+                            _idleFidgetTimer = 0f;
+                            e.CombatAnimLock = 1.6f;
+                            PlayEntityAnim(e, new[] { "idle_alt", "idle" }, false, true);
+                        }
                     }
                 }
 
@@ -3123,8 +3198,25 @@ namespace Elsaidy.Sro.World
             Vector2 joy = _controls.MoveVector;
             bool steering = _controls.IsJoystickActive && joy.magnitude >= 0.08f;
 
+            if (_stallMoveToastCooldown > 0f) _stallMoveToastCooldown -= dt;
             if (steering && !SelfDead)
             {
+                if (OwnStall != null)
+                {
+                    if (_stallMoveToastCooldown <= 0f)
+                    {
+                        _stallMoveToastCooldown = 2.0f;
+                        OnStatusMessage?.Invoke("Close your stall to move");
+                    }
+                    return;
+                }
+                if (IsSitting)
+                {
+                    IsSitting = false;
+                    if (_entities.TryGetValue(SelfEntityId, out var seSit))
+                        PlayEntityAnim(seSit, new[] { "sit_stand", "run" }, false, true);
+                }
+                _idleFidgetTimer = 0f;
                 _moveSendTimer -= dt;
                 if (_moveSendTimer <= 0f)
                 {
@@ -3169,6 +3261,12 @@ namespace Elsaidy.Sro.World
                 var tag = hit.collider.GetComponentInParent<EntityTag>();
                 if (tag != null && tag.EntityId != 0 && tag.EntityId != SelfEntityId)
                 {
+                    if (tag.Kind == "stall" || (tag.Kind == "player" && StallBoards.ContainsKey(tag.EntityId)))
+                    {
+                        _ws?.SendStallEnter(tag.EntityId);
+                        OnStatusMessage?.Invoke("Opening stall...");
+                        return;
+                    }
                     SelectTarget(tag.EntityId);
                     OnStatusMessage?.Invoke($"Target: {tag.EntityName}");
                     if (tag.Kind == "npc" && _entities.TryGetValue(tag.EntityId, out var npcEnt))
@@ -3195,6 +3293,13 @@ namespace Elsaidy.Sro.World
                                   || hit.collider.GetComponent<WalkableSurface>() != null;
                 if (!SelfDead && isWalkableHit && hit.normal.y >= 0.55f)
                 {
+                    if (OwnStall != null)
+                    {
+                        OnStatusMessage?.Invoke("Close your stall to move");
+                        return;
+                    }
+                    if (IsSitting) IsSitting = false;
+                    _idleFidgetTimer = 0f;
                     CancelAutoWalk(true);
                     _vfx?.SpawnAuraRing(new Vector3(hit.point.x, hit.point.y + 0.08f, hit.point.z),
                         new Color(0.98f, 0.86f, 0.36f, 0.85f), 0.55f);
@@ -3718,6 +3823,161 @@ namespace Elsaidy.Sro.World
                 PlayEntityAnim(ent, new[] { "skill_chain", "skill_smash", "attack03", "attack01" }, false, true);
             else
                 PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false, true);
+        }
+
+        public void ToggleSit()
+        {
+            if (SelfDead || !_entities.TryGetValue(SelfEntityId, out var selfEnt)) return;
+            if (OwnStall != null) { OnStatusMessage?.Invoke("Close your stall to stand up"); return; }
+            if (IsSitting)
+            {
+                IsSitting = false;
+                selfEnt.CombatAnimLock = 0.65f;
+                PlayEntityAnim(selfEnt, new[] { "sit_stand", "idle" }, false, true);
+                OnStatusMessage?.Invoke("Standing up");
+            }
+            else
+            {
+                IsSitting = true;
+                CancelAutoWalk(true);
+                _ws?.SendMoveStop();
+                selfEnt.IsMoving = false;
+                selfEnt.CombatAnimLock = 0.65f;
+                PlayEntityAnim(selfEnt, new[] { "sit", "sit_breath" }, false, true);
+                OnStatusMessage?.Invoke("Sitting down to rest (HP/MP regen)");
+            }
+        }
+
+        public void PlayEmote(string key)
+        {
+            if (SelfDead || !_entities.TryGetValue(SelfEntityId, out var selfEnt)) return;
+            if (OwnStall != null) { OnStatusMessage?.Invoke("Close your stall first"); return; }
+            string k = (key ?? string.Empty).ToLowerInvariant();
+            if (k == "sad")
+            {
+                IsSitting = true;
+                selfEnt.CombatAnimLock = 0.7f;
+                PlayEntityAnim(selfEnt, new[] { "sit", "sit_breath" }, false, true);
+            }
+            else if (k == "angry")
+            {
+                selfEnt.CombatAnimLock = 0.8f;
+                PlayEntityAnim(selfEnt, new[] { "hit_hard", "attack01_unarmed", "ready" }, false, true);
+            }
+            else if (k == "rush")
+            {
+                selfEnt.CombatAnimLock = 0.8f;
+                PlayEntityAnim(selfEnt, new[] { "skill_smash", "ready", "attack01" }, false, true);
+            }
+            else
+            {
+                selfEnt.CombatAnimLock = 1.2f;
+                PlayEntityAnim(selfEnt, new[] { "idle_alt", "ready", "idle" }, false, true);
+            }
+            OnStatusMessage?.Invoke($"Emote: {char.ToUpperInvariant(k[0])}{k.Substring(1)}");
+        }
+
+        private void SyncEntityStallVisual(WorldEntity e, bool hasStall)
+        {
+            if (e == null || e.Root == null) return;
+            if (!hasStall)
+            {
+                if (e.StallPropGo != null) { Destroy(e.StallPropGo); e.StallPropGo = null; }
+                return;
+            }
+            if (e.StallPropGo != null) return;
+
+            var prop = new GameObject($"StallProp_{e.Id}");
+            prop.transform.SetParent(e.Root.transform, false);
+            prop.transform.localPosition = Vector3.zero;
+            var tag = prop.AddComponent<EntityTag>();
+            tag.EntityId = e.Id;
+            tag.Kind = "stall";
+            tag.EntityName = StallBoards.TryGetValue(e.Id, out var sb) && !string.IsNullOrEmpty(sb.title) ? sb.title : "Player Stall";
+
+            Shader diffShader = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture");
+            var mat = new Material(diffShader);
+            mat.color = Color.white;
+            if (_stallMatTex != null) mat.mainTexture = _stallMatTex;
+
+            // Authentic Silkroad merchant mat carpet under seated vendor (textured with Data.pk2 euro_streetstall01.ddj!)
+            var rug = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rug.name = "StallRug";
+            rug.transform.SetParent(prop.transform, false);
+            rug.transform.localPosition = new Vector3(0f, 0.04f, 0.65f);
+            rug.transform.localScale = new Vector3(2.4f, 0.08f, 2.2f);
+            var rr = rug.GetComponent<Renderer>();
+            rr.sharedMaterial = mat;
+            rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rr.receiveShadows = false;
+            _stallMatRenderers.Add(rr);
+
+            // Low wooden goods table in front of seated merchant
+            var tbl = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tbl.name = "StallTable";
+            tbl.transform.SetParent(prop.transform, false);
+            tbl.transform.localPosition = new Vector3(0f, 0.34f, 1.05f);
+            tbl.transform.localScale = new Vector3(1.85f, 0.42f, 0.68f);
+            var tr = tbl.GetComponent<Renderer>();
+            tr.sharedMaterial = mat;
+            tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            tr.receiveShadows = false;
+            _stallMatRenderers.Add(tr);
+
+            // Left & right warm wood posts + cloth awning
+            var woodMat = new Material(diffShader);
+            woodMat.color = new Color(0.42f, 0.27f, 0.14f, 1f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                post.name = side < 0 ? "PostL" : "PostR";
+                post.transform.SetParent(prop.transform, false);
+                post.transform.localPosition = new Vector3(side * 1.12f, 1.10f, 0.72f);
+                post.transform.localScale = new Vector3(0.08f, 1.10f, 0.08f);
+                var pc = post.GetComponent<Collider>(); if (pc != null) Destroy(pc);
+                var pr = post.GetComponent<Renderer>();
+                pr.sharedMaterial = woodMat;
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            var canopy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            canopy.name = "StallCanopy";
+            canopy.transform.SetParent(prop.transform, false);
+            canopy.transform.localPosition = new Vector3(0f, 2.22f, 0.72f);
+            canopy.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+            canopy.transform.localScale = new Vector3(2.55f, 0.08f, 1.65f);
+            var cr = canopy.GetComponent<Renderer>();
+            cr.sharedMaterial = mat;
+            cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _stallMatRenderers.Add(cr);
+
+            // Ensure generous clickable trigger collider covering whole stall for effortless mobile tapping
+            var bc = prop.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 1.0f, 0.72f);
+            bc.size = new Vector3(2.6f, 2.2f, 2.2f);
+
+            e.StallPropGo = prop;
+            EnsureStallMatTextureAsync();
+        }
+
+        private async void EnsureStallMatTextureAsync()
+        {
+            if (_stallMatTex != null || _stallMatLoadStarted || _vfx == null) return;
+            _stallMatLoadStarted = true;
+            try
+            {
+                var tex = await _vfx.LoadTextureAsync("models/stall_mat_tex.png");
+                if (tex != null)
+                {
+                    _stallMatTex = tex;
+                    for (int i = _stallMatRenderers.Count - 1; i >= 0; i--)
+                    {
+                        var r = _stallMatRenderers[i];
+                        if (r == null) { _stallMatRenderers.RemoveAt(i); continue; }
+                        if (r.sharedMaterial != null) r.sharedMaterial.mainTexture = _stallMatTex;
+                    }
+                }
+            }
+            catch { }
         }
 
         public void NotifyLevelUp(int newLevel)

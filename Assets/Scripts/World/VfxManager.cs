@@ -464,12 +464,23 @@ namespace Elsaidy.Sro.World
 
         #region Weapon Alchemy Glow & Slash Trail (works in 3D World + CharacterPreview3D)
 
+        // Exact Joymax resinfo/itemtypenumber.txt weapon enhancement glow colors & textures
         public static Color GetAlchemyGlowColor(int plus)
         {
-            if (plus >= 9) return new Color(0.88f, 0.25f, 1.0f, 0.90f);   // violet/crimson +9+
-            if (plus >= 7) return new Color(1.0f, 0.56f, 0.14f, 0.95f);   // fiery gold/orange +7/+8
-            if (plus >= 5) return new Color(0.24f, 0.80f, 1.0f, 0.85f);   // cyan/blue +5/+6
+            if (plus >= 11) return new Color(0.95f, 0.30f, 1.00f, 0.96f);   // radiant crimson-violet +11+
+            if (plus == 10 || plus == 7) return new Color(0.388f, 0.580f, 0.890f, 0.94f); // option_texture20 cobalt-emerald (+7 / +10)
+            if (plus == 9 || plus == 6) return new Color(0.992f, 0.720f, 0.180f, 0.94f);  // option_texture14 solar gold-amber (+6 / +9)
+            if (plus == 8 || plus == 5) return new Color(0.996f, 0.173f, 0.620f, 0.90f);  // option_texture13 neon rose-magenta (+5 / +8)
+            if (plus >= 3) return new Color(0.988f, 0.995f, 0.760f, 0.72f);               // option_texture13 pearl shimmer (+3 / +4)
             return Color.clear;
+        }
+
+        public static string GetAlchemyGlowTexturePath(int plus)
+        {
+            if (plus == 10 || plus == 7) return "fx/itemoption/option_texture20.png";
+            if (plus == 9 || plus == 6) return "fx/itemoption/option_texture14.png";
+            if (plus >= 11) return "fx/itemoption/option_texture15.png";
+            return "fx/itemoption/option_texture13.png";
         }
 
         public static void AttachWeaponEnhancementFx(GameObject weaponHost, int plus, AssetCacheManager cache, out TrailRenderer slashTrail)
@@ -555,6 +566,8 @@ namespace Elsaidy.Sro.World
             string flameTex = "fx/particles_v23/flame_wisp_soft.png";
             string radialTex = "fx/particles_v23/soft_glow_radial.png";
 
+            // Suppress unused warning on radialTex while keeping exact texture lookup available
+            _ = radialTex;
             // Compact tight blade flame wisps (local space along ai_start -> ai_end)
             var auraGo = new GameObject($"AlchemyGlow_Plus{plus}");
             auraGo.transform.SetParent(weaponHost.transform, false);
@@ -616,7 +629,7 @@ namespace Elsaidy.Sro.World
             if (ribMat.HasProperty("_TintColor")) ribMat.SetColor("_TintColor", ribCol);
             if (ribMat.HasProperty("_Color")) ribMat.color = ribCol;
             rr.material = ribMat;
-            if (cache != null) _ = BindTextureToMaterialAsync(cache, ribMat, radialTex);
+            if (cache != null) _ = BindTextureToMaterialAsync(cache, ribMat, GetAlchemyGlowTexturePath(plus));
         }
 
         private static Transform FindChildRecursive(Transform root, string targetName)

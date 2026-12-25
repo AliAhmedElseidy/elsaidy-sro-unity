@@ -150,7 +150,7 @@ namespace Elsaidy.Sro.UI
             // Keep Death modal synced when player dies / revive offer arrives
             if (_world != null && _world.InWorld)
             {
-                bool shouldShowDeath = _world.SelfDead && (_screen == ScreenMode.Hud);
+                bool shouldShowDeath = _world.SelfDead && (_hudPanel != null && _hudPanel.activeSelf);
                 if (_deathModal != null && _deathModal.activeSelf != shouldShowDeath)
                     UpdateDeathModalState();
                 else if (shouldShowDeath)
@@ -904,7 +904,7 @@ namespace Elsaidy.Sro.UI
         private void UpdateDeathModalState()
         {
             if (_deathModal == null || _world == null) return;
-            bool show = _world.SelfDead && _screen == ScreenMode.Hud;
+            bool show = _world.SelfDead && (_hudPanel != null && _hudPanel.activeSelf);
             _deathModal.SetActive(show);
             if (show) UpdateDeathOfferLabel();
         }

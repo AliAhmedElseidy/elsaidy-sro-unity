@@ -132,7 +132,7 @@ namespace Elsaidy.Sro.UI
                 _lastTradeRevSeen = -1;
 
             // Auto-complete Party Matching REGISTER once auto-created party arrives
-            if (_pendingPartyMatchReg && _world.ActiveParty != null && _world.ActiveParty.leaderCharId == _world.SelfCharId)
+            if (_pendingPartyMatchReg && _world.CurrentParty != null && _world.CurrentParty.leaderCharId == _world.SelfCharId)
             {
                 _pendingPartyMatchReg = false;
                 _ws?.SendPartyMatchRegister(_pendingPartyMatchTitle, "both", _pendingPartyMatchMinLv, _pendingPartyMatchMaxLv);
@@ -505,7 +505,7 @@ namespace Elsaidy.Sro.UI
                     string ttl = string.IsNullOrEmpty(_partyMatchTitleInput.text) ? $"{_world.SelfName}'s Party" : _partyMatchTitleInput.text.Trim();
                     int minLv = Mathf.Max(1, _world.SelfLevel - 10);
                     int maxLv = Mathf.Min(200, _world.SelfLevel + 10);
-                    if (_world.ActiveParty == null)
+                    if (_world.CurrentParty == null)
                     {
                         // Server requires being a Party Leader before party.match register!
                         _pendingPartyMatchReg = true;
@@ -515,7 +515,7 @@ namespace Elsaidy.Sro.UI
                         _ws?.SendPartyCreate(_partyExpShare, _partyItemShare);
                         ShowToast("Creating party & registering match...");
                     }
-                    else if (_world.ActiveParty.leaderCharId != _world.SelfCharId)
+                    else if (_world.CurrentParty.leaderCharId != _world.SelfCharId)
                     {
                         ShowToast("Only the Party Leader can register");
                     }

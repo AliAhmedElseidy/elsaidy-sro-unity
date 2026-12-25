@@ -228,19 +228,14 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 11)
                 .onClick.AddListener(() => _world.RaiseMastery(_activeMasteryId));
 
-            // RIGHT PANEL (~74% width): Smooth touch-drag scrollable Skill Series rows
-            var rightPanel = CreateOrnateSlot("SkillSeriesPanel", _sklModal.transform, 0.285f, 0.175f, 0.982f, 0.892f, true);
-            _sklListArea = CreateNormBox("SkillScrollViewport", rightPanel.transform, 0.015f, 0.02f, 0.968f, 0.98f, Color.clear).GetComponent<RectTransform>();
-            var dragHit = CreateNormBox("DragSurface", rightPanel.transform, 0f, 0f, 0.97f, 1f, Color.clear);
-            dragHit.GetComponent<Image>().raycastTarget = true;
-            var scroller = dragHit.AddComponent<SkillScrollDragHandler>();
-            scroller.OnScrollDelta = dy =>
-            {
-                _sklScrollY = Mathf.Clamp(_sklScrollY + dy, 0f, _sklScrollMax);
-                _sklScrollVel = dy * 0.65f;
-                ApplySkillScrollPositions();
-            };
-            scroller.OnPress = () => _sklScrollVel = 0f;
+            // RIGHT PANEL (~74% width): Smooth touch-drag scrollable Skill Series rows (NO full-screen click blocker!)
+            var rightPanel = CreateOrnateSlot("SkillSeriesPanel", _sklModal.transform, 0.285f, 0.175f, 0.982f, 0.892f, false);
+            var vpGo = CreateNormBox("SkillScrollViewport", rightPanel.transform, 0.015f, 0.02f, 0.968f, 0.98f, Color.clear);
+            vpGo.GetComponent<Image>().raycastTarget = true; // background drag surface BEHIND skill buttons
+            _sklListArea = vpGo.GetComponent<RectTransform>();
+            var vpDrag = vpGo.AddComponent<SkillScrollDragHandler>();
+            vpDrag.OnPress = () => _sklScrollVel = 0f;
+            vpDrag.OnScrollDelta = HandleSkillScrollDelta;
 
             // Right-edge scroll thumb indicator
             var track = CreateNormBox("ScrollTrack", rightPanel.transform, 0.974f, 0.03f, 0.990f, 0.97f, new Color(0.06f, 0.07f, 0.09f, 0.8f));
@@ -275,9 +270,10 @@ namespace Elsaidy.Sro.UI
                     .onClick.AddListener(() =>
                     {
                         string gid = _selectedSkillEntry != null ? _selectedSkillEntry.g : _pendingAssignGroupId;
+                        string gname = _selectedSkillEntry != null ? _selectedSkillEntry.n : gid;
                         if (!string.IsNullOrEmpty(gid))
                         {
-                            AssignSkillToActiveSlot(slotIdx, gid);
+                            AssignSkillToActiveSlot(slotIdx, gid, gname);
                             _pendingAssignGroupId = null;
                         }
                         else ShowToast("Tap a skill icon first");
@@ -325,6 +321,13 @@ namespace Elsaidy.Sro.UI
                 _sklScrollY = 0f;
                 RefreshSkillModal();
             }
+        }
+
+        private void HandleSkillScrollDelta(float dy)
+        {
+            _sklScrollY = Mathf.Clamp(_sklScrollY + dy, 0f, _sklScrollMax);
+            _sklScrollVel = dy * 0.65f;
+            ApplySkillScrollPositions();
         }
 
         private void TickSkillScrollInertia(float dt)
@@ -456,33 +459,56 @@ namespace Elsaidy.Sro.UI
                     float x0 = 0.02f + j * 0.160f;
                     var tile = CreateOrnateSlot($"Sk_{sk.g}", row.transform, x0, 0.06f, x0 + 0.148f, 0.70f, sel || learned);
                     tile.GetComponent<Image>().raycastTarget = true;
+                    if (sel)
+                    {
+                        var selRim = CreateNormBox("SelBorder", tile.transform, -0.02f, -0.02f, 1.02f, 1.02f, new Color(1f, 0.86f, 0.24f, 0.92f)).GetComponent<Image>();
+                        selRim.sprite = SilkroadTheme.OrnateSlotSelectedSprite;
+                        selRim.type = Image.Type.Sliced;
+                        selRim.raycastTarget = false;
+                        selRim.transform.SetAsFirstSibling();
+                    }
                     var skCopy = sk;
-                    tile.AddComponent<Button>().onClick.AddListener(() =>
+                    var tileDrag = tile.AddComponent<SkillScrollDragHandler>();
+                    tileDrag.ViewportRt = _sklListArea;
+                    tileDrag.OnPress = () => _sklScrollVel = 0f;
+                    tileDrag.OnScrollDelta = HandleSkillScrollDelta;
+                    tileDrag.OnTap = () =>
                     {
                         _selectedSkillEntry = skCopy;
                         _pendingAssignGroupId = skCopy.g;
                         RefreshSkillInspectBar();
                         RefreshSkillModal();
-                    });
+                    };
                     var ico = CreateNormBox("Icon", tile.transform, 0.06f, 0.14f, 0.56f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true;
                     ApplyIconAsync(ico, $"icons/{sk.ic}.png", null);
 
-                    // Learned level badge ("Lv.9") or "New"
+                    // Learned level badge ("Lv.9") or "0"
                     var lvBadge = CreateNormText(tile.transform, learned ? $"Lv.{curLv}" : "0",
                         0.56f, 0.50f, 0.96f, 0.92f, 9, learned ? new Color(0.55f, 0.98f, 0.72f) : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
                     SilkroadTheme.ApplyHudTextStyle(lvBadge, true);
 
-                    // Crisp small [+] upgrade/learn button right on each tile
-                    var plusBtn = CreateThemedButton(tile.transform, "+", 0.60f, 0.08f, 0.94f, 0.46f,
-                        learned ? SilkroadTheme.DarkButtonSprite : SilkroadTheme.GoldButtonSprite,
-                        learned ? SilkroadTheme.GoldBright : new Color(0.10f, 0.07f, 0.03f), out _, 10);
-                    plusBtn.onClick.AddListener(() =>
+                    // Crisp small [+] upgrade/learn button right on each tile (forwards drags too!)
+                    var plusGo = CreateNormBox("BtnPlus", tile.transform, 0.60f, 0.08f, 0.94f, 0.46f, Color.white);
+                    var pImg = plusGo.GetComponent<Image>();
+                    pImg.sprite = learned ? SilkroadTheme.DarkButtonSprite : SilkroadTheme.GoldButtonSprite;
+                    pImg.type = Image.Type.Sliced;
+                    pImg.raycastTarget = true;
+                    var pTxt = CreateNormText(plusGo.transform, "+", 0.05f, 0.05f, 0.95f, 0.95f, 10,
+                        learned ? SilkroadTheme.GoldBright : new Color(0.10f, 0.07f, 0.03f), TextAnchor.MiddleCenter, FontStyle.Bold, 7, 13);
+                    if (learned) SilkroadTheme.ApplyHudTextStyle(pTxt, false);
+                    var plusDrag = plusGo.AddComponent<SkillScrollDragHandler>();
+                    plusDrag.ViewportRt = _sklListArea;
+                    plusDrag.OnPress = () => _sklScrollVel = 0f;
+                    plusDrag.OnScrollDelta = HandleSkillScrollDelta;
+                    plusDrag.OnTap = () =>
                     {
+                        _selectedSkillEntry = skCopy;
+                        _pendingAssignGroupId = skCopy.g;
                         int cLv = _world.GetLearnedSkillLevel(skCopy.g);
                         string reqId = cLv > 0 ? $"{skCopy.g}_{Mathf.Min(skCopy.max, cLv + 1)}" : skCopy.id1;
                         _world.LearnSkill(reqId);
-                    });
+                    };
 
                     var nm = CreateNormText(tile.transform, sk.n, 0.04f, 0.02f, 0.58f, 0.24f, 7, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 5, 8);
                     nm.verticalOverflow = VerticalWrapMode.Truncate;
@@ -515,9 +541,64 @@ namespace Elsaidy.Sro.UI
             if (_sklLearnBtnText != null) _sklLearnBtnText.text = learned ? "UPGRADE" : "LEARN";
         }
 
+        private static readonly Dictionary<string, string> SeriesEnglishTitles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "sword_smash", "Smashing Series" },
+            { "sword_chain", "Chain Sword Series" },
+            { "sword_shield", "Shield Technique Series" },
+            { "sword_geomgi", "Blade Force Series" },
+            { "sword_hidden", "Hidden Blade Series" },
+            { "sword_knockdown", "Killing Heaven Series" },
+            { "sword_passive", "Shield Protection (Passive)" },
+            { "spear_pierce", "Annihilating Blade Series" },
+            { "spear_spin", "Fanning Spear Series" },
+            { "spear_frontarea", "Heuksal Spear Series" },
+            { "spear_stun", "Soul Spear Series" },
+            { "spear_chain", "Ghost Spear Attack Series" },
+            { "spear_passive", "Cheolsam Force (Passive)" },
+            { "bow_critical", "Anti Devil Bow Series" },
+            { "bow_chain", "Arrow Combo Series" },
+            { "bow_call", "Hawk Training Series" },
+            { "bow_pierce", "Autumn Wind Arrow Series" },
+            { "bow_area", "Break Heaven Arrow Series" },
+            { "bow_explosion", "Explosion Arrow Series" },
+            { "bow_passive", "Mind Concentration (Passive)" },
+            { "cold_gigongta", "Cold Force Series" },
+            { "cold_ganggi", "Frost Guard Series" },
+            { "cold_gigongjang", "Cold Wave Series" },
+            { "cold_bingbyeok", "Frost Wall Series" },
+            { "cold_bingpan", "Frost Nova Series" },
+            { "cold_gigongsul", "Snow Storm Series" },
+            { "cold_passive", "Cold Armor (Passive)" },
+            { "lightning_gigongta", "Thunder Force Series" },
+            { "lightning_gwantong", "Piercing Force Series" },
+            { "lightning_gyeonggong", "Wind Walk Series" },
+            { "lightning_chundung", "Lion Shout Series" },
+            { "lightning_jipjung", "Concentration Series" },
+            { "lightning_gigongsul", "Thunderbolt Series" },
+            { "lightning_passive", "Heaven's Force (Passive)" },
+            { "fire_gigongta", "Fire Force Series" },
+            { "fire_shield", "Fire Shield Series" },
+            { "fire_gongup", "Flame Body Series" },
+            { "fire_ganggi", "Fire Protection Series" },
+            { "fire_hwabyeok", "Fire Wall Series" },
+            { "fire_gigongsul", "Flame Wave Series" },
+            { "fire_combustion", "Fire Combustion Series" },
+            { "fire_passive", "Flame Devil Force (Passive)" },
+            { "water_selfheal", "Self Heal Series" },
+            { "water_cure", "Force Cure Series" },
+            { "water_curearea", "Cure Therapy Series" },
+            { "water_heal", "Healing Hand Series" },
+            { "water_resurrection", "Rebirth Art Series" },
+            { "water_cycle", "Harmony Therapy Series" },
+            { "water_harmony", "Force Increasing (Passive)" },
+        };
+
         private static string FormatSeriesTitle(string series)
         {
             if (string.IsNullOrEmpty(series)) return "Skills";
+            if (SeriesEnglishTitles.TryGetValue(series, out string nice))
+                return nice;
             var parts = series.Replace("_", " ").Split(' ');
             for (int i = 0; i < parts.Length; i++)
                 if (parts[i].Length > 0)
@@ -734,27 +815,52 @@ namespace Elsaidy.Sro.UI
     }
 
     /// <summary>
-    /// Lightweight finger touch-drag vertical scroll handler (ZERO ScrollRect / ZERO Mask).
-    /// Reports normalized viewport deltas to RuntimeUI's custom Skills window scroller.
+    /// Non-blocking touch-drag vertical scroll + sub-threshold tap helper (ZERO ScrollRect / ZERO Mask).
+    /// Sub-threshold taps (&lt; 14px movement) fire OnTap cleanly on skill icons and [+] buttons,
+    /// while drags (&gt;= 14px) scroll the skill series viewport smoothly with inertia.
     /// </summary>
-    public class SkillScrollDragHandler : MonoBehaviour, IPointerDownHandler, IDragHandler
+    public class SkillScrollDragHandler : MonoBehaviour, IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
     {
+        public RectTransform ViewportRt;
         public Action OnPress;
         public Action<float> OnScrollDelta;
-        private RectTransform _rt;
-
-        private void Awake() { _rt = GetComponent<RectTransform>(); }
+        public Action OnTap;
+        private Vector2 _downPos;
+        private bool _dragged;
+        private const float DragThresholdPx = 14f;
 
         public void OnPointerDown(PointerEventData eventData)
         {
+            _downPos = eventData.position;
+            _dragged = false;
             OnPress?.Invoke();
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if ((eventData.position - _downPos).magnitude >= DragThresholdPx)
+                _dragged = true;
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (_rt == null) _rt = GetComponent<RectTransform>();
-            float h = _rt != null && _rt.rect.height > 10f ? _rt.rect.height : 400f;
+            if (!_dragged && (eventData.position - _downPos).magnitude >= DragThresholdPx)
+                _dragged = true;
+            if (!_dragged) return;
+            var rt = ViewportRt != null ? ViewportRt : GetComponent<RectTransform>();
+            float h = rt != null && rt.rect.height > 10f ? rt.rect.height : 400f;
             OnScrollDelta?.Invoke(eventData.delta.y / h);
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            // Keeps _dragged flag set so OnPointerClick suppresses accidental selection after a swipe
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (!_dragged && (eventData.position - _downPos).magnitude < DragThresholdPx)
+                OnTap?.Invoke();
         }
     }
 }

@@ -137,15 +137,15 @@ namespace Elsaidy.Sro.World
             string ac = string.IsNullOrEmpty(armorClass) ? "heavy" : armorClass.ToLowerInvariant();
             if (ac != "heavy" && ac != "light" && ac != "clothes") ac = "heavy";
             string pfx = $"{racePrefix}{ac}_01";
-            // Dress immediately with starter Heavy/Light/Clothes armor + weapon (never naked!)
+            // Dress immediately with starter Heavy/Light/Clothes armor + weapon (full part names matching ResolveGearGlb — NEVER naked!)
             var eq = new EquipSlotsDto
             {
-                head = new InvItemDto { itemId = $"{pfx}_ha", qty = 1 },
-                shoulder = new InvItemDto { itemId = $"{pfx}_sa", qty = 1 },
-                chest = new InvItemDto { itemId = $"{pfx}_ba", qty = 1 },
-                gloves = new InvItemDto { itemId = $"{pfx}_aa", qty = 1 },
-                pants = new InvItemDto { itemId = $"{pfx}_la", qty = 1 },
-                boots = new InvItemDto { itemId = $"{pfx}_fa", qty = 1 },
+                head = new InvItemDto { itemId = $"{pfx}_head", qty = 1 },
+                shoulder = new InvItemDto { itemId = $"{pfx}_shoulder", qty = 1 },
+                chest = new InvItemDto { itemId = $"{pfx}_chest", qty = 1 },
+                gloves = new InvItemDto { itemId = $"{pfx}_gloves", qty = 1 },
+                pants = new InvItemDto { itemId = $"{pfx}_pants", qty = 1 },
+                boots = new InvItemDto { itemId = $"{pfx}_boots", qty = 1 },
                 weapon = string.IsNullOrEmpty(weaponId) ? null : new InvItemDto { itemId = weaponId, qty = 1 }
             };
             ResetYaw(0f);

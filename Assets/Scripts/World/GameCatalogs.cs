@@ -452,12 +452,12 @@ namespace Elsaidy.Sro.World
                 string tail = id.Substring(degEnd).TrimStart('_');
 
                 string partFile = null;
-                if (tail.StartsWith("head")) { partFile = "ha"; hidesParts = new[] { "hair" }; }
-                else if (tail.StartsWith("shoulder")) { partFile = "sa"; hidesParts = Array.Empty<string>(); }
-                else if (tail.StartsWith("chest")) { partFile = "ba"; hidesParts = new[] { "torso_upper", "torso_lower", "arm_upper" }; }
-                else if (tail.StartsWith("gloves")) { partFile = "aa"; hidesParts = new[] { "arm_lower" }; }
-                else if (tail.StartsWith("pants")) { partFile = "la"; hidesParts = new[] { "pelvis", "thigh" }; }
-                else if (tail.StartsWith("boots")) { partFile = "fa"; hidesParts = new[] { "calf" }; }
+                if (tail.StartsWith("head") || tail == "ha" || tail.StartsWith("ha_")) { partFile = "ha"; hidesParts = new[] { "hair" }; }
+                else if (tail.StartsWith("shoulder") || tail == "sa" || tail.StartsWith("sa_")) { partFile = "sa"; hidesParts = Array.Empty<string>(); }
+                else if (tail.StartsWith("chest") || tail == "ba" || tail.StartsWith("ba_")) { partFile = "ba"; hidesParts = new[] { "torso_upper", "torso_lower", "arm_upper" }; }
+                else if (tail.StartsWith("gloves") || tail == "aa" || tail.StartsWith("aa_")) { partFile = "aa"; hidesParts = new[] { "arm_lower" }; }
+                else if (tail.StartsWith("pants") || tail == "la" || tail.StartsWith("la_")) { partFile = "la"; hidesParts = new[] { "pelvis", "thigh" }; }
+                else if (tail.StartsWith("boots") || tail == "fa" || tail.StartsWith("fa_")) { partFile = "fa"; hidesParts = new[] { "calf" }; }
 
                 if (partFile != null)
                 {

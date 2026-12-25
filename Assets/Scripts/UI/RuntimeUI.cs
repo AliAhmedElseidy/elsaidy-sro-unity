@@ -989,8 +989,8 @@ namespace Elsaidy.Sro.UI
             pfAsp.aspectRatio = 220f / 76f;
             frameGo.GetComponent<RectTransform>().pivot = new Vector2(0f, 1f);
 
-            // Portrait strictly inside pmi_window's circular bezel (tap opens 3D CHAR modal)
-            var pCirc = CreateNormBox("Portrait", frameGo.transform, 0.056f, 0.255f, 0.264f, 0.885f, Color.clear);
+            // Portrait strictly inside pmi_window's EXACT circular hole (px 15..62, 7..54 of 220x76; CPU circular alpha mask!)
+            var pCirc = CreateNormBox("Portrait", frameGo.transform, 0.068f, 0.276f, 0.286f, 0.908f, Color.clear);
             var pImg = pCirc.GetComponent<Image>();
             pImg.raycastTarget = true;
             var pAsp = pCirc.AddComponent<AspectRatioFitter>();
@@ -999,30 +999,34 @@ namespace Elsaidy.Sro.UI
             var pBtn = pCirc.AddComponent<Button>();
             pBtn.targetGraphic = pImg;
             pBtn.onClick.AddListener(ToggleChar3dModal);
-            _hudPortraitImg = CreateNormBox("Img", pCirc.transform, 0.06f, 0.06f, 0.94f, 0.94f, Color.clear).GetComponent<Image>();
+            _hudPortraitImg = CreateNormBox("Img", pCirc.transform, 0.04f, 0.04f, 0.96f, 0.96f, Color.clear).GetComponent<Image>();
             _hudPortraitImg.preserveAspect = true;
 
             // Name (left) & gold Lv (right) strictly INSIDE top header bar of pmi_window
-            _hudNameText = CreateNormText(frameGo.transform, "Elsaidy", 0.305f, 0.72f, 0.76f, 0.97f,
+            _hudNameText = CreateNormText(frameGo.transform, "Elsaidy", 0.34f, 0.72f, 0.77f, 0.96f,
                 11, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 14);
             SilkroadTheme.ApplyHudTextStyle(_hudNameText, true);
-            _hudLvText = CreateNormText(frameGo.transform, "Lv.1", 0.75f, 0.72f, 0.955f, 0.97f,
+            _hudLvText = CreateNormText(frameGo.transform, "Lv.1", 0.76f, 0.72f, 0.94f, 0.96f,
                 11, SilkroadTheme.GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, 7, 14);
             SilkroadTheme.ApplyHudTextStyle(_hudLvText, true);
             _hudNameLv = _hudNameText; // legacy guard reference
 
-            // HP & MP bars strictly INSIDE the recessed slots of pmi_window with centered numbers
-            (_hudHpFill, _hudHpText) = CreateNormBar(frameGo.transform, SilkroadTheme.CrimsonHp, "0 / 0", 0.305f, 0.455f, 0.955f, 0.665f);
-            (_hudMpFill, _hudMpText) = CreateNormBar(frameGo.transform, SilkroadTheme.SapphireMp, "0 / 0", 0.305f, 0.235f, 0.955f, 0.425f);
+            // HP & MP bars strictly INSIDE the EXACT recessed slots of pmi_window (measured from PNG)
+            (_hudHpFill, _hudHpText) = CreateNormBar(frameGo.transform, SilkroadTheme.CrimsonHp, "0 / 0", 0.364f, 0.500f, 0.918f, 0.684f);
+            (_hudMpFill, _hudMpText) = CreateNormBar(frameGo.transform, SilkroadTheme.SapphireMp, "0 / 0", 0.364f, 0.289f, 0.918f, 0.474f);
 
-            // 5 Zerk crystal orbs curving along the LEFT / BOTTOM-LEFT ARC sockets of pmi_window!
-            (float ox, float oy)[] orbOffsets =
+            // 5 Zerk crystal orbs dead-center INSIDE the 5 recessed sockets on pmi_window (exact pixel centers!)
+            (float x0, float y0, float x1, float y1)[] orbBoxes =
             {
-                (0.020f, 0.565f), (0.026f, 0.400f), (0.046f, 0.230f), (0.088f, 0.105f), (0.146f, 0.032f)
+                (0.027f, 0.724f, 0.068f, 0.842f), // Socket 0 (top-left)
+                (0.014f, 0.526f, 0.055f, 0.645f), // Socket 1 (mid-left)
+                (0.027f, 0.329f, 0.068f, 0.447f), // Socket 2 (lower-left)
+                (0.073f, 0.184f, 0.114f, 0.303f), // Socket 3 (bottom-left)
+                (0.136f, 0.105f, 0.177f, 0.224f), // Socket 4 (bottom)
             };
             for (int i = 0; i < 5; i++)
             {
-                var orb = CreateNormBox($"ZerkOrb_{i}", frameGo.transform, orbOffsets[i].ox, orbOffsets[i].oy, orbOffsets[i].ox + 0.046f, orbOffsets[i].oy + 0.132f, Color.white).GetComponent<Image>();
+                var orb = CreateNormBox($"ZerkOrb_{i}", frameGo.transform, orbBoxes[i].x0, orbBoxes[i].y0, orbBoxes[i].x1, orbBoxes[i].y1, Color.white).GetComponent<Image>();
                 orb.sprite = SilkroadTheme.ZerkOrbEmptySprite;
                 orb.preserveAspect = true;
                 _zerkOrbImgs[i] = orb;
@@ -1132,16 +1136,16 @@ namespace Elsaidy.Sro.UI
             CreateCircularIconButton(_staticHudRoot, "BtnZoomIn", "+", 0.960f, 0.722f, 0.988f, 0.768f, Color.white, SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 11, null, () => _world?.AdjustMinimapZoom(true), out _);
             CreateCircularIconButton(_staticHudRoot, "BtnZoomOut", "-", 0.960f, 0.672f, 0.988f, 0.718f, Color.white, SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 11, null, () => _world?.AdjustMinimapZoom(false), out _);
 
-            // Horizontal Row 1 below minimap: CHAR, BAG, SKL, MALL, MENU (replaces tall vertical rail!)
-            CreateSquareActionIcon(_staticHudRoot, "BtnCHAR", "C", 0.790f, 0.606f, 0.826f, 0.662f, null, ToggleChar3dModal);
+            // Horizontal Row 1 below minimap: REAL authentic Silkroad icons inside ornate dark-gold square frames!
+            CreateSquareActionIcon(_staticHudRoot, "BtnCHAR", "CHAR", 0.790f, 0.606f, 0.826f, 0.662f, "ui/underbar/ub_new_character.png", ToggleChar3dModal);
             AddMicroLabel(_staticHudRoot, "CHAR", 0.786f, 0.584f, 0.830f, 0.606f);
-            CreateSquareActionIcon(_staticHudRoot, "BtnINV", "B", 0.830f, 0.606f, 0.866f, 0.662f, "ui/underbar/ub_new_inventory.png", ToggleInvModal);
+            CreateSquareActionIcon(_staticHudRoot, "BtnINV", "BAG", 0.830f, 0.606f, 0.866f, 0.662f, "ui/underbar/ub_new_inventory.png", ToggleInvModal);
             AddMicroLabel(_staticHudRoot, "BAG", 0.826f, 0.584f, 0.870f, 0.606f);
-            CreateSquareActionIcon(_staticHudRoot, "BtnSKL", "S", 0.870f, 0.606f, 0.906f, 0.662f, "ui/underbar/ub_new_skill.png", ToggleSkillModal);
+            CreateSquareActionIcon(_staticHudRoot, "BtnSKL", "SKL", 0.870f, 0.606f, 0.906f, 0.662f, "ui/underbar/ub_new_skill.png", ToggleSkillModal);
             AddMicroLabel(_staticHudRoot, "SKL", 0.866f, 0.584f, 0.910f, 0.606f);
-            CreateSquareActionIcon(_staticHudRoot, "BtnF10", "M", 0.910f, 0.606f, 0.946f, 0.662f, "ui/underbar/ub_new_mall.png", ToggleMallModal);
+            CreateSquareActionIcon(_staticHudRoot, "BtnF10", "MALL", 0.910f, 0.606f, 0.946f, 0.662f, "ui/underbar/ub_new_mall.png", ToggleMallModal);
             AddMicroLabel(_staticHudRoot, "MALL", 0.906f, 0.584f, 0.950f, 0.606f);
-            CreateSquareActionIcon(_staticHudRoot, "BtnMENU", "≡", 0.950f, 0.606f, 0.986f, 0.662f, null, ToggleMenuDrawer);
+            CreateSquareActionIcon(_staticHudRoot, "BtnMENU", "≡", 0.950f, 0.606f, 0.986f, 0.662f, "ui/sro_ui/ub_menu_button.png", ToggleMenuDrawer);
             AddMicroLabel(_staticHudRoot, "MENU", 0.946f, 0.584f, 0.990f, 0.606f);
 
             // Horizontal Row 2 below Row 1: CAM (3D+), AUTO, CFG, TGT, SFX
@@ -1493,14 +1497,17 @@ namespace Elsaidy.Sro.UI
             }
         }
 
-        private void AssignSkillToActiveSlot(int slotIdx, string groupId)
+        private void AssignSkillToActiveSlot(int slotIdx, string groupId, string displayName = null)
         {
             if (slotIdx < 0 || slotIdx >= 8) return;
             _hotbarSlots[_activeHotbarPage, slotIdx] = groupId ?? string.Empty;
             PlayerPrefs.SetString($"elsaidy_hb_{_activeHotbarPage}_{slotIdx}", _hotbarSlots[_activeHotbarPage, slotIdx]);
             PlayerPrefs.Save();
             RefreshHotbarVisuals();
-            ShowToast($"Bound to F{_activeHotbarPage + 1}-{slotIdx + 1}");
+            string label = !string.IsNullOrEmpty(displayName)
+                ? displayName
+                : (GameCatalogs.TryFindSkillByGroup(groupId, out var sd) ? sd.Name : groupId);
+            ShowToast($"Assigned {label} to F{_activeHotbarPage + 1} Slot {slotIdx + 1}");
         }
 
         private void OnHotbarSlotClicked(int slotIdx)
@@ -1896,6 +1903,48 @@ namespace Elsaidy.Sro.UI
             SetBarFill(_loadingFill, progress);
         }
 
+        private string _lastPortraitPath;
+        private Sprite _circularPortraitSprite;
+
+        private async void ApplyCircularPortraitAsync(Image target, string relPath)
+        {
+            if (target == null || _cache == null || string.IsNullOrEmpty(relPath)) return;
+            if (relPath == _lastPortraitPath && _circularPortraitSprite != null)
+            {
+                target.sprite = _circularPortraitSprite;
+                target.color = Color.white;
+                return;
+            }
+            _lastPortraitPath = relPath;
+            byte[] bytes = await _cache.LoadBytesAsync(relPath);
+            if (bytes == null || bytes.Length == 0 || target == null) return;
+            // Decode & apply CPU circular alpha mask (ZERO Unity Mask component!) so portrait fits cleanly inside pmi_window ring
+            var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!src.LoadImage(bytes, false)) { Destroy(src); return; }
+            int w = src.width, h = src.height;
+            var px = src.GetPixels32();
+            float cx = (w - 1) * 0.5f, cy = (h - 1) * 0.5f;
+            float r = Mathf.Min(cx, cy) * 0.94f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = x - cx, dy = y - cy;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (dist >= r)
+                        px[y * w + x].a = 0;
+                    else if (dist > r - 1.5f)
+                        px[y * w + x].a = (byte)(px[y * w + x].a * Mathf.Clamp01((r - dist) / 1.5f));
+                }
+            }
+            src.SetPixels32(px);
+            src.Apply(false, true);
+            if (_circularPortraitSprite != null) Destroy(_circularPortraitSprite);
+            _circularPortraitSprite = Sprite.Create(src, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+            target.sprite = _circularPortraitSprite;
+            target.color = Color.white;
+        }
+
         private void RefreshHud()
         {
             if (_hudNameText == null || _world == null) return;
@@ -1903,7 +1952,7 @@ namespace Elsaidy.Sro.UI
             string lvStr = $"Lv.{_world.SelfLevel}";
             if (_hudLvText != null && _hudLvText.text != lvStr) _hudLvText.text = lvStr;
             if (_hudGoldText != null) _hudGoldText.text = $"Gold {_world.SelfGold:N0}";
-            if (_hudPortraitImg != null) ApplyIconAsync(_hudPortraitImg, GetPortraitPath(_world.SelfRace, _world.SelfGender), null);
+            if (_hudPortraitImg != null) ApplyCircularPortraitAsync(_hudPortraitImg, GetPortraitPath(_world.SelfRace, _world.SelfGender));
 
             SetBarFill(_hudHpFill, Mathf.Clamp01((float)_world.SelfHp / Mathf.Max(1, _world.SelfMaxHp)));
             string hpTxt = $"{_world.SelfHp} / {_world.SelfMaxHp}";
@@ -2206,10 +2255,11 @@ namespace Elsaidy.Sro.UI
                 if ((e.Position - self).sqrMagnitude > 42f * 42f) continue;
                 Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * 2.9f);
                 if (sp.z <= 0.1f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_worldUiLayer, sp, null, out Vector2 lp)) continue;
-                // Clamp floating nameplates away from the top-right Minimap + right-edge icon strip
+                // Clamp floating nameplates away from BOTH top-left pmi_window AND top-right minimap/buttons
                 float nx = sp.x / Mathf.Max(1f, Screen.width);
                 float ny = sp.y / Mathf.Max(1f, Screen.height);
-                if (nx > 0.72f && ny > 0.56f) continue;
+                if (nx < 0.34f && ny > 0.72f) continue;
+                if (nx > 0.75f && ny > 0.48f) continue;
                 int slot = npUsed++;
                 var np = _nameplates[slot];
                 np.Rt.anchoredPosition = lp;

@@ -2352,6 +2352,14 @@ namespace Elsaidy.Sro.World
             }
 
             if (!_targetRing.activeSelf) _targetRing.SetActive(true);
+            // Auto-clear NPC target when player walks > 18m away (hides TALK/OPEN + target bar)
+            if (target.Kind == "npc" && Vector3.Distance(SelfPosition, target.Position) > 18f)
+            {
+                SelectedTargetId = 0;
+                _targetRing.SetActive(false);
+                OnWorldStateChanged?.Invoke();
+                return;
+            }
             float scale = target.Rarity == "unique" ? 1.85f : target.Rarity == "giant" ? 1.45f : 1.0f;
             float pulse = 1f + Mathf.Sin(Time.time * 3.8f) * 0.045f;
             _targetRing.transform.position = new Vector3(target.Position.x, target.Position.y + 0.09f, target.Position.z);
@@ -2375,6 +2383,11 @@ namespace Elsaidy.Sro.World
             Vector3 pivot = InWorld ? SelfPosition + Vector3.up * 1.6f : Vector3.up * 1.5f;
             Quaternion rot = Quaternion.Euler(_controls.Pitch, _controls.Yaw, 0f);
             Vector3 desired = pivot + rot * new Vector3(0f, 0f, -_controls.Distance);
+            if (InWorld)
+            {
+                float groundAtCam = ResolveGroundY(desired.x, desired.z, SelfPosition.y);
+                desired.y = Mathf.Max(desired.y, groundAtCam + 1.35f);
+            }
             _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, desired, InWorld ? 14f * Time.deltaTime : 4f * Time.deltaTime);
             _mainCam.transform.LookAt(pivot);
         }

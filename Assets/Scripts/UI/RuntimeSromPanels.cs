@@ -1158,7 +1158,7 @@ namespace Elsaidy.Sro.UI
                 else
                 {
                     bool pDone = _cache != null && _cache.HasStamp(JanganWorldLoader.LatestDeltaStampName);
-                    AddPackCard("Delta: Elsaidy Master 4-PK2 Patch v32 (~968 KB)", pDone ? "INSTALLED" : "UPDATE",
+                    AddPackCard("Delta: PC vSRO 1.188 UI Overhaul v34 (~339 KB)", pDone ? "INSTALLED" : "UPDATE",
                         0.37f, 0.63f, pDone,
                         async () =>
                         {

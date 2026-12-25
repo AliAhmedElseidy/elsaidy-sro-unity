@@ -47,6 +47,7 @@ namespace Elsaidy.Sro.UI
         }
         private GameObject _sklModal;
         private Text _sklSpText;
+        private Image _sklRightBgImg;
         private Text _sklCapText;
         private RectTransform _sklTabsArea;
         private RectTransform _sklListArea;
@@ -296,6 +297,12 @@ namespace Elsaidy.Sro.UI
 
             // RIGHT PANEL (~74% width): Smooth touch-drag scrollable Skill Series rows (NO full-screen click blocker!)
             var rightPanel = CreateOrnateSlot("SkillSeriesPanel", _sklModal.transform, 0.285f, 0.175f, 0.982f, 0.892f, false);
+            _sklRightBgImg = rightPanel.GetComponent<Image>();
+            if (SilkroadTheme.SkillTreeBgSprite != null)
+            {
+                _sklRightBgImg.sprite = SilkroadTheme.SkillTreeBgSprite;
+                _sklRightBgImg.type = Image.Type.Sliced;
+            }
             var vpGo = CreateNormBox("SkillScrollViewport", rightPanel.transform, 0.015f, 0.02f, 0.968f, 0.98f, Color.clear);
             vpGo.GetComponent<Image>().raycastTarget = true; // background drag surface BEHIND skill buttons
             _sklListArea = vpGo.GetComponent<RectTransform>();
@@ -304,7 +311,7 @@ namespace Elsaidy.Sro.UI
             vpDrag.OnScrollDelta = HandleSkillScrollDelta;
 
             // Right-edge scroll thumb indicator + small ▲ / ▼ backup scroll buttons
-            var track = CreateNormBox("ScrollTrack", rightPanel.transform, 0.972f, 0.11f, 0.992f, 0.89f, new Color(0.06f, 0.07f, 0.09f, 0.8f));
+            var track = CreateNormBox("ScrollTrack", rightPanel.transform, 0.972f, 0.11f, 0.992f, 0.89f, new Color(0.11f, 0.085f, 0.055f, 0.88f));
             _sklScrollThumb = CreateNormBox("ScrollThumb", track.transform, 0.05f, 0.72f, 0.95f, 1f, SilkroadTheme.GoldMain).GetComponent<RectTransform>();
             CreateThemedButton(rightPanel.transform, "▲", 0.964f, 0.90f, 0.996f, 0.985f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 8)
                 .onClick.AddListener(() => HandleSkillScrollDelta(-0.24f));
@@ -634,6 +641,12 @@ namespace Elsaidy.Sro.UI
                     bool sel = _selectedSkillEntry != null && _selectedSkillEntry.g == sk.g;
                     float x0 = 0.02f + j * 0.160f;
                     var tile = CreateOrnateSlot($"Sk_{sk.g}", row.transform, x0, 0.06f, x0 + 0.148f, 0.70f, sel || learned);
+                    if (!sel && !learned && SilkroadTheme.SkillSlotSprite != null)
+                    {
+                        var tImg = tile.GetComponent<Image>();
+                        tImg.sprite = SilkroadTheme.SkillSlotSprite;
+                        tImg.type = Image.Type.Sliced;
+                    }
                     tile.GetComponent<Image>().raycastTarget = true;
                     if (sel)
                     {
@@ -1196,7 +1209,7 @@ namespace Elsaidy.Sro.UI
             var greet = CreateNormText(_npcBodyArea, greetText,
                 0.08f, 0.45f, 0.92f, 0.80f, 15, ColText, TextAnchor.MiddleCenter, FontStyle.Italic, 11, 20);
             greet.horizontalOverflow = HorizontalWrapMode.Wrap;
-            var okBtn = CreateNormButton(_npcBodyArea, "CLOSE", 0.36f, 0.12f, 0.64f, 0.28f, ColGold, new Color(0.08f, 0.09f, 0.11f), out _);
+            var okBtn = CreateNormButton(_npcBodyArea, "CLOSE", 0.36f, 0.12f, 0.64f, 0.28f, ColGold, SilkroadTheme.IvoryText, out _);
             okBtn.onClick.AddListener(() => _npcModal.SetActive(false));
             _npcDynamic.Add(greet.gameObject); _npcDynamic.Add(okBtn.gameObject);
         }

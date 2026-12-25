@@ -435,7 +435,7 @@ namespace Elsaidy.Sro.UI
                 var m = mems[i];
                 if (m == null || m.charId == _world.SelfCharId) continue;
                 float y1 = 0.98f - shown * 0.195f;
-                var card = CreateNormBox($"PM_{i}", _partyHudRoot.transform, 0f, y1 - 0.175f, 1f, y1, new Color(0.05f, 0.05f, 0.07f, 0.78f));
+                var card = CreateNormBox($"PM_{i}", _partyHudRoot.transform, 0f, y1 - 0.175f, 1f, y1, new Color(0.11f, 0.086f, 0.06f, 0.86f));
                 card.GetComponent<Image>().sprite = SilkroadTheme.TranslucentPillSprite;
                 card.GetComponent<Image>().type = Image.Type.Sliced;
                 card.GetComponent<Image>().raycastTarget = false;

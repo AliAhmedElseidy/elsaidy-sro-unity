@@ -78,17 +78,18 @@ namespace Elsaidy.Sro.UI
     /// </summary>
     public partial class RuntimeUI : MonoBehaviour
     {
-        private static readonly Color ColBg = new Color(0.05f, 0.07f, 0.10f, 1f);
-        private static readonly Color ColPanel = new Color(0.09f, 0.12f, 0.17f, 0.92f);
-        private static readonly Color ColInput = new Color(0.13f, 0.17f, 0.23f, 0.96f);
-        private static readonly Color ColGold = new Color(0.722f, 0.596f, 0.345f, 1f);
-        private static readonly Color ColGoldBright = new Color(0.95f, 0.80f, 0.42f, 1f);
-        private static readonly Color ColGoldDim = new Color(0.45f, 0.37f, 0.22f, 0.85f);
-        private static readonly Color ColText = new Color(0.94f, 0.93f, 0.89f, 1f);
-        private static readonly Color ColMuted = new Color(0.65f, 0.68f, 0.72f, 1f);
-        private static readonly Color ColHp = new Color(0.78f, 0.20f, 0.22f, 1f);
-        private static readonly Color ColMp = new Color(0.18f, 0.45f, 0.84f, 1f);
-        private static readonly Color ColBarBg = new Color(0.06f, 0.08f, 0.11f, 0.95f);
+        // Authentic PC vSRO 1.188 Joymax Bronze / Gold palette (zero flat navy)
+        private static readonly Color ColBg = new Color(0.078f, 0.067f, 0.051f, 1f);
+        private static readonly Color ColPanel = new Color(0.110f, 0.090f, 0.067f, 0.94f);
+        private static readonly Color ColInput = new Color(0.141f, 0.114f, 0.082f, 0.96f);
+        private static readonly Color ColGold = new Color(0.784f, 0.635f, 0.290f, 1f);
+        private static readonly Color ColGoldBright = new Color(1.00f, 0.843f, 0.439f, 1f);
+        private static readonly Color ColGoldDim = new Color(0.48f, 0.37f, 0.20f, 0.88f);
+        private static readonly Color ColText = new Color(0.949f, 0.902f, 0.788f, 1f);
+        private static readonly Color ColMuted = new Color(0.74f, 0.68f, 0.56f, 1f);
+        private static readonly Color ColHp = new Color(0.84f, 0.15f, 0.14f, 1f);
+        private static readonly Color ColMp = new Color(0.14f, 0.44f, 0.86f, 1f);
+        private static readonly Color ColBarBg = new Color(0.07f, 0.055f, 0.038f, 0.95f);
 
         private SroApiClient _api;
         private SroWsClient _ws;
@@ -303,6 +304,8 @@ namespace Elsaidy.Sro.UI
         // Bottom-left EXP + Bottom-right hotbar (4 pages x 8 slots persisted in PlayerPrefs)
         private Text _hudExpLabel;
         private Image _hudExpFill;
+        private Image _expBarBgImg;
+        private readonly List<Image> _skillWheelRings = new List<Image>();
         private Text _hpPotQtyText;
         private Text _mpPotQtyText;
         private int _activeHotbarPage;
@@ -851,7 +854,7 @@ namespace Elsaidy.Sro.UI
             lobbyAsp.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             lobbyAsp.aspectRatio = 16f / 9f;
 
-            var vig = CreateNormBox("Vignette", _backdrop.transform, 0f, 0f, 1f, 1f, new Color(0.04f, 0.05f, 0.08f, 0.62f));
+            var vig = CreateNormBox("Vignette", _backdrop.transform, 0f, 0f, 1f, 1f, new Color(0.06f, 0.045f, 0.03f, 0.56f));
             vig.GetComponent<Image>().raycastTarget = false;
 
             var safeGo = new GameObject("SafeArea");
@@ -1002,8 +1005,8 @@ namespace Elsaidy.Sro.UI
         {
             _patcherPanel = CreateNormBox("PatcherPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
             // Cinematic dark brush bars top & bottom
-            CreateNormBox("TopBar", _patcherPanel.transform, 0f, 0.86f, 1f, 1f, new Color(0.02f, 0.02f, 0.04f, 0.92f));
-            CreateNormBox("BotBar", _patcherPanel.transform, 0f, 0f, 1f, 0.18f, new Color(0.02f, 0.02f, 0.04f, 0.92f));
+            CreateNormBox("TopBar", _patcherPanel.transform, 0f, 0.86f, 1f, 1f, new Color(0.04f, 0.03f, 0.02f, 0.92f));
+            CreateNormBox("BotBar", _patcherPanel.transform, 0f, 0f, 1f, 0.18f, new Color(0.04f, 0.03f, 0.02f, 0.92f));
 
             var emblem = CreateNormText(_patcherPanel.transform, "ELSAIDY", 0.20f, 0.58f, 0.80f, 0.80f,
                 52, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 28, 64);
@@ -1232,10 +1235,10 @@ namespace Elsaidy.Sro.UI
 
             // Subtle Gold balance neatly below HP/MP bars with v31 gold badge backing
             _goldBadgeImg = CreateNormBox("GoldBadge", _staticHudRoot, 0.080f, 0.766f, 0.275f, 0.810f,
-                SilkroadTheme.GoldBadgeSprite != null ? Color.white : new Color(0.05f, 0.04f, 0.03f, 0.72f)).GetComponent<Image>();
+                SilkroadTheme.GoldBadgeSprite != null ? Color.white : new Color(0.09f, 0.07f, 0.05f, 0.84f)).GetComponent<Image>();
             _goldBadgeImg.sprite = SilkroadTheme.GoldBadgeSprite != null ? SilkroadTheme.GoldBadgeSprite : SilkroadTheme.TranslucentPillSprite;
             _goldBadgeImg.type = Image.Type.Sliced;
-            _hudGoldText = CreateNormText(_dynamicHudRoot, "Gold 0", 0.088f, 0.768f, 0.270f, 0.808f,
+            _hudGoldText = CreateNormText(_dynamicHudRoot, "Gold 0", 0.112f, 0.768f, 0.270f, 0.808f,
                 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
             SilkroadTheme.ApplyHudTextStyle(_hudGoldText, true);
 
@@ -1243,7 +1246,7 @@ namespace Elsaidy.Sro.UI
             _buffRowArea = CreateNormBox("BuffRow", _staticHudRoot, 0.308f, 0.855f, 0.500f, 0.955f, Color.clear).GetComponent<RectTransform>();
 
             // 1B. LIVE NETWORK PING PILL (Top-center, clear of pmi_window, TargetBar, and Minimap)
-            var pingPill = CreateNormBox("PingPill", _staticHudRoot, 0.448f, 0.957f, 0.552f, 0.994f, new Color(0.04f, 0.04f, 0.06f, 0.78f));
+            var pingPill = CreateNormBox("PingPill", _staticHudRoot, 0.448f, 0.957f, 0.552f, 0.994f, new Color(0.11f, 0.085f, 0.06f, 0.88f));
             var pingBg = pingPill.GetComponent<Image>();
             pingBg.sprite = SilkroadTheme.TranslucentPillSprite;
             pingBg.type = Image.Type.Sliced;
@@ -1311,7 +1314,7 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_hudZoneCoords, false);
 
             var mapZone = CreateNormBox("MinimapZone", _staticHudRoot, 0.832f, 0.680f, 0.972f, 0.912f, Color.clear);
-            var mapCircle = CreateNormBox("Minimap", mapZone.transform, 0f, 0f, 1f, 1f, new Color(0.08f, 0.10f, 0.13f, 0.92f));
+            var mapCircle = CreateNormBox("Minimap", mapZone.transform, 0f, 0f, 1f, 1f, new Color(0.11f, 0.09f, 0.067f, 0.94f));
             var mapImg = mapCircle.GetComponent<Image>();
             mapImg.sprite = SilkroadTheme.CrispCircleSprite;
             mapImg.raycastTarget = true;
@@ -1396,7 +1399,7 @@ namespace Elsaidy.Sro.UI
 
             // 4. BOTTOM-LEFT: Sleek Translucent Glass Double-Ring Joystick + EXP label
             var joyZone = CreateNormBox("JoystickZone", _staticHudRoot, 0.022f, 0.056f, 0.178f, 0.335f, Color.clear);
-            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.08f, 0.10f, 0.15f, 0.28f));
+            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.12f, 0.095f, 0.065f, 0.34f));
             var joyImg = joyBg.GetComponent<Image>();
             joyImg.sprite = SilkroadTheme.OrnateCirclePlateSprite;
             joyImg.raycastTarget = true; // interactive joystick touch surface
@@ -1558,9 +1561,10 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_zoneBannerSub, true);
             _zoneBannerRoot.SetActive(false);
 
-            // Slim glossy bottom EXP bar (dark obsidian track + authentic v31 green EXP fill!)
-            var expBg = CreateNormBox("ExpBarBg", _staticHudRoot, 0f, 0f, 1f, 0.024f, Color.white).GetComponent<Image>();
-            expBg.sprite = SilkroadTheme.GlossyBarTrackSprite; expBg.type = Image.Type.Sliced;
+            // Slim authentic PC vSRO 10-segment bottom EXP bar
+            _expBarBgImg = CreateNormBox("ExpBarBg", _staticHudRoot, 0f, 0f, 1f, 0.024f, Color.white).GetComponent<Image>();
+            _expBarBgImg.sprite = SilkroadTheme.ExpBarFrameSprite != null ? SilkroadTheme.ExpBarFrameSprite : SilkroadTheme.GlossyBarTrackSprite;
+            _expBarBgImg.type = Image.Type.Sliced;
             var expDyn = CreateNormBox("ExpBarDyn", _dynamicHudRoot, 0f, 0f, 1f, 0.024f, Color.clear);
             _hudExpFill = CreateNormBox("Fill", expDyn.transform, 0f, 0.10f, 0f, 0.90f,
                 SilkroadTheme.ExpFillSprite != null ? Color.white : SilkroadTheme.EmeraldExp).GetComponent<Image>();
@@ -1589,7 +1593,7 @@ namespace Elsaidy.Sro.UI
             var overlayRt = CreateSubCanvas("EnteringJanganOverlayCanvas", rootParent, 90, true);
             _enteringFadeOverlay = overlayRt.gameObject;
             var bg = _enteringFadeOverlay.AddComponent<Image>();
-            bg.color = new Color(0.03f, 0.03f, 0.05f, 1f);
+            bg.color = new Color(0.06f, 0.045f, 0.03f, 1f);
             bg.raycastTarget = true;
             _enteringFadeGroup = _enteringFadeOverlay.AddComponent<CanvasGroup>();
             _enteringFadeGroup.alpha = 1f;
@@ -1602,16 +1606,16 @@ namespace Elsaidy.Sro.UI
             artAsp.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             artAsp.aspectRatio = 16f / 9f;
 
-            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.02f, 0.02f, 0.05f, 0.25f));
+            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.05f, 0.035f, 0.02f, 0.24f));
             shade.GetComponent<Image>().raycastTarget = false;
 
             // Cinematic brush top & bottom letterbox bars (authentic Media.pk2 outer_blackbar_up/down)
-            var topBarGo = CreateNormBox("TopBrushBar", _enteringFadeOverlay.transform, 0f, 0.85f, 1f, 1f, new Color(0.02f, 0.02f, 0.04f, 0.90f));
+            var topBarGo = CreateNormBox("TopBrushBar", _enteringFadeOverlay.transform, 0f, 0.85f, 1f, 1f, new Color(0.04f, 0.03f, 0.02f, 0.90f));
             _enteringTopBar = topBarGo.GetComponent<Image>();
             _enteringTopBar.raycastTarget = false;
             if (SilkroadTheme.OuterBlackbarUpSprite != null) { _enteringTopBar.sprite = SilkroadTheme.OuterBlackbarUpSprite; _enteringTopBar.color = Color.white; }
 
-            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.19f, new Color(0.02f, 0.02f, 0.04f, 0.92f));
+            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.19f, new Color(0.04f, 0.03f, 0.02f, 0.92f));
             _enteringBotBar = botBarGo.GetComponent<Image>();
             _enteringBotBar.raycastTarget = false;
             if (SilkroadTheme.OuterBlackbarDownSprite != null) { _enteringBotBar.sprite = SilkroadTheme.OuterBlackbarDownSprite; _enteringBotBar.color = Color.white; }
@@ -2076,10 +2080,37 @@ namespace Elsaidy.Sro.UI
                 _char3dSpotImg.sprite = SilkroadTheme.EquipBgSprite;
                 _char3dSpotImg.color = Color.white;
             }
-            if (_alcmRightBgImg != null && SilkroadTheme.AlchemyBgSprite != null)
+            if (_alcmRightBgImg != null && (SilkroadTheme.AlchemyPlateSprite != null || SilkroadTheme.AlchemyBgSprite != null))
             {
-                _alcmRightBgImg.sprite = SilkroadTheme.AlchemyBgSprite;
-                _alcmRightBgImg.color = new Color(1f, 1f, 1f, 0.46f);
+                _alcmRightBgImg.sprite = SilkroadTheme.AlchemyPlateSprite != null ? SilkroadTheme.AlchemyPlateSprite : SilkroadTheme.AlchemyBgSprite;
+                _alcmRightBgImg.color = new Color(1f, 1f, 1f, 0.72f);
+            }
+            if (_loginCardBg != null && SilkroadTheme.LoginCardSprite != null)
+            {
+                _loginCardBg.sprite = SilkroadTheme.LoginCardSprite;
+                _loginCardBg.type = Image.Type.Sliced;
+                _loginCardBg.color = Color.white;
+            }
+            if (_expBarBgImg != null && SilkroadTheme.ExpBarFrameSprite != null)
+            {
+                _expBarBgImg.sprite = SilkroadTheme.ExpBarFrameSprite;
+                _expBarBgImg.type = Image.Type.Sliced;
+                _expBarBgImg.color = Color.white;
+            }
+            if (SilkroadTheme.SkillWheelSlotSprite != null)
+            {
+                for (int w = _skillWheelRings.Count - 1; w >= 0; w--)
+                {
+                    if (_skillWheelRings[w] == null) { _skillWheelRings.RemoveAt(w); continue; }
+                    _skillWheelRings[w].sprite = SilkroadTheme.SkillWheelSlotSprite;
+                    _skillWheelRings[w].color = Color.white;
+                }
+            }
+            if (_sklRightBgImg != null && SilkroadTheme.SkillTreeBgSprite != null)
+            {
+                _sklRightBgImg.sprite = SilkroadTheme.SkillTreeBgSprite;
+                _sklRightBgImg.type = Image.Type.Sliced;
+                _sklRightBgImg.color = Color.white;
             }
             if (_mallBannerImg != null && SilkroadTheme.MallFrameSprite != null)
             {
@@ -2100,6 +2131,7 @@ namespace Elsaidy.Sro.UI
             }
             RefreshMenuGridIcons();
             RefreshHud();
+            RefreshOpenModals();
         }
 
         private static void ApplyRoleSkin(Image img, string role, Text txt, Button btn)
@@ -2133,10 +2165,11 @@ namespace Elsaidy.Sro.UI
                 case "btn_gold":
                     img.sprite = SilkroadTheme.GoldButtonSprite;
                     img.type = Image.Type.Sliced;
-                    if (SilkroadTheme.UsingMediaV30Skins && txt != null)
+                    if (txt != null)
                     {
-                        txt.color = SilkroadTheme.IvoryText;
-                        SilkroadTheme.ApplyHudTextStyle(txt, true);
+                        if (SilkroadTheme.UsingMediaV30Skins || SilkroadTheme.UsingMediaV34Skins)
+                            txt.color = SilkroadTheme.IvoryText;
+                        SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     }
                     if (btn != null && SilkroadTheme.GoldButtonPressSprite != null)
                     {
@@ -2147,10 +2180,17 @@ namespace Elsaidy.Sro.UI
                 case "btn_dark":
                     img.sprite = SilkroadTheme.DarkButtonSprite;
                     img.type = Image.Type.Sliced;
+                    if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, true);
+                    if (btn != null && SilkroadTheme.DarkButtonPressSprite != null)
+                    {
+                        var st = btn.spriteState; st.pressedSprite = SilkroadTheme.DarkButtonPressSprite;
+                        btn.transition = Selectable.Transition.SpriteSwap; btn.spriteState = st;
+                    }
                     break;
                 case "btn_red":
                     img.sprite = SilkroadTheme.RedButtonSprite;
                     img.type = Image.Type.Sliced;
+                    if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     if (btn != null && SilkroadTheme.RedButtonPressSprite != null)
                     {
                         var st = btn.spriteState; st.pressedSprite = SilkroadTheme.RedButtonPressSprite;
@@ -2160,10 +2200,12 @@ namespace Elsaidy.Sro.UI
                 case "tab_on":
                     img.sprite = SilkroadTheme.TabActiveSprite;
                     img.type = Image.Type.Sliced;
+                    if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     break;
                 case "tab_off":
                     img.sprite = SilkroadTheme.TabIdleSprite;
                     img.type = Image.Type.Sliced;
+                    if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, false);
                     break;
                 case "btn_close":
                     if (SilkroadTheme.CloseButtonSprite != null)
@@ -3143,8 +3185,10 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(lbl, true);
             iconImg = CreateNormBox("Icon", go.transform, 0.18f, 0.18f, 0.82f, 0.82f, Color.clear).GetComponent<Image>();
             iconImg.preserveAspect = true;
-            var ring = CreateNormBox("Ring", go.transform, 0f, 0f, 1f, 1f, ringColor).GetComponent<Image>();
-            ring.sprite = SilkroadTheme.OrnateCircleMedallionSprite;
+            var ring = CreateNormBox("Ring", go.transform, 0f, 0f, 1f, 1f, SilkroadTheme.SkillWheelSlotSprite != null ? Color.white : ringColor).GetComponent<Image>();
+            ring.sprite = SilkroadTheme.SkillWheelSlotSprite != null ? SilkroadTheme.SkillWheelSlotSprite : SilkroadTheme.OrnateCircleMedallionSprite;
+            if (name.StartsWith("SkillSlot_") || name == "BtnHpPot" || name == "BtnMpPot" || name == "BtnLOOT" || name == "AttackButton")
+                _skillWheelRings.Add(ring);
             if (!string.IsNullOrEmpty(iconRelPath)) ApplyIconAsync(iconImg, iconRelPath, lbl);
             return btn;
         }

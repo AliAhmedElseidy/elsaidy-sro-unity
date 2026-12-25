@@ -12,19 +12,24 @@ namespace Elsaidy.Sro.UI
     {
         private static bool _initialized;
 
-        // Core SROM Arabia palette
-        public static readonly Color GoldBright = new Color(0.96f, 0.84f, 0.48f, 1f);
-        public static readonly Color GoldMain = new Color(0.76f, 0.61f, 0.31f, 1f);
-        public static readonly Color GoldDark = new Color(0.45f, 0.34f, 0.16f, 1f);
-        public static readonly Color ObsidianTop = new Color(0.11f, 0.12f, 0.17f, 0.94f);
-        public static readonly Color ObsidianBot = new Color(0.04f, 0.05f, 0.08f, 0.96f);
-        public static readonly Color CrimsonHp = new Color(0.86f, 0.16f, 0.18f, 1f);
-        public static readonly Color SapphireMp = new Color(0.16f, 0.46f, 0.92f, 1f);
-        public static readonly Color EmeraldExp = new Color(0.28f, 0.82f, 0.38f, 1f);
-        public static readonly Color IvoryText = new Color(0.96f, 0.94f, 0.89f, 1f);
-        public static readonly Color MutedText = new Color(0.68f, 0.70f, 0.74f, 1f);
-        public static readonly Color NpcGreen = new Color(0.48f, 0.96f, 0.68f, 1f);
-        public static readonly Color ShadowBlack = new Color(0f, 0f, 0f, 0.88f);
+        // Authentic PC vSRO 1.188 Joymax Bronze / Charcoal / Gold palette (zero flat navy!)
+        public static readonly Color GoldBright = new Color(1.00f, 0.843f, 0.439f, 1f);     // #FFD770
+        public static readonly Color GoldMain = new Color(0.784f, 0.635f, 0.290f, 1f);       // #C8A24A
+        public static readonly Color GoldAccent = new Color(0.902f, 0.765f, 0.416f, 1f);     // #E6C36A
+        public static readonly Color GoldDark = new Color(0.42f, 0.31f, 0.14f, 1f);
+        public static readonly Color ObsidianTop = new Color(0.110f, 0.090f, 0.067f, 0.96f); // #1C1711
+        public static readonly Color ObsidianBot = new Color(0.078f, 0.067f, 0.051f, 0.97f); // #14110D
+        public static readonly Color BronzePanelDeep = new Color(0.141f, 0.114f, 0.082f, 0.96f); // #241D15
+        public static readonly Color CrimsonHp = new Color(0.84f, 0.15f, 0.14f, 1f);
+        public static readonly Color SapphireMp = new Color(0.14f, 0.44f, 0.86f, 1f);
+        public static readonly Color EmeraldExp = new Color(0.30f, 0.80f, 0.34f, 1f);
+        public static readonly Color IvoryText = new Color(0.949f, 0.902f, 0.788f, 1f);      // #F2E6C9
+        public static readonly Color MutedText = new Color(0.74f, 0.68f, 0.56f, 1f);
+        public static readonly Color BlueMagicOpt = new Color(0.431f, 0.776f, 1.00f, 1f);    // #6EC6FF
+        public static readonly Color SealGold = new Color(1.00f, 0.878f, 0.400f, 1f);        // #FFE066
+        public static readonly Color CrimsonAlert = new Color(1.00f, 0.361f, 0.361f, 1f);    // #FF5C5C
+        public static readonly Color NpcGreen = new Color(0.50f, 0.95f, 0.64f, 1f);
+        public static readonly Color ShadowBlack = new Color(0.02f, 0.01f, 0f, 0.92f);
 
         // Cached sprites
         public static Sprite OrnatePanelSprite { get; private set; }
@@ -62,6 +67,22 @@ namespace Elsaidy.Sro.UI
         public static Sprite IcoFortressSprite { get; private set; }
         public static Sprite IcoMacroSprite { get; private set; }
         public static bool UsingMediaV32Skins { get; private set; }
+
+        // Run #34 Complete PC vSRO 1.188 Media.pk2/interface/ Overhaul sprites
+        public static Sprite PanelInnerSprite { get; private set; }
+        public static Sprite SubboxSprite { get; private set; }
+        public static Sprite DividerSprite { get; private set; }
+        public static Sprite SlotEquipSprite { get; private set; }
+        public static Sprite DarkButtonPressSprite { get; private set; }
+        public static Sprite CharSheetBgSprite { get; private set; }
+        public static Sprite InvGoldBarSprite { get; private set; }
+        public static Sprite AlchemyPlateSprite { get; private set; }
+        public static Sprite SkillTreeBgSprite { get; private set; }
+        public static Sprite SkillSlotSprite { get; private set; }
+        public static Sprite ExpBarFrameSprite { get; private set; }
+        public static Sprite SkillWheelSlotSprite { get; private set; }
+        public static Sprite LoginCardSprite { get; private set; }
+        public static bool UsingMediaV34Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -122,7 +143,7 @@ namespace Elsaidy.Sro.UI
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
             if (cache == null) return;
-            if (!forceReload && _mediaLoadStarted && UsingMediaV32Skins) return;
+            if (!forceReload && _mediaLoadStarted && UsingMediaV34Skins) return;
             _mediaLoadStarted = true;
             try
             {
@@ -238,6 +259,67 @@ namespace Elsaidy.Sro.UI
                 IcoFortressSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_fortress.png") ?? IcoFortressSprite;
                 IcoMacroSprite = await cache.LoadSpriteAsync("ui/sro_ui/v32_ico_macro.png") ?? IcoMacroSprite;
 
+                // Run #34 Complete PC vSRO 1.188 Joymax Bronze/Gold/Engraved UI Overhaul (wins over all earlier skins!)
+                var v34Win = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_win_frame.png", new Vector4(38, 38, 38, 38));
+                var v34Hdr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_win_header.png", new Vector4(16, 6, 16, 6));
+                var v34Inner = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_panel_inner.png", new Vector4(8, 8, 8, 8));
+                var v34Sub = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_subbox.png", new Vector4(8, 8, 8, 8));
+                var v34Div = await cache.LoadSpriteAsync("ui/sro_ui/v34_divider.png");
+                var v34Slot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_slot_empty.png", new Vector4(6, 6, 6, 6));
+                var v34SlotSel = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_slot_selected.png", new Vector4(8, 8, 8, 8));
+                var v34SlotEq = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_slot_equip.png", new Vector4(6, 6, 6, 6));
+                var v34BtnG = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_gold.png", new Vector4(10, 6, 10, 6));
+                var v34BtnGP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_gold_down.png", new Vector4(10, 6, 10, 6));
+                var v34BtnD = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_dark.png", new Vector4(10, 6, 10, 6));
+                var v34BtnDP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_dark_down.png", new Vector4(10, 6, 10, 6));
+                var v34BtnR = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_red.png", new Vector4(8, 6, 8, 6));
+                var v34BtnRP = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_btn_red_down.png", new Vector4(8, 6, 8, 6));
+                var v34Close = await cache.LoadSpriteAsync("ui/sro_ui/v34_btn_close.png");
+                var v34CloseP = await cache.LoadSpriteAsync("ui/sro_ui/v34_btn_close_down.png");
+                var v34TabOn = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_tab_active.png", new Vector4(10, 6, 10, 6));
+                var v34TabOff = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_tab_inactive.png", new Vector4(10, 6, 10, 6));
+                var v34CharBg = await cache.LoadSpriteAsync("ui/sro_ui/v34_char_sheet_bg.png");
+                var v34GoldBar = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_inv_gold_bar.png", new Vector4(26, 6, 10, 6));
+                var v34Alcm = await cache.LoadSpriteAsync("ui/sro_ui/v34_alchemy_plate.png");
+                var v34SklBg = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_skill_tree_bg.png", new Vector4(8, 8, 8, 8));
+                var v34SklSlot = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_skill_slot.png", new Vector4(6, 6, 6, 6));
+                var v34Tip = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_tooltip_frame.png", new Vector4(20, 20, 20, 20));
+                var v34Chat = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_chat_frame.png", new Vector4(8, 8, 8, 8));
+                var v34ExpFr = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_exp_bar_frame.png", new Vector4(8, 4, 8, 4));
+                var v34ExpFi = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_exp_bar_fill.png", new Vector4(6, 2, 6, 2));
+                var v34Wheel = await cache.LoadSpriteAsync("ui/sro_ui/v34_skill_wheel_slot.png");
+                var v34Login = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v34_login_card.png", new Vector4(42, 42, 42, 42));
+
+                if (v34Win != null) { OrnatePanelSprite = v34Win; UsingMediaV34Skins = true; }
+                if (v34Hdr != null) OrnateHeaderSprite = v34Hdr;
+                if (v34Inner != null) PanelInnerSprite = v34Inner;
+                if (v34Sub != null) { SubboxSprite = v34Sub; InputBoxSprite = v34Sub; }
+                if (v34Div != null) DividerSprite = v34Div;
+                if (v34Slot != null) OrnateSlotSprite = v34Slot;
+                if (v34SlotSel != null) OrnateSlotSelectedSprite = v34SlotSel;
+                if (v34SlotEq != null) SlotEquipSprite = v34SlotEq;
+                if (v34BtnG != null) GoldButtonSprite = v34BtnG;
+                if (v34BtnGP != null) GoldButtonPressSprite = v34BtnGP;
+                if (v34BtnD != null) DarkButtonSprite = v34BtnD;
+                if (v34BtnDP != null) DarkButtonPressSprite = v34BtnDP;
+                if (v34BtnR != null) RedButtonSprite = v34BtnR;
+                if (v34BtnRP != null) RedButtonPressSprite = v34BtnRP;
+                if (v34Close != null) CloseButtonSprite = v34Close;
+                if (v34CloseP != null) CloseButtonPressSprite = v34CloseP;
+                if (v34TabOn != null) TabActiveSprite = v34TabOn;
+                if (v34TabOff != null) TabIdleSprite = v34TabOff;
+                if (v34CharBg != null) { CharSheetBgSprite = v34CharBg; EquipBgSprite = v34CharBg; }
+                if (v34GoldBar != null) { InvGoldBarSprite = v34GoldBar; GoldBadgeSprite = v34GoldBar; }
+                if (v34Alcm != null) { AlchemyPlateSprite = v34Alcm; AlchemyBgSprite = v34Alcm; }
+                if (v34SklBg != null) SkillTreeBgSprite = v34SklBg;
+                if (v34SklSlot != null) SkillSlotSprite = v34SklSlot;
+                if (v34Tip != null) TooltipBgSprite = v34Tip;
+                if (v34Chat != null) { ChatDarkBgSprite = v34Chat; ChatBgSprite = v34Chat; }
+                if (v34ExpFr != null) ExpBarFrameSprite = v34ExpFr;
+                if (v34ExpFi != null) ExpFillSprite = v34ExpFi;
+                if (v34Wheel != null) SkillWheelSlotSprite = v34Wheel;
+                if (v34Login != null) { LoginCardSprite = v34Login; MediaLoginBoxSprite = v34Login; }
+
                 onLoaded?.Invoke();
             }
             catch { }
@@ -257,29 +339,29 @@ namespace Elsaidy.Sro.UI
                 new Color(0.99f, 0.91f, 0.66f, 1f),
                 new Color(0.32f, 0.21f, 0.06f, 1f));
             DarkButtonSprite = BuildBevelButton(64, 48,
-                new Color(0.20f, 0.22f, 0.28f, 0.95f),
-                new Color(0.11f, 0.13f, 0.18f, 0.95f),
-                new Color(0.06f, 0.07f, 0.10f, 0.96f),
-                new Color(0.84f, 0.69f, 0.37f, 0.95f),
-                new Color(0.38f, 0.29f, 0.14f, 0.95f));
+                new Color(0.24f, 0.19f, 0.13f, 0.96f),
+                new Color(0.15f, 0.12f, 0.08f, 0.96f),
+                new Color(0.09f, 0.07f, 0.05f, 0.97f),
+                new Color(0.84f, 0.67f, 0.34f, 0.95f),
+                new Color(0.36f, 0.27f, 0.13f, 0.95f));
             RedButtonSprite = BuildBevelButton(64, 48,
-                new Color(0.62f, 0.16f, 0.17f, 0.96f),
-                new Color(0.42f, 0.09f, 0.10f, 0.96f),
-                new Color(0.22f, 0.05f, 0.06f, 0.97f),
-                new Color(0.92f, 0.62f, 0.48f, 0.95f),
-                new Color(0.28f, 0.09f, 0.08f, 0.95f));
+                new Color(0.60f, 0.16f, 0.14f, 0.96f),
+                new Color(0.40f, 0.09f, 0.08f, 0.96f),
+                new Color(0.22f, 0.05f, 0.05f, 0.97f),
+                new Color(0.92f, 0.62f, 0.44f, 0.95f),
+                new Color(0.28f, 0.09f, 0.07f, 0.95f));
             TabActiveSprite = BuildBevelButton(64, 40,
-                new Color(0.48f, 0.36f, 0.16f, 0.98f),
-                new Color(0.29f, 0.21f, 0.09f, 0.98f),
-                new Color(0.17f, 0.12f, 0.05f, 0.98f),
-                new Color(0.98f, 0.85f, 0.50f, 1f),
-                new Color(0.56f, 0.42f, 0.18f, 1f));
+                new Color(0.50f, 0.36f, 0.15f, 0.98f),
+                new Color(0.31f, 0.22f, 0.09f, 0.98f),
+                new Color(0.18f, 0.12f, 0.05f, 0.98f),
+                new Color(1.00f, 0.84f, 0.44f, 1f),
+                new Color(0.54f, 0.40f, 0.17f, 1f));
             TabIdleSprite = BuildBevelButton(64, 40,
-                new Color(0.13f, 0.15f, 0.20f, 0.86f),
-                new Color(0.08f, 0.10f, 0.14f, 0.86f),
-                new Color(0.05f, 0.06f, 0.09f, 0.88f),
-                new Color(0.48f, 0.40f, 0.24f, 0.72f),
-                new Color(0.22f, 0.18f, 0.11f, 0.72f));
+                new Color(0.16f, 0.13f, 0.09f, 0.88f),
+                new Color(0.11f, 0.09f, 0.06f, 0.88f),
+                new Color(0.07f, 0.06f, 0.04f, 0.90f),
+                new Color(0.54f, 0.42f, 0.22f, 0.78f),
+                new Color(0.24f, 0.18f, 0.10f, 0.78f));
             GlossyBarSprite = BuildGlossyBar(32, 32);
             GlossyBarTrackSprite = BuildGlossyTrack(32, 32);
             OrnateCircleMedallionSprite = BuildCircleMedallion(256);
@@ -294,25 +376,30 @@ namespace Elsaidy.Sro.UI
             PlayerArrowSprite = BuildPlayerArrow(64);
             SpotlightBgSprite = BuildSpotlightBg(128);
             TranslucentPillSprite = BuildBevelButton(64, 36,
-                new Color(0.10f, 0.12f, 0.17f, 0.76f),
-                new Color(0.05f, 0.07f, 0.11f, 0.78f),
-                new Color(0.03f, 0.04f, 0.07f, 0.80f),
-                new Color(0.84f, 0.70f, 0.39f, 0.78f),
-                new Color(0.42f, 0.32f, 0.15f, 0.78f));
+                new Color(0.14f, 0.11f, 0.08f, 0.82f),
+                new Color(0.09f, 0.07f, 0.05f, 0.84f),
+                new Color(0.06f, 0.05f, 0.03f, 0.86f),
+                new Color(0.84f, 0.68f, 0.36f, 0.84f),
+                new Color(0.42f, 0.31f, 0.14f, 0.84f));
         }
 
         public static void ApplyHudTextStyle(Text txt, bool withOutline = true)
         {
             if (txt == null) return;
             var sh = txt.GetComponent<Shadow>() ?? txt.gameObject.AddComponent<Shadow>();
-            sh.effectColor = new Color(0f, 0f, 0f, 0.90f);
-            sh.effectDistance = new Vector2(1.2f, -1.2f);
+            sh.effectColor = new Color(0.02f, 0.01f, 0f, 0.94f);
+            sh.effectDistance = new Vector2(1.25f, -1.25f);
             if (withOutline)
             {
                 var ol = txt.GetComponent<Outline>() ?? txt.gameObject.AddComponent<Outline>();
-                ol.effectColor = new Color(0f, 0f, 0f, 0.65f);
-                ol.effectDistance = new Vector2(0.8f, -0.8f);
+                ol.effectColor = new Color(0.03f, 0.02f, 0.01f, 0.76f);
+                ol.effectDistance = new Vector2(0.85f, -0.85f);
             }
+        }
+
+        public static void ApplyPcTextCrisp(Text txt, bool heavy = true)
+        {
+            ApplyHudTextStyle(txt, heavy);
         }
 
         private static Texture2D NewTex(int w, int h)
@@ -344,7 +431,7 @@ namespace Elsaidy.Sro.UI
             Color goldTop = new Color(0.95f, 0.82f, 0.48f, 1f);
             Color goldMid = new Color(0.74f, 0.57f, 0.27f, 1f);
             Color goldBot = new Color(0.46f, 0.34f, 0.14f, 1f);
-            Color darkGroove = new Color(0.03f, 0.03f, 0.05f, 0.98f);
+            Color darkGroove = new Color(0.05f, 0.035f, 0.02f, 0.98f);
             Color innerHair = new Color(0.54f, 0.42f, 0.21f, 0.72f);
 
             for (int y = 0; y < h; y++)
@@ -536,7 +623,7 @@ namespace Elsaidy.Sro.UI
                     int e = Mathf.Min(ex, ey);
                     Color c;
                     if (e == 0) c = new Color(0.66f, 0.52f, 0.26f, 0.94f);
-                    else if (e == 1) c = new Color(0.02f, 0.02f, 0.04f, 0.96f);
+                    else if (e == 1) c = new Color(0.04f, 0.03f, 0.02f, 0.96f);
                     else
                     {
                         float bg = Mathf.Lerp(0.07f, 0.03f, ny);
@@ -667,9 +754,9 @@ namespace Elsaidy.Sro.UI
                     if (ex + ey < 2) { px[y * size + x] = new Color32(0, 0, 0, 0); continue; }
 
                     Color c;
-                    if (e == 0) c = new Color(0.03f, 0.03f, 0.04f, 0.95f);
+                    if (e == 0) c = new Color(0.05f, 0.035f, 0.02f, 0.95f);
                     else if (e == 1 || (selected && e == 2)) c = Color.Lerp(rimInner, rimOuter, ny);
-                    else if (e == (selected ? 3 : 2)) c = new Color(0.02f, 0.02f, 0.04f, 0.96f);
+                    else if (e == (selected ? 3 : 2)) c = new Color(0.04f, 0.03f, 0.02f, 0.96f);
                     else
                     {
                         float innerShadow = e < 7 ? (7 - e) * 0.012f : 0f;
@@ -745,7 +832,7 @@ namespace Elsaidy.Sro.UI
                     float hx = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(nx / 0.10f)) *
                                Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((nx - 0.62f) / 0.38f));
                     float a = 0.56f * vy * hx;
-                    px[y * w + x] = new Color(0.02f, 0.03f, 0.05f, a);
+                    px[y * w + x] = new Color(0.05f, 0.038f, 0.024f, a);
                 }
             }
             tex.SetPixels32(px);
@@ -828,7 +915,7 @@ namespace Elsaidy.Sro.UI
                     float dx = (nx - 0.5f) * 1.4f;
                     float dy = (ny - 0.52f) * 1.15f;
                     float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
-                    Color c = Color.Lerp(new Color(0.18f, 0.16f, 0.14f, 1f), new Color(0.03f, 0.04f, 0.07f, 1f), d * d);
+                    Color c = Color.Lerp(new Color(0.20f, 0.16f, 0.11f, 1f), new Color(0.06f, 0.045f, 0.03f, 1f), d * d);
                     px[y * size + x] = c;
                 }
             }

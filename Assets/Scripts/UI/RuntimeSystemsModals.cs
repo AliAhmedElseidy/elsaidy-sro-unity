@@ -215,10 +215,11 @@ namespace Elsaidy.Sro.UI
             // Right Alchemy Forge panel (3 ornate Media.pk2 slots + v31 alchemy backdrop + Fuse button)
             var rightBox = CreateOrnateSlot("AlcmRight", _alchemyModal.transform, 0.475f, 0.055f, 0.975f, 0.865f, true);
             _alcmRightBgImg = CreateNormBox("AlcmBackdrop", rightBox.transform, 0.02f, 0.02f, 0.98f, 0.98f,
-                SilkroadTheme.AlchemyBgSprite != null ? new Color(1f, 1f, 1f, 0.46f) : Color.clear).GetComponent<Image>();
+                (SilkroadTheme.AlchemyPlateSprite != null || SilkroadTheme.AlchemyBgSprite != null) ? new Color(1f, 1f, 1f, 0.72f) : Color.clear).GetComponent<Image>();
             _alcmRightBgImg.preserveAspect = false;
             _alcmRightBgImg.raycastTarget = false;
-            if (SilkroadTheme.AlchemyBgSprite != null) _alcmRightBgImg.sprite = SilkroadTheme.AlchemyBgSprite;
+            if (SilkroadTheme.AlchemyPlateSprite != null) _alcmRightBgImg.sprite = SilkroadTheme.AlchemyPlateSprite;
+            else if (SilkroadTheme.AlchemyBgSprite != null) _alcmRightBgImg.sprite = SilkroadTheme.AlchemyBgSprite;
             CreateNormText(rightBox.transform, "REINFORCEMENT  &  STONES", 0.05f, 0.89f, 0.95f, 0.965f,
                 13, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
 

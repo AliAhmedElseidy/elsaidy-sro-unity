@@ -163,13 +163,15 @@ namespace Elsaidy.Sro.UI
         private bool _registerMode;
         private int _defaultQuestionId = 1;
 
-        // Char select widgets
+        // Char select widgets (with live 3D preview)
+        private RawImage _csPreviewRaw;
         private RectTransform _charListBox;
         private Text _charStatusText;
         private string _selectedCharId;
         private string _selectedCharName;
         private string _pendingDeleteConfirmId;
         private readonly List<GameObject> _charRows = new List<GameObject>();
+        private readonly List<CharacterSummary> _loadedChars = new List<CharacterSummary>();
 
         // Create Character widgets (with Live 3D Preview RawImage)
         private RawImage _ccPreviewRaw;
@@ -189,9 +191,11 @@ namespace Elsaidy.Sro.UI
         private static readonly string[] ChWeapons = { "sword", "blade", "glavie", "spear", "bow" };
         private static readonly string[] EuWeapons = { "eu_sword", "eu_tsword", "eu_axe", "eu_dagger", "eu_crossbow", "eu_darkstaff", "eu_tstaff", "eu_staff", "eu_harp" };
 
-        // Top-Left HUD
+        // Top-Left HUD (cohesive Media.pk2-styled player unit frame)
+        private Image _playerFrameBg;
         private Image _hudPortraitImg;
         private Text _camModeText;
+        private Text _zerkBtnText;
         private readonly Image[] _zerkOrbImgs = new Image[5];
         private Text _hudNameLv;
         private Image _hudHpFill;
@@ -203,6 +207,8 @@ namespace Elsaidy.Sro.UI
 
         // Target frame + Auto-Walk status pill
         private GameObject _targetBar;
+        private Image _targetFrameBg;
+        private Image _loginCardBg;
         private Text _targetName;
         private GameObject _targetHpBarRoot;
         private Image _targetHpFill;
@@ -388,6 +394,7 @@ namespace Elsaidy.Sro.UI
             }
 
             LoadLobbyArtAsync();
+            SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
             LoadMinimapSourceMapsAsync();
             _world?.StartLobbyMusic();
             ShowScreen(ScreenMode.Login);
@@ -545,6 +552,7 @@ namespace Elsaidy.Sro.UI
             if (mode == ScreenMode.CreateChar) RefreshCreateCharUi();
             if (isHud)
             {
+                SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
                 if (_miniTownSrc == null || _townSrc == null)
                     LoadMinimapSourceMapsAsync();
                 RefreshHotbarVisuals();
@@ -679,10 +687,13 @@ namespace Elsaidy.Sro.UI
             artGo.transform.SetParent(_backdrop.transform, false);
             _lobbyArtImg = artGo.AddComponent<Image>();
             _lobbyArtImg.color = Color.clear;
-            _lobbyArtImg.preserveAspect = true;
+            _lobbyArtImg.preserveAspect = false;
             _lobbyArtImg.raycastTarget = false;
             _lobbyArtRt = artGo.GetComponent<RectTransform>();
-            SetAnchors(_lobbyArtRt, -0.05f, -0.05f, 1.05f, 1.05f);
+            SetAnchors(_lobbyArtRt, 0f, 0f, 1f, 1f);
+            var lobbyAsp = artGo.AddComponent<AspectRatioFitter>();
+            lobbyAsp.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            lobbyAsp.aspectRatio = 16f / 9f;
 
             var vig = CreateNormBox("Vignette", _backdrop.transform, 0f, 0f, 1f, 1f, new Color(0.04f, 0.05f, 0.08f, 0.62f));
             vig.GetComponent<Image>().raycastTarget = false;
@@ -739,10 +750,12 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 11);
             clearBtn.onClick.AddListener(() => { _cache?.ClearAllCache(); _loginStatusText.text = "Local cache cleared."; });
 
-            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.26f, 0.12f, 0.74f, 0.88f, true);
-            _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY", 0.025f, 0.84f, 0.975f, 0.965f);
-            _serverStatusText = CreateNormText(card.transform, "SILKROAD MOBILE", 0.06f, 0.755f, 0.94f, 0.835f,
-                14, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 20);
+            // Classic Silkroad Login box anchored neatly in the lower-center over clean watermark-free login_bg.jpg
+            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.27f, 0.04f, 0.73f, 0.58f, true);
+            _loginCardBg = card.GetComponent<Image>();
+            _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY • ONLINE", 0.025f, 0.82f, 0.975f, 0.965f);
+            _serverStatusText = CreateNormText(card.transform, "● Connecting...", 0.06f, 0.72f, 0.94f, 0.81f,
+                12, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
             SilkroadTheme.ApplyHudTextStyle(_serverStatusText, false);
 
             _userInput = CreateNormInputField(card.transform, "User ID", false, 0.06f, 0.58f, 0.94f, 0.72f);
@@ -814,7 +827,7 @@ namespace Elsaidy.Sro.UI
             _patcherPanel = CreateNormBox("PatcherPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
             var card = CreateOrnatePanel("Card", _patcherPanel.transform, 0.22f, 0.26f, 0.78f, 0.74f, true);
             CreateOrnateHeader(card.transform, "ELSAIDY — SILKROAD MOBILE", 0.025f, 0.74f, 0.975f, 0.95f);
-            _patcherStatusText = CreateNormText(card.transform, "Preparing Jangan v2 data pack...", 0.06f, 0.50f, 0.94f, 0.68f,
+            _patcherStatusText = CreateNormText(card.transform, "Preparing Jangan v3 data pack...", 0.06f, 0.50f, 0.94f, 0.68f,
                 14, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
             SilkroadTheme.ApplyHudTextStyle(_patcherStatusText, false);
             (_patcherFill, _) = CreateNormBar(card.transform, SilkroadTheme.GoldMain, string.Empty, 0.08f, 0.34f, 0.92f, 0.45f);
@@ -827,22 +840,41 @@ namespace Elsaidy.Sro.UI
         private void BuildCharSelectPanel()
         {
             _charPanel = CreateNormBox("CharSelectPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
-            var card = CreateOrnatePanel("Card", _charPanel.transform, 0.16f, 0.10f, 0.84f, 0.90f, true);
-            CreateOrnateHeader(card.transform, "SELECT CHARACTER", 0.02f, 0.86f, 0.98f, 0.97f);
-            _charListBox = CreateOrnateSlot("ListBox", card.transform, 0.04f, 0.22f, 0.96f, 0.835f, false).GetComponent<RectTransform>();
+            var card = CreateOrnatePanel("Card", _charPanel.transform, 0.08f, 0.08f, 0.92f, 0.92f, true);
+            CreateOrnateHeader(card.transform, "SELECT CHARACTER", 0.02f, 0.875f, 0.98f, 0.975f);
 
-            var enterBtn = CreateThemedButton(card.transform, "ENTER WORLD", 0.04f, 0.06f, 0.34f, 0.18f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _);
+            // Left column: live 3D CharacterPreview3D (equipped look, facing camera, drag-to-rotate)
+            var csPrevBox = CreateOrnateSlot("SelectPreview3D", card.transform, 0.03f, 0.20f, 0.39f, 0.855f, true);
+            var csSpot = CreateNormBox("Spotlight", csPrevBox.transform, 0.02f, 0.02f, 0.98f, 0.98f, Color.white).GetComponent<Image>();
+            csSpot.sprite = SilkroadTheme.SpotlightBgSprite;
+            var csRawGo = new GameObject("CsPreviewRaw");
+            csRawGo.transform.SetParent(csPrevBox.transform, false);
+            _csPreviewRaw = csRawGo.AddComponent<RawImage>();
+            _csPreviewRaw.raycastTarget = true;
+            if (_preview3D != null && _preview3D.Texture != null)
+                _csPreviewRaw.texture = _preview3D.Texture;
+            SetAnchors(_csPreviewRaw.rectTransform, 0.03f, 0.03f, 0.97f, 0.97f);
+            var csDrag = csRawGo.AddComponent<PreviewDragHandler>();
+            csDrag.Preview = _preview3D;
+            var csHint = CreateNormText(csPrevBox.transform, "Drag to rotate", 0.06f, 0.02f, 0.94f, 0.10f,
+                10, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
+            SilkroadTheme.ApplyHudTextStyle(csHint, true);
+
+            // Right column: character list
+            _charListBox = CreateOrnateSlot("ListBox", card.transform, 0.41f, 0.20f, 0.97f, 0.855f, false).GetComponent<RectTransform>();
+
+            var enterBtn = CreateThemedButton(card.transform, "ENTER WORLD", 0.03f, 0.06f, 0.33f, 0.17f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _);
             enterBtn.onClick.AddListener(OnEnterWorldClicked);
-            var createBtn = CreateThemedButton(card.transform, "CREATE", 0.36f, 0.06f, 0.56f, 0.18f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _);
+            var createBtn = CreateThemedButton(card.transform, "CREATE", 0.35f, 0.06f, 0.54f, 0.17f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _);
             createBtn.onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
-            var delBtn = CreateThemedButton(card.transform, "DELETE", 0.58f, 0.06f, 0.74f, 0.18f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _);
+            var delBtn = CreateThemedButton(card.transform, "DELETE", 0.56f, 0.06f, 0.72f, 0.17f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _);
             delBtn.onClick.AddListener(OnDeleteCharClicked);
-            var refreshBtn = CreateThemedButton(card.transform, "REFRESH", 0.76f, 0.06f, 0.87f, 0.18f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 12);
+            var refreshBtn = CreateThemedButton(card.transform, "REFRESH", 0.74f, 0.06f, 0.86f, 0.17f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 12);
             refreshBtn.onClick.AddListener(LoadCharacters);
-            var logoutBtn = CreateThemedButton(card.transform, "EXIT", 0.88f, 0.06f, 0.96f, 0.18f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 12);
+            var logoutBtn = CreateThemedButton(card.transform, "EXIT", 0.88f, 0.06f, 0.97f, 0.17f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 12);
             logoutBtn.onClick.AddListener(OnLogoutClicked);
 
-            _charStatusText = CreateNormText(card.transform, string.Empty, 0.04f, 0.01f, 0.96f, 0.055f,
+            _charStatusText = CreateNormText(card.transform, string.Empty, 0.03f, 0.01f, 0.97f, 0.055f,
                 13, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 16);
         }
 
@@ -859,10 +891,15 @@ namespace Elsaidy.Sro.UI
             var rawGo = new GameObject("PreviewRaw");
             rawGo.transform.SetParent(previewBox.transform, false);
             _ccPreviewRaw = rawGo.AddComponent<RawImage>();
-            _ccPreviewRaw.raycastTarget = false;
+            _ccPreviewRaw.raycastTarget = true;
             if (_preview3D != null && _preview3D.Texture != null)
                 _ccPreviewRaw.texture = _preview3D.Texture;
             SetAnchors(_ccPreviewRaw.rectTransform, 0.03f, 0.03f, 0.97f, 0.97f);
+            var ccDrag = rawGo.AddComponent<PreviewDragHandler>();
+            ccDrag.Preview = _preview3D;
+            var ccHint = CreateNormText(previewBox.transform, "Drag to rotate", 0.06f, 0.02f, 0.94f, 0.10f,
+                10, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Italic, 8, 12);
+            SilkroadTheme.ApplyHudTextStyle(ccHint, true);
 
             _ccNameInput = CreateNormInputField(card.transform, "Character Name", false, 0.44f, 0.72f, 0.96f, 0.84f);
             var raceBtn = CreateThemedButton(card.transform, "RACE: CHINESE", 0.44f, 0.58f, 0.69f, 0.69f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _ccRaceText, 12);
@@ -901,8 +938,12 @@ namespace Elsaidy.Sro.UI
             _worldUiLayer = wl.GetComponent<RectTransform>();
             BuildNameplateAndDamagePools();
 
-            // 1. FLOATING TOP-LEFT CHARACTER MEDALLION (NO boxy rectangle — SROM Arabia / JOB SRO style!)
-            var pZone = CreateNormBox("PortMedallionZone", _staticHudRoot, 0.012f, 0.805f, 0.112f, 0.980f, Color.clear);
+            // 1. COHESIVE TOP-LEFT PLAYER UNIT FRAME (authentic Media.pk2 pmi_window style, fallback ornate frame)
+            var frameGo = CreateOrnatePanel("PlayerUnitFrame", _staticHudRoot, 0.010f, 0.775f, 0.292f, 0.980f, false);
+            _playerFrameBg = frameGo.GetComponent<Image>();
+            _playerFrameBg.color = new Color(1f, 1f, 1f, 0.92f);
+
+            var pZone = CreateNormBox("PortMedallionZone", _staticHudRoot, 0.014f, 0.808f, 0.106f, 0.972f, Color.clear);
             var pCirc = CreateNormBox("Portrait", pZone.transform, 0f, 0f, 1f, 1f, Color.white);
             var pImg = pCirc.GetComponent<Image>();
             pImg.sprite = SilkroadTheme.OrnateCirclePlateSprite;
@@ -918,14 +959,14 @@ namespace Elsaidy.Sro.UI
             var pRing = CreateNormBox("Ring", pCirc.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
             pRing.sprite = SilkroadTheme.OrnateCircleMedallionSprite;
 
-            // 5 glowing crystal Zerk Orbs arcing along the bottom-left/bottom rim of the portrait medallion
+            // 5 glowing crystal Zerk Orbs neatly nested along the bottom-left/bottom edge of the unit frame
             (float ox, float oy)[] orbOffsets =
             {
-                (0.014f, 0.785f), (0.032f, 0.768f), (0.053f, 0.762f), (0.074f, 0.768f), (0.092f, 0.785f)
+                (0.018f, 0.782f), (0.042f, 0.780f), (0.066f, 0.780f), (0.090f, 0.782f), (0.114f, 0.786f)
             };
             for (int i = 0; i < 5; i++)
             {
-                var orbZone = CreateNormBox($"ZerkOrbZone_{i}", _dynamicHudRoot, orbOffsets[i].ox, orbOffsets[i].oy, orbOffsets[i].ox + 0.022f, orbOffsets[i].oy + 0.038f, Color.clear);
+                var orbZone = CreateNormBox($"ZerkOrbZone_{i}", _dynamicHudRoot, orbOffsets[i].ox, orbOffsets[i].oy, orbOffsets[i].ox + 0.020f, orbOffsets[i].oy + 0.034f, Color.clear);
                 var orb = CreateNormBox($"ZerkOrb_{i}", orbZone.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
                 orb.sprite = SilkroadTheme.ZerkOrbEmptySprite;
                 var oAsp = orb.gameObject.AddComponent<AspectRatioFitter>();
@@ -934,25 +975,20 @@ namespace Elsaidy.Sro.UI
                 _zerkOrbImgs[i] = orb;
             }
 
-            // Floating Name + Lv and glossy slim HP/MP bars extending cleanly to the right of the medallion
-            _hudNameLv = CreateNormText(_dynamicHudRoot, "Player Lv.1", 0.108f, 0.918f, 0.295f, 0.974f,
-                14, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 18);
+            // Name + gold Lv badge and glossy slim HP/MP bars nested cleanly inside the unit frame
+            _hudNameLv = CreateNormText(_dynamicHudRoot, "Player  Lv.1", 0.106f, 0.916f, 0.284f, 0.970f,
+                13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 17);
             SilkroadTheme.ApplyHudTextStyle(_hudNameLv, true);
 
-            (_hudHpFill, _hudHpText) = CreateNormBar(_dynamicHudRoot, SilkroadTheme.CrimsonHp, "HP 0/0", 0.106f, 0.862f, 0.286f, 0.914f);
+            (_hudHpFill, _hudHpText) = CreateNormBar(_dynamicHudRoot, SilkroadTheme.CrimsonHp, "HP 0/0", 0.106f, 0.862f, 0.282f, 0.912f);
             (_hudMpFill, _hudMpText) = CreateNormBar(_dynamicHudRoot, SilkroadTheme.SapphireMp, "MP 0/0", 0.106f, 0.808f, 0.268f, 0.854f);
 
-            // Active Buff icon row neatly below the bars
-            _buffRowArea = CreateNormBox("BuffRow", _dynamicHudRoot, 0.118f, 0.742f, 0.278f, 0.798f, Color.clear).GetComponent<RectTransform>();
+            // Active Buff icon row neatly below the unit frame
+            _buffRowArea = CreateNormBox("BuffRow", _dynamicHudRoot, 0.016f, 0.718f, 0.210f, 0.770f, Color.clear).GetComponent<RectTransform>();
 
-            // Sleek translucent Camera Mode pill (2D / 3D / 3D+)
-            string camLbl = _controls != null ? _controls.GetCameraModeLabel() : "3D+";
-            _lastCamLabel = camLbl;
-            CreateThemedButton(_staticHudRoot, camLbl, 0.016f, 0.696f, 0.072f, 0.748f,
-                SilkroadTheme.TranslucentPillSprite, SilkroadTheme.GoldBright, out _camModeText, 11).onClick.AddListener(() => _controls?.CycleCameraMode());
-
-            // 2. TOP-CENTER TARGET FRAME (ornate slim) + NPC TALK/OPEN gold button + Auto-Walk Pill
+            // 2. TOP-CENTER TARGET FRAME (authentic Media.pk2 tw_type1 style) + NPC TALK/OPEN + Auto-Walk Pill
             _targetBar = CreateOrnatePanel("TargetBar", _dynamicHudRoot, 0.375f, 0.882f, 0.625f, 0.980f, false);
+            _targetFrameBg = _targetBar.GetComponent<Image>();
             _targetName = CreateNormText(_targetBar.transform, "Target", 0.06f, 0.48f, 0.94f, 0.92f,
                 13, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 17);
             SilkroadTheme.ApplyHudTextStyle(_targetName, true);
@@ -1035,21 +1071,37 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(eLbl, true);
             SilkroadTheme.ApplyHudTextStyle(wLbl, true);
 
-            // Clean compact right-edge circular icon strip: ≡, F10, INV, SKL (CHAR opens via tapping Portrait Medallion!)
-            CreateCircularIconButton(_staticHudRoot, "BtnMENU", "≡", 0.938f, 0.888f, 0.990f, 0.972f, Color.white, SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 16, null, ToggleMenuDrawer, out _);
-            CreateCircularIconButton(_staticHudRoot, "BtnF10", "F10", 0.938f, 0.790f, 0.990f, 0.874f, new Color(1f, 0.90f, 0.70f, 1f), SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 9, "ui/underbar/ub_new_mall.png", ToggleMallModal, out _);
-            CreateCircularIconButton(_staticHudRoot, "BtnINV", "INV", 0.938f, 0.692f, 0.990f, 0.776f, Color.white, Color.white, SilkroadTheme.GoldBright, 8, "ui/underbar/ub_new_inventory.png", ToggleInvModal, out _);
-            CreateCircularIconButton(_staticHudRoot, "BtnSKL", "SKL", 0.938f, 0.594f, 0.990f, 0.678f, Color.white, Color.white, SilkroadTheme.GoldBright, 8, "ui/underbar/ub_new_skill.png", ToggleSkillModal, out _);
+            // Clean compact right-edge circular icon strip WITH crisp micro-labels below: MENU, MALL, BAG, SKL
+            CreateCircularIconButton(_staticHudRoot, "BtnMENU", "≡", 0.942f, 0.896f, 0.990f, 0.974f, Color.white, SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 15, null, ToggleMenuDrawer, out _);
+            AddMicroLabel(_staticHudRoot, "MENU", 0.936f, 0.874f, 0.996f, 0.898f);
+            CreateCircularIconButton(_staticHudRoot, "BtnF10", "F10", 0.942f, 0.796f, 0.990f, 0.874f, new Color(1f, 0.90f, 0.70f, 1f), SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 9, "ui/underbar/ub_new_mall.png", ToggleMallModal, out _);
+            AddMicroLabel(_staticHudRoot, "MALL", 0.936f, 0.774f, 0.996f, 0.798f);
+            CreateCircularIconButton(_staticHudRoot, "BtnINV", "INV", 0.942f, 0.696f, 0.990f, 0.774f, Color.white, Color.white, SilkroadTheme.GoldBright, 8, "ui/underbar/ub_new_inventory.png", ToggleInvModal, out _);
+            AddMicroLabel(_staticHudRoot, "BAG", 0.936f, 0.674f, 0.996f, 0.698f);
+            CreateCircularIconButton(_staticHudRoot, "BtnSKL", "SKL", 0.942f, 0.596f, 0.990f, 0.674f, Color.white, Color.white, SilkroadTheme.GoldBright, 8, "ui/underbar/ub_new_skill.png", ToggleSkillModal, out _);
+            AddMicroLabel(_staticHudRoot, "SKL", 0.936f, 0.574f, 0.996f, 0.598f);
 
-            // Compact translucent utility row neatly tucked below the minimap: AUTO, ⚙, SLP, SFX
-            var autoBtn = CreateCircularIconButton(_staticHudRoot, "BtnAUTO", "AUTO", 0.758f, 0.566f, 0.798f, 0.640f, Color.white, Color.white, SilkroadTheme.IvoryText, 8, "icons/act_autopotion.png", () => _world.ToggleAutoHunt(), out _);
+            // Compact translucent utility row neatly tucked below the minimap WITH micro-labels: CAM, AUTO, CFG, SLP, SFX
+            string camLbl = _controls != null ? _controls.GetCameraModeLabel() : "3D+";
+            _lastCamLabel = camLbl;
+            var camBtn = CreateCircularIconButton(_staticHudRoot, "BtnCAM", camLbl, 0.718f, 0.572f, 0.758f, 0.642f, Color.white, SilkroadTheme.GoldBright, SilkroadTheme.GoldBright, 9, null, () => _controls?.CycleCameraMode(), out _);
+            _camModeText = camBtn.GetComponentInChildren<Text>();
+            AddMicroLabel(_staticHudRoot, "CAM", 0.714f, 0.548f, 0.762f, 0.572f);
+
+            var autoBtn = CreateCircularIconButton(_staticHudRoot, "BtnAUTO", "AUTO", 0.762f, 0.572f, 0.802f, 0.642f, Color.white, Color.white, SilkroadTheme.IvoryText, 8, "icons/act_autopotion.png", () => _world.ToggleAutoHunt(), out _);
             _autoBtnBg = autoBtn.GetComponent<Image>();
             _autoBtnRing = autoBtn.transform.Find("Ring")?.GetComponent<Image>();
+            AddMicroLabel(_staticHudRoot, "AUTO", 0.758f, 0.548f, 0.806f, 0.572f);
 
-            CreateCircularIconButton(_staticHudRoot, "BtnAUTOCFG", "⚙", 0.802f, 0.566f, 0.842f, 0.640f, Color.white, Color.white, SilkroadTheme.GoldBright, 11, null, ToggleAutoConfigModal, out _);
-            CreateCircularIconButton(_staticHudRoot, "BtnSLEEP", "SLP", 0.846f, 0.566f, 0.886f, 0.640f, Color.white, Color.white, SilkroadTheme.MutedText, 8, null, () => _sleepOverlay?.SetActive(true), out _);
-            var sfxBtn = CreateCircularIconButton(_staticHudRoot, "BtnSFX", "SFX", 0.890f, 0.566f, 0.930f, 0.640f, Color.white, Color.white, SilkroadTheme.MutedText, 8, null, () => _world.ToggleMute(), out _);
+            CreateCircularIconButton(_staticHudRoot, "BtnAUTOCFG", "⚙", 0.806f, 0.572f, 0.846f, 0.642f, Color.white, Color.white, SilkroadTheme.GoldBright, 11, null, ToggleAutoConfigModal, out _);
+            AddMicroLabel(_staticHudRoot, "CFG", 0.802f, 0.548f, 0.850f, 0.572f);
+
+            CreateCircularIconButton(_staticHudRoot, "BtnSLEEP", "SLP", 0.850f, 0.572f, 0.890f, 0.642f, Color.white, Color.white, SilkroadTheme.MutedText, 8, null, () => _sleepOverlay?.SetActive(true), out _);
+            AddMicroLabel(_staticHudRoot, "SLP", 0.846f, 0.548f, 0.894f, 0.572f);
+
+            var sfxBtn = CreateCircularIconButton(_staticHudRoot, "BtnSFX", "SFX", 0.894f, 0.572f, 0.934f, 0.642f, Color.white, Color.white, SilkroadTheme.MutedText, 8, null, () => _world.ToggleMute(), out _);
             _sfxBtnText = sfxBtn.GetComponentInChildren<Text>();
+            AddMicroLabel(_staticHudRoot, "SFX", 0.890f, 0.548f, 0.938f, 0.572f);
 
             // 4. BOTTOM-LEFT: Sleek Translucent Glass Double-Ring Joystick + EXP label
             var joyZone = CreateNormBox("JoystickZone", _staticHudRoot, 0.022f, 0.056f, 0.178f, 0.335f, Color.clear);
@@ -1097,53 +1149,53 @@ namespace Elsaidy.Sro.UI
                 15, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 22);
             SilkroadTheme.ApplyHudTextStyle(_toastText, true);
 
-            // 6. ERGONOMIC METALLIC COMBAT CLUSTER (Bottom-Right)
+            // 6. COMPACT ERGONOMIC METALLIC COMBAT CLUSTER (Bottom-Right, ~85% footprint)
             for (int p = 0; p < 4; p++)
             {
                 int pageIdx = p;
-                float x0 = 0.628f + p * 0.055f;
-                var pb = CreateThemedButton(_staticHudRoot, $"F{p + 1}", x0, 0.340f, x0 + 0.049f, 0.398f,
+                float x0 = 0.680f + p * 0.048f;
+                var pb = CreateThemedButton(_staticHudRoot, $"F{p + 1}", x0, 0.296f, x0 + 0.043f, 0.346f,
                     p == _activeHotbarPage ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite,
-                    p == _activeHotbarPage ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _, 11);
+                    p == _activeHotbarPage ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, out _, 10);
                 pb.onClick.AddListener(() => { _activeHotbarPage = pageIdx; PlayerPrefs.SetInt("elsaidy_hb_page", pageIdx); RefreshHotbarVisuals(); });
                 _pageTabBgs[p] = pb.GetComponent<Image>();
                 _pageTabRings[p] = null;
             }
 
-            CreateCircularIconButton(_staticHudRoot, "BtnHpPot", "HP", 0.626f, 0.242f, 0.678f, 0.328f,
-                new Color(1f, 0.85f, 0.85f, 1f), SilkroadTheme.CrimsonHp, SilkroadTheme.IvoryText, 9, "icons/sro_item_hp_potion_02.png", () => _world.UseQuickHpPotion(), out _);
-            _hpPotQtyText = CreateNormText(_dynamicHudRoot, "0", 0.642f, 0.242f, 0.678f, 0.278f, 10, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 12);
+            CreateCircularIconButton(_staticHudRoot, "BtnHpPot", "HP", 0.680f, 0.214f, 0.724f, 0.286f,
+                new Color(1f, 0.85f, 0.85f, 1f), SilkroadTheme.CrimsonHp, SilkroadTheme.IvoryText, 8, "icons/sro_item_hp_potion_02.png", () => _world.UseQuickHpPotion(), out _);
+            _hpPotQtyText = CreateNormText(_dynamicHudRoot, "0", 0.692f, 0.214f, 0.724f, 0.244f, 9, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 11);
             SilkroadTheme.ApplyHudTextStyle(_hpPotQtyText, true);
 
-            CreateCircularIconButton(_staticHudRoot, "BtnMpPot", "MP", 0.684f, 0.242f, 0.736f, 0.328f,
-                new Color(0.85f, 0.92f, 1f, 1f), SilkroadTheme.SapphireMp, SilkroadTheme.IvoryText, 9, "icons/sro_item_mp_potion_02.png", () => _world.UseQuickMpPotion(), out _);
-            _mpPotQtyText = CreateNormText(_dynamicHudRoot, "0", 0.700f, 0.242f, 0.736f, 0.278f, 10, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 12);
+            CreateCircularIconButton(_staticHudRoot, "BtnMpPot", "MP", 0.729f, 0.214f, 0.773f, 0.286f,
+                new Color(0.85f, 0.92f, 1f, 1f), SilkroadTheme.SapphireMp, SilkroadTheme.IvoryText, 8, "icons/sro_item_mp_potion_02.png", () => _world.UseQuickMpPotion(), out _);
+            _mpPotQtyText = CreateNormText(_dynamicHudRoot, "0", 0.741f, 0.214f, 0.773f, 0.244f, 9, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 11);
             SilkroadTheme.ApplyHudTextStyle(_mpPotQtyText, true);
 
-            CreateCircularIconButton(_staticHudRoot, "BtnLOOT", "LOOT", 0.742f, 0.242f, 0.794f, 0.328f,
-                Color.white, Color.white, SilkroadTheme.IvoryText, 8, "ui/cursors/pick.png", () => _world.LootNearest(), out _);
-            CreateCircularIconButton(_staticHudRoot, "BtnTGT", "TGT", 0.800f, 0.242f, 0.852f, 0.328f,
-                Color.white, Color.white, SilkroadTheme.GoldBright, 9, null, () => _world.SelectNearestMonster(), out _);
+            CreateCircularIconButton(_staticHudRoot, "BtnLOOT", "LOOT", 0.778f, 0.214f, 0.822f, 0.286f,
+                Color.white, Color.white, SilkroadTheme.IvoryText, 7, "ui/cursors/pick.png", () => _world.LootNearest(), out _);
+            CreateCircularIconButton(_staticHudRoot, "BtnTGT", "TGT", 0.827f, 0.214f, 0.871f, 0.286f,
+                Color.white, Color.white, SilkroadTheme.GoldBright, 8, null, () => _world.SelectNearestMonster(), out _);
 
             for (int s = 0; s < 8; s++)
             {
                 int slotIdx = s;
                 int col = s % 4;
                 int row = s / 4;
-                float x0 = 0.626f + col * 0.058f;
-                float y0 = row == 0 ? 0.140f : 0.044f;
+                float x0 = 0.680f + col * 0.049f;
+                float y0 = row == 0 ? 0.126f : 0.044f;
                 var sb = CreateCircularIconButton(_staticHudRoot, $"SkillSlot_{s}", $"{s + 1}",
-                    x0, y0, x0 + 0.053f, y0 + 0.092f, Color.white, Color.white, SilkroadTheme.IvoryText, 11, null,
+                    x0, y0, x0 + 0.045f, y0 + 0.078f, Color.white, Color.white, SilkroadTheme.IvoryText, 10, null,
                     () => OnHotbarSlotClicked(slotIdx), out Image ico);
                 _skillSlotIcons[s] = ico;
                 _skillSlotLabels[s] = sb.GetComponentInChildren<Text>();
-                _skillSlotCds[s] = CreateNormText(_dynamicHudRoot, string.Empty, x0, y0, x0 + 0.053f, y0 + 0.092f,
-                    12, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 16);
+                _skillSlotCds[s] = CreateNormText(_dynamicHudRoot, string.Empty, x0, y0, x0 + 0.045f, y0 + 0.078f,
+                    11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 15);
                 SilkroadTheme.ApplyHudTextStyle(_skillSlotCds[s], true);
             }
 
-            // Glowing Crystal ZERK orb button above large ornate gold ATK medallion
-            var zerkZone = CreateNormBox("BtnZERK_Zone", _staticHudRoot, 0.896f, 0.284f, 0.960f, 0.398f, Color.clear);
+            // Glowing Crystal ZERK orb button above ornate gold ATK medallion
+            var zerkZone = CreateNormBox("BtnZERK_Zone", _staticHudRoot, 0.908f, 0.262f, 0.966f, 0.362f, Color.clear);
             var zerkGo = CreateNormBox("BtnZERK", zerkZone.transform, 0f, 0f, 1f, 1f, Color.white);
             _zerkBtnBg = zerkGo.GetComponent<Image>();
             _zerkBtnBg.sprite = SilkroadTheme.ZerkOrbEmptySprite;
@@ -1151,13 +1203,13 @@ namespace Elsaidy.Sro.UI
             var zAsp = zerkGo.AddComponent<AspectRatioFitter>(); zAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent; zAsp.aspectRatio = 1f;
             var zBtn = zerkGo.AddComponent<Button>(); zBtn.targetGraphic = _zerkBtnBg;
             zBtn.onClick.AddListener(() => _world.ActivateZerk());
-            _zerkBtnRing = CreateNormBox("Ring", zerkGo.transform, -0.06f, -0.06f, 1.06f, 1.06f, new Color(1f, 1f, 1f, 0.40f)).GetComponent<Image>();
+            _zerkBtnRing = CreateNormBox("Ring", zerkGo.transform, -0.06f, -0.06f, 1.06f, 1.06f, new Color(1f, 1f, 1f, 0.35f)).GetComponent<Image>();
             _zerkBtnRing.sprite = SilkroadTheme.OrnateCircleMedallionSprite;
-            var zTxt = CreateNormText(zerkGo.transform, "ZERK", 0.12f, 0.20f, 0.88f, 0.80f, 9, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
-            SilkroadTheme.ApplyHudTextStyle(zTxt, true);
+            _zerkBtnText = CreateNormText(zerkGo.transform, "0/5", 0.12f, 0.18f, 0.88f, 0.82f, 9, SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+            SilkroadTheme.ApplyHudTextStyle(_zerkBtnText, true);
 
-            var atkBtn = CreateCircularIconButton(_staticHudRoot, "AttackButton", "ATK", 0.868f, 0.044f, 0.985f, 0.268f,
-                Color.white, Color.white, SilkroadTheme.GoldBright, 18, "icons/sro_item_sword01.png",
+            var atkBtn = CreateCircularIconButton(_staticHudRoot, "AttackButton", "ATK", 0.882f, 0.044f, 0.986f, 0.244f,
+                Color.white, Color.white, SilkroadTheme.GoldBright, 16, "icons/sro_item_sword01.png",
                 () => _world.AttackCurrentOrNearest(), out _);
             atkBtn.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
 
@@ -1184,20 +1236,33 @@ namespace Elsaidy.Sro.UI
 
         private void BuildEnteringFadeOverlay()
         {
-            _enteringFadeOverlay = CreateNormBox("EnteringJanganOverlay", _modalCanvasRoot, 0f, 0f, 1f, 1f, new Color(0.04f, 0.06f, 0.10f, 1f));
-            _enteringFadeOverlay.GetComponent<Image>().raycastTarget = true;
+            // Parent directly to FULL-SCREEN root _canvas (OUTSIDE SafeArea!) so loading_jangan.jpg
+            // stretches edge-to-edge with ZERO left-edge cutout strip or gap!
+            Transform rootParent = _canvas != null ? _canvas.transform : _modalCanvasRoot;
+            var overlayRt = CreateSubCanvas("EnteringJanganOverlayCanvas", rootParent, 90, true);
+            _enteringFadeOverlay = overlayRt.gameObject;
+            var bg = _enteringFadeOverlay.AddComponent<Image>();
+            bg.color = new Color(0.04f, 0.05f, 0.08f, 1f);
+            bg.raycastTarget = true;
             _enteringFadeGroup = _enteringFadeOverlay.AddComponent<CanvasGroup>();
             _enteringFadeGroup.alpha = 1f;
+
             var artGo = CreateNormBox("LoadingArt", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, Color.clear);
             _enteringArtImg = artGo.GetComponent<Image>();
             _enteringArtImg.preserveAspect = false;
             _enteringArtImg.raycastTarget = false;
-            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.02f, 0.03f, 0.06f, 0.55f));
+            var artAsp = artGo.AddComponent<AspectRatioFitter>();
+            artAsp.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            artAsp.aspectRatio = 16f / 9f;
+
+            var shade = CreateNormBox("LoadingShade", _enteringFadeOverlay.transform, 0f, 0f, 1f, 1f, new Color(0.02f, 0.03f, 0.06f, 0.48f));
             shade.GetComponent<Image>().raycastTarget = false;
-            CreateNormText(_enteringFadeOverlay.transform, "ENTERING JANGAN...",
-                0.20f, 0.46f, 0.80f, 0.58f, 28, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 16, 36);
-            CreateNormText(_enteringFadeOverlay.transform, "Preparing terrain & authentic Silkroad assets",
-                0.20f, 0.38f, 0.80f, 0.46f, 14, ColMuted, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
+            var tit = CreateNormText(_enteringFadeOverlay.transform, "ENTERING JANGAN...",
+                0.20f, 0.14f, 0.80f, 0.25f, 28, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 16, 36);
+            SilkroadTheme.ApplyHudTextStyle(tit, true);
+            var sub = CreateNormText(_enteringFadeOverlay.transform, "Loading authentic Silkroad world & textures",
+                0.20f, 0.07f, 0.80f, 0.14f, 14, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Normal, 10, 18);
+            SilkroadTheme.ApplyHudTextStyle(sub, true);
             _enteringFadeOverlay.SetActive(false);
         }
 
@@ -1478,7 +1543,12 @@ namespace Elsaidy.Sro.UI
             }
             catch (Exception ex) { Debug.LogWarning($"[RuntimeUI] Patcher warning: {ex.Message}"); }
             finally { _patcherRunning = false; }
-            if (!_patcherCancelled) { ShowScreen(ScreenMode.CharSelect); LoadCharacters(); }
+            if (!_patcherCancelled)
+            {
+                SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
+                ShowScreen(ScreenMode.CharSelect);
+                LoadCharacters();
+            }
         }
 
         private string[] GetStylesForSelection()
@@ -1499,6 +1569,52 @@ namespace Elsaidy.Sro.UI
             return $"icons/char_{r}_{g}1.png";
         }
 
+        private static string FormatHumanStyleName(string style)
+        {
+            if (string.IsNullOrEmpty(style)) return "Traveler";
+            string s = style.Replace("_", " ");
+            s = s.Replace("chinaman ", "Chinese ").Replace("chinawoman ", "Chinese ")
+                 .Replace("europeman ", "European ").Replace("europewoman ", "European ");
+            var parts = s.Split(' ');
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i].Length > 0)
+                    parts[i] = char.ToUpperInvariant(parts[i][0]) + parts[i].Substring(1);
+            return string.Join(" ", parts);
+        }
+
+        private static string FormatHumanWeaponName(string w)
+        {
+            if (string.IsNullOrEmpty(w)) return "Sword";
+            return w.Replace("eu_", "").Replace("tsword", "2H Sword").Replace("glavie", "Glaive")
+                    .Replace("tstaff", "2H Staff").Replace("darkstaff", "Dark Staff").Replace("crossbow", "Crossbow")
+                    .Replace("sword", "Sword").Replace("blade", "Blade").Replace("spear", "Spear")
+                    .Replace("bow", "Bow").Replace("axe", "Axe").Replace("dagger", "Dagger")
+                    .Replace("staff", "Staff").Replace("harp", "Harp");
+        }
+
+        private void ApplyMediaPk2Skins()
+        {
+            if (_playerFrameBg != null && SilkroadTheme.MediaPlayerFrameSprite != null)
+            {
+                _playerFrameBg.sprite = SilkroadTheme.MediaPlayerFrameSprite;
+                _playerFrameBg.type = Image.Type.Simple;
+                _playerFrameBg.preserveAspect = false;
+            }
+            if (_targetFrameBg != null && SilkroadTheme.MediaTargetFrameSprite != null)
+            {
+                _targetFrameBg.sprite = SilkroadTheme.MediaTargetFrameSprite;
+                _targetFrameBg.type = Image.Type.Simple;
+                _targetFrameBg.preserveAspect = false;
+            }
+            RefreshHud();
+        }
+
+        private void AddMicroLabel(Transform parent, string text, float x0, float y0, float x1, float y1)
+        {
+            var lbl = CreateNormText(parent, text, x0, y0, x1, y1, 8, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 10);
+            SilkroadTheme.ApplyHudTextStyle(lbl, true);
+        }
+
         private void RefreshCreateCharUi()
         {
             string[] styles = GetStylesForSelection();
@@ -1508,10 +1624,11 @@ namespace Elsaidy.Sro.UI
 
             if (_ccRaceText != null) _ccRaceText.text = $"RACE: {_ccRace.ToUpperInvariant()}";
             if (_ccGenderText != null) _ccGenderText.text = $"GENDER: {_ccGender.ToUpperInvariant()}";
-            if (_ccStyleText != null) _ccStyleText.text = styles[_ccStyleIdx];
+            if (_ccStyleText != null) _ccStyleText.text = FormatHumanStyleName(styles[_ccStyleIdx]);
             if (_ccArmorText != null) _ccArmorText.text = $"ARMOR: {ArmorClasses[_ccArmorIdx].ToUpperInvariant()}";
-            if (_ccWeaponText != null) _ccWeaponText.text = weapons[_ccWeaponIdx];
-            if (_preview3D != null) _preview3D.ShowSelection(styles[_ccStyleIdx], weapons[_ccWeaponIdx]);
+            if (_ccWeaponText != null) _ccWeaponText.text = FormatHumanWeaponName(weapons[_ccWeaponIdx]);
+            // Immediately dress 3D preview in selected Armor (Heavy/Light/Clothes) + Weapon, facing camera!
+            if (_preview3D != null) _preview3D.ShowSelection(styles[_ccStyleIdx], ArmorClasses[_ccArmorIdx], weapons[_ccWeaponIdx]);
         }
 
         private void OnSubmitCreateCharClicked()
@@ -1558,6 +1675,9 @@ namespace Elsaidy.Sro.UI
                 if (string.IsNullOrEmpty(_selectedCharId) || !chars.Exists(c => c.id == _selectedCharId)) _selectedCharId = chars[0].id;
                 _selectedCharName = chars.Find(c => c.id == _selectedCharId)?.name;
 
+                _loadedChars.Clear();
+                if (chars != null) _loadedChars.AddRange(chars);
+
                 int n = chars.Count;
                 float padY = 0.04f, gapY = n <= 1 ? 0f : Mathf.Min(0.03f, 0.12f / n);
                 float slotH = Mathf.Min(0.22f, (1f - padY * 2f - gapY * (n - 1)) / n);
@@ -1565,11 +1685,19 @@ namespace Elsaidy.Sro.UI
                 {
                     var ch = chars[i];
                     float yMax = 1f - padY - i * (slotH + gapY);
-                    var btn = CreateNormButton(_charListBox, $"{ch.name}  —  Lv.{ch.level}  ({ch.race} / {ch.style})",
+                    string raceNice = string.Equals(ch.race, "european", StringComparison.OrdinalIgnoreCase) ? "European" : "Chinese";
+                    string styleNice = FormatHumanStyleName(ch.style);
+                    var btn = CreateNormButton(_charListBox, $"{ch.name}  —  Lv.{ch.level}\n{raceNice} • {styleNice}",
                         0.03f, yMax - slotH, 0.97f, yMax, ch.id == _selectedCharId ? ColGoldDim : ColPanel, ColText, out _);
                     string cid = ch.id, cname = ch.name;
                     btn.onClick.AddListener(() => { _selectedCharId = cid; _selectedCharName = cname; _pendingDeleteConfirmId = null; LoadCharacters(); });
                     _charRows.Add(btn.gameObject);
+                }
+                var sel = chars.Find(c => c.id == _selectedCharId);
+                if (sel != null && _preview3D != null)
+                {
+                    string defWep = string.Equals(sel.race, "european", StringComparison.OrdinalIgnoreCase) ? "eu_sword" : "sword";
+                    _preview3D.ShowSelection(sel.style, "heavy", defWep);
                 }
                 SetCharStatus($"{n} character(s) found.");
             });
@@ -1633,21 +1761,31 @@ namespace Elsaidy.Sro.UI
             string expTxt = $"EXP {xpPct * 100f:F1}%";
             if (_hudExpLabel != null && expTxt != _lastExpText) { _lastExpText = expTxt; _hudExpLabel.text = expTxt; }
 
-            // Zerk crystal orbs + button state (high-craft ruby-gold glowing sprites)
+            // Zerk crystal orbs + button state strictly synchronized with WorldManager.SelfZerkOrbs / ZerkActive
+            // (NEVER light up 5/5 orbs when actual SelfZerkOrbs == 0!)
+            int orbs = Mathf.Clamp(_world.SelfZerkOrbs, 0, 5);
+            bool zerkOn = _world.ZerkActive;
+            bool zerkReady = zerkOn || orbs >= 5;
+            Sprite zEmpty = SilkroadTheme.MediaZerkEmptySprite != null ? SilkroadTheme.MediaZerkEmptySprite : SilkroadTheme.ZerkOrbEmptySprite;
+            Sprite zLit = SilkroadTheme.MediaZerkLitSprite != null ? SilkroadTheme.MediaZerkLitSprite : SilkroadTheme.ZerkOrbLitSprite;
             for (int i = 0; i < 5; i++)
             {
-                bool lit = i < _world.SelfZerkOrbs || _world.ZerkActive;
-                _zerkOrbImgs[i].sprite = lit ? SilkroadTheme.ZerkOrbLitSprite : SilkroadTheme.ZerkOrbEmptySprite;
-                _zerkOrbImgs[i].color = Color.white;
+                bool lit = zerkOn || (i < orbs);
+                _zerkOrbImgs[i].sprite = lit ? zLit : zEmpty;
+                _zerkOrbImgs[i].color = lit ? Color.white : new Color(0.65f, 0.65f, 0.72f, 0.75f);
             }
             if (_zerkBtnBg != null)
             {
-                bool zerkReady = _world.ZerkActive || _world.SelfZerkOrbs >= 5;
-                _zerkBtnBg.sprite = zerkReady ? SilkroadTheme.ZerkOrbLitSprite : SilkroadTheme.ZerkOrbEmptySprite;
-                _zerkBtnBg.color = Color.white;
+                _zerkBtnBg.sprite = zerkReady ? zLit : zEmpty;
+                _zerkBtnBg.color = zerkReady ? Color.white : new Color(0.68f, 0.68f, 0.75f, 0.85f);
             }
             if (_zerkBtnRing != null)
-                _zerkBtnRing.color = _world.ZerkActive || _world.SelfZerkOrbs >= 5 ? new Color(1f, 0.72f, 1f, 1f) : new Color(1f, 1f, 1f, 0.35f);
+                _zerkBtnRing.color = zerkReady ? new Color(1f, 0.72f, 1f, 1f) : new Color(1f, 1f, 1f, 0.25f);
+            if (_zerkBtnText != null)
+            {
+                _zerkBtnText.text = zerkOn ? "ON" : (orbs >= 5 ? "ZERK" : $"{orbs}/5");
+                _zerkBtnText.color = zerkReady ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText;
+            }
 
             int hpQty = _world.GetPotionCount("hp_potion");
             if (_hpPotQtyText != null && hpQty != _lastHpPotCount) { _lastHpPotCount = hpQty; _hpPotQtyText.text = hpQty.ToString(); }
@@ -1902,6 +2040,10 @@ namespace Elsaidy.Sro.UI
                 if ((e.Position - self).sqrMagnitude > 42f * 42f) continue;
                 Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * 2.9f);
                 if (sp.z <= 0.1f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_worldUiLayer, sp, null, out Vector2 lp)) continue;
+                // Clamp floating nameplates away from the top-right Minimap + right-edge icon strip
+                float nx = sp.x / Mathf.Max(1f, Screen.width);
+                float ny = sp.y / Mathf.Max(1f, Screen.height);
+                if (nx > 0.72f && ny > 0.56f) continue;
                 int slot = npUsed++;
                 var np = _nameplates[slot];
                 np.Rt.anchoredPosition = lp;
@@ -2218,5 +2360,18 @@ namespace Elsaidy.Sro.UI
         }
 
         #endregion
+    }
+
+    /// <summary>
+    /// Lightweight pointer drag handler for rotating CharacterPreview3D on Select/Create screens.
+    /// </summary>
+    public class PreviewDragHandler : MonoBehaviour, IDragHandler
+    {
+        public CharacterPreview3D Preview;
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (Preview != null)
+                Preview.AddYaw(-eventData.delta.x * 0.45f);
+        }
     }
 }

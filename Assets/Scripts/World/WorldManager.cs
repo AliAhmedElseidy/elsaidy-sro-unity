@@ -722,21 +722,56 @@ namespace Elsaidy.Sro.World
             _janganLoader?.SetStaticLoadDistance(drawDist);
         }
 
+        // Gate-aware Auto-Walk waypoints for Jangan City walls (avoids walking straight into city walls)
+        private static readonly Rect JanganTownWallRect = new Rect(9420f, 1340f, 460f, 480f); // X:9420..9880, Z:1340..1820
+        private static readonly Vector2[] JanganGateWaypoints =
+        {
+            new Vector2(9650f, 1280f), // South Gate
+            new Vector2(9650f, 1875f), // North Gate
+            new Vector2(9360f, 1600f), // West Gate
+            new Vector2(9940f, 1600f), // East Gate
+        };
+        private readonly Queue<Vector3> _autoWalkQueue = new Queue<Vector3>();
+        private Vector3 _currentWalkLeg;
+
         public void StartAutoWalk(float worldX, float worldZ, string label)
         {
             if (!InWorld || SelfDead || _ws == null || !_ws.IsConnected) return;
-            float y = ResolveGroundY(worldX, worldZ, SelfPosition.y);
-            AutoWalkTarget = new Vector3(worldX, y, worldZ);
+            _autoWalkQueue.Clear();
+            float finalY = ResolveGroundY(worldX, worldZ, SelfPosition.y);
+            var finalTarget = new Vector3(worldX, finalY, worldZ);
+
+            // Gate-aware routing when crossing Jangan city walls (inside <-> outside)
+            bool startIn = JanganTownWallRect.Contains(new Vector2(SelfPosition.x, SelfPosition.z));
+            bool endIn = JanganTownWallRect.Contains(new Vector2(worldX, worldZ));
+            if (startIn != endIn)
+            {
+                Vector2 refPt = endIn ? new Vector2(SelfPosition.x, SelfPosition.z) : new Vector2(worldX, worldZ);
+                Vector2 bestGate = JanganGateWaypoints[0];
+                float bestSq = float.MaxValue;
+                for (int i = 0; i < JanganGateWaypoints.Length; i++)
+                {
+                    float dSq = (JanganGateWaypoints[i] - refPt).sqrMagnitude;
+                    if (dSq < bestSq) { bestSq = dSq; bestGate = JanganGateWaypoints[i]; }
+                }
+                float gy = ResolveGroundY(bestGate.x, bestGate.y, SelfPosition.y);
+                _autoWalkQueue.Enqueue(new Vector3(bestGate.x, gy, bestGate.y));
+            }
+            _autoWalkQueue.Enqueue(finalTarget);
+
+            _currentWalkLeg = _autoWalkQueue.Dequeue();
+            AutoWalkTarget = finalTarget;
             AutoWalkLabel = string.IsNullOrEmpty(label) ? $"({worldX:F0}, {worldZ:F0})" : label;
             AutoWalkActive = true;
             _autoWalkSendTimer = 0f;
-            _ws.SendMoveClick(worldX, worldZ);
-            OnStatusMessage?.Invoke($"Auto-walking to {AutoWalkLabel}...");
+            _ws.SendMoveClick(_currentWalkLeg.x, _currentWalkLeg.z);
+            OnStatusMessage?.Invoke(_autoWalkQueue.Count > 0 ? $"Routing via Jangan Gate to {AutoWalkLabel}..." : $"Auto-walking to {AutoWalkLabel}...");
             OnWorldStateChanged?.Invoke();
         }
 
         public void CancelAutoWalk(bool silent = false)
         {
+            _autoWalkQueue.Clear();
             if (!AutoWalkActive) return;
             AutoWalkActive = false;
             AutoWalkLabel = string.Empty;
@@ -770,10 +805,18 @@ namespace Elsaidy.Sro.World
                 CancelAutoWalk(false);
                 return;
             }
-            float dx = AutoWalkTarget.x - SelfPosition.x;
-            float dz = AutoWalkTarget.z - SelfPosition.z;
-            if (dx * dx + dz * dz <= 3f * 3f)
+            float dx = _currentWalkLeg.x - SelfPosition.x;
+            float dz = _currentWalkLeg.z - SelfPosition.z;
+            float reach = _autoWalkQueue.Count > 0 ? 5.5f : 3f;
+            if (dx * dx + dz * dz <= reach * reach)
             {
+                if (_autoWalkQueue.Count > 0)
+                {
+                    _currentWalkLeg = _autoWalkQueue.Dequeue();
+                    _autoWalkSendTimer = 0f;
+                    _ws.SendMoveClick(_currentWalkLeg.x, _currentWalkLeg.z);
+                    return;
+                }
                 string arrived = AutoWalkLabel;
                 CancelAutoWalk(true);
                 _ws.SendMoveStop();
@@ -785,7 +828,7 @@ namespace Elsaidy.Sro.World
             if (_autoWalkSendTimer <= 0f)
             {
                 _autoWalkSendTimer = 1.6f;
-                _ws.SendMoveClick(AutoWalkTarget.x, AutoWalkTarget.z);
+                _ws.SendMoveClick(_currentWalkLeg.x, _currentWalkLeg.z);
             }
         }
 
@@ -834,6 +877,10 @@ namespace Elsaidy.Sro.World
             AutoHuntEnabled = false;
             AutoWalkActive = false;
             AutoWalkLabel = string.Empty;
+            _autoWalkQueue.Clear();
+            SelfZerkOrbs = 0;
+            ZerkActive = false;
+            ZerkRemainingSec = 0f;
             _selfVisualComposer = null;
             _vfx?.SetBerserkAura(null, false);
             _trailTimer = 0f;
@@ -1084,7 +1131,12 @@ namespace Elsaidy.Sro.World
             else
             {
                 _sfx?.PlayUiTap();
-                _ws?.SendTargetSet(entityId);
+                // Server gameloop rejects target.set for NPCs/drops with ERR_NOT_FOUND!
+                // Only send target.set for combat-targetable entities (monsters/players).
+                if (_entities.TryGetValue(entityId, out var ent) && (ent.Kind == "monster" || ent.Kind == "player"))
+                    _ws?.SendTargetSet(entityId);
+                else
+                    _ws?.SendTargetClear();
             }
             OnWorldStateChanged?.Invoke();
         }
@@ -2134,12 +2186,30 @@ namespace Elsaidy.Sro.World
             _targetRing.transform.SetParent(transform, false);
 
             var mf = _targetRing.AddComponent<MeshFilter>();
-            mf.sharedMesh = BuildFlatRingMesh(32, 0.92f, 1.18f);
+            var quad = new Mesh { name = "TargetRingQuad" };
+            quad.vertices = new[]
+            {
+                new Vector3(-1.35f, 0f, -1.35f),
+                new Vector3( 1.35f, 0f, -1.35f),
+                new Vector3(-1.35f, 0f,  1.35f),
+                new Vector3( 1.35f, 0f,  1.35f),
+            };
+            quad.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+            quad.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            quad.RecalculateBounds();
+            mf.sharedMesh = quad;
 
             var mr = _targetRing.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            _targetRingMat = CreateSafeMaterial(new Color(0.95f, 0.18f, 0.16f, 1f));
+            if (_vfx != null)
+            {
+                _targetRingMat = _vfx.GetParticleMaterial("fx/particles_v23/target_ring_soft.png", true, new Color(1f, 0.28f, 0.18f, 0.92f));
+            }
+            else
+            {
+                _targetRingMat = CreateSafeMaterial(new Color(0.95f, 0.24f, 0.18f, 0.85f));
+            }
             mr.sharedMaterial = _targetRingMat;
 
             _targetRing.SetActive(false);
@@ -2190,16 +2260,19 @@ namespace Elsaidy.Sro.World
 
             if (!_targetRing.activeSelf) _targetRing.SetActive(true);
             float scale = target.Rarity == "unique" ? 1.85f : target.Rarity == "giant" ? 1.45f : 1.0f;
-            _targetRing.transform.position = new Vector3(target.Position.x, target.Position.y + 0.08f, target.Position.z);
-            _targetRing.transform.localScale = new Vector3(scale, 1f, scale);
-            if (_targetRingMat != null && _targetRingMat.HasProperty("_Color"))
+            float pulse = 1f + Mathf.Sin(Time.time * 3.8f) * 0.045f;
+            _targetRing.transform.position = new Vector3(target.Position.x, target.Position.y + 0.09f, target.Position.z);
+            _targetRing.transform.localScale = new Vector3(scale * pulse, 1f, scale * pulse);
+            _targetRing.transform.Rotate(0f, 38f * Time.deltaTime, 0f, Space.Self);
+            if (_targetRingMat != null)
             {
                 Color c = target.Kind == "npc"
-                    ? new Color(0.22f, 0.92f, 0.42f, 1f)
+                    ? new Color(0.32f, 0.96f, 0.58f, 0.88f)
                     : target.Kind == "player"
-                        ? new Color(0.32f, 0.68f, 1f, 1f)
-                        : new Color(0.95f, 0.18f, 0.16f, 1f);
-                _targetRingMat.color = c;
+                        ? new Color(0.38f, 0.78f, 1f, 0.88f)
+                        : new Color(1f, 0.30f, 0.18f, 0.92f);
+                if (_targetRingMat.HasProperty("_TintColor")) _targetRingMat.SetColor("_TintColor", c);
+                if (_targetRingMat.HasProperty("_Color")) _targetRingMat.color = c;
             }
         }
 

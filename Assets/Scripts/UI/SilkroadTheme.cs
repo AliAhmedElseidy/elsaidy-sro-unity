@@ -49,6 +49,50 @@ namespace Elsaidy.Sro.UI
         public static Sprite SpotlightBgSprite { get; private set; }
         public static Sprite TranslucentPillSprite { get; private set; }
 
+        // Authentic Media.pk2 sprites (loaded async from ui/sro_ui/ with seamless procedural fallbacks)
+        public static Sprite MediaPlayerFrameSprite { get; private set; }
+        public static Sprite MediaTargetFrameSprite { get; private set; }
+        public static Sprite MediaTargetHpSprite { get; private set; }
+        public static Sprite MediaTargetHpNpcSprite { get; private set; }
+        public static Sprite MediaPlayerHpSprite { get; private set; }
+        public static Sprite MediaPlayerMpSprite { get; private set; }
+        public static Sprite MediaZerkEmptySprite { get; private set; }
+        public static Sprite MediaZerkLitSprite { get; private set; }
+        public static Sprite MediaLoginBoxSprite { get; private set; }
+        public static Sprite MediaLoginBtnSprite { get; private set; }
+        private static bool _mediaLoadStarted;
+
+        public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null)
+        {
+            if (cache == null || (_mediaLoadStarted && MediaPlayerFrameSprite != null)) return;
+            _mediaLoadStarted = true;
+            try
+            {
+                var pmi = await cache.LoadSpriteAsync("ui/sro_ui/pmi_window.png");
+                if (pmi != null) MediaPlayerFrameSprite = pmi;
+                var php = await cache.LoadSpriteAsync("ui/sro_ui/pmi_hp.png");
+                if (php != null) MediaPlayerHpSprite = php;
+                var pmp = await cache.LoadSpriteAsync("ui/sro_ui/pmi_mp.png");
+                if (pmp != null) MediaPlayerMpSprite = pmp;
+                var zEmpty = await cache.LoadSpriteAsync("ui/sro_ui/pmi_jahwan.png");
+                if (zEmpty != null) MediaZerkEmptySprite = zEmpty;
+                var zLit = await cache.LoadSpriteAsync("ui/sro_ui/pmi_jahwan_burn.png");
+                if (zLit != null) MediaZerkLitSprite = zLit;
+                var tw = await cache.LoadSpriteAsync("ui/sro_ui/tw_type1.png");
+                if (tw != null) MediaTargetFrameSprite = tw;
+                var twhp = await cache.LoadSpriteAsync("ui/sro_ui/tw_hp.png");
+                if (twhp != null) MediaTargetHpSprite = twhp;
+                var twnpc = await cache.LoadSpriteAsync("ui/sro_ui/tw_hp_npc.png");
+                if (twnpc != null) MediaTargetHpNpcSprite = twnpc;
+                var lw = await cache.LoadSpriteAsync("ui/sro_ui/login_window.png");
+                if (lw != null) MediaLoginBoxSprite = lw;
+                var lb = await cache.LoadSpriteAsync("ui/sro_ui/login_btn.png");
+                if (lb != null) MediaLoginBtnSprite = lb;
+                onLoaded?.Invoke();
+            }
+            catch { }
+        }
+
         public static void EnsureInitialized()
         {
             if (_initialized && OrnatePanelSprite != null) return;

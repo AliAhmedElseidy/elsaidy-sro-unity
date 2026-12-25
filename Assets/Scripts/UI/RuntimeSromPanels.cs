@@ -137,9 +137,10 @@ namespace Elsaidy.Sro.UI
         private void SyncPreview3DState()
         {
             if (_preview3D == null) return;
+            bool needSelect = _charPanel != null && _charPanel.activeSelf;
             bool needCreate = _createCharPanel != null && _createCharPanel.activeSelf;
             bool needCharModal = _char3dModal != null && _char3dModal.activeSelf;
-            _preview3D.SetActive(needCreate || needCharModal);
+            _preview3D.SetActive(needSelect || needCreate || needCharModal);
         }
 
         #region 1. Right-Side Ornate Hamburger Menu Drawer (≡)
@@ -683,6 +684,29 @@ namespace Elsaidy.Sro.UI
                 // Exact square Jangan town pins (1:1 aspect ratio -> ALWAYS crisp circles!)
                 AddWorldPinsOnTownMap(GameCatalogs.JanganMonsterPins, new Color(0.96f, 0.22f, 0.20f, 0.98f), 0.022f);
                 AddWorldPinsOnTownMap(GameCatalogs.JanganNpcPins, new Color(0.24f, 0.94f, 0.46f, 0.98f), 0.024f);
+
+                // Crisp Jangan landmark labels
+                (string label, float x, float z, Color col)[] landmarks =
+                {
+                    ("Jangan Town", 9650f, 1615f, SilkroadTheme.GoldBright),
+                    ("South Gate", 9650f, 1295f, SilkroadTheme.IvoryText),
+                    ("North Gate", 9650f, 1875f, SilkroadTheme.IvoryText),
+                    ("West Gate", 9360f, 1600f, SilkroadTheme.IvoryText),
+                    ("East Gate", 9940f, 1600f, SilkroadTheme.IvoryText),
+                    ("Mangyang Field", 10200f, 1815f, new Color(1f, 0.72f, 0.56f, 1f)),
+                    ("Tiger Mtn Path", 8420f, 1590f, new Color(1f, 0.72f, 0.56f, 1f)),
+                    ("River / Ferry", 9940f, 760f, new Color(0.56f, 0.86f, 1f, 1f)),
+                };
+                for (int i = 0; i < landmarks.Length; i++)
+                {
+                    var lm = landmarks[i];
+                    float lu = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, lm.x), 0.08f, 0.92f);
+                    float lv = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, lm.z), 0.05f, 0.95f);
+                    var lbl = CreateNormText(_mapSquareFrame, lm.label, lu - 0.12f, lv - 0.028f, lu + 0.12f, lv + 0.028f,
+                        9, lm.col, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
+                    SilkroadTheme.ApplyHudTextStyle(lbl, true);
+                    _mapDynamic.Add(lbl.gameObject);
+                }
             }
 
             UpdateZoneMapPlayerMarker();
@@ -841,16 +865,16 @@ namespace Elsaidy.Sro.UI
             }
             else if (_settingsTab == "packs")
             {
-                PackInfoDto full = FindPack("jangan_full_v2");
+                PackInfoDto full = FindPack("jangan_full_v3");
                 PackInfoDto core = FindPack("jangan_core_v3");
-                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v2");
+                bool fullDone = _cache != null && _cache.IsPackInstalled("jangan_full_v3");
                 bool coreDone = _cache != null && _cache.IsPackInstalled("jangan_core_v3");
 
-                string fullSize = full != null ? $"{full.sizeBytes / (1024f * 1024f):F1} MB • {full.fileCount} files" : "291.3 MB";
+                string fullSize = full != null ? $"{full.sizeBytes / (1024f * 1024f):F1} MB • {full.fileCount} files" : "349.0 MB";
                 string coreSize = core != null ? $"{core.sizeBytes / (1024f * 1024f):F1} MB • {core.fileCount} files" : "61.9 MB";
 
-                AddPackCard($"Jangan Unified Full Pack v2 ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, fullDone,
-                    () => StartPackDownloadFromSettings("jangan_full_v2"));
+                AddPackCard($"Jangan Unified Full Pack v3 ({fullSize})", fullDone ? "INSTALLED" : "DOWNLOAD", 0.66f, 0.93f, fullDone,
+                    () => StartPackDownloadFromSettings("jangan_full_v3"));
                 AddPackCard($"Jangan Core Pack v3 (Lite) ({coreSize})", coreDone ? "INSTALLED" : "DOWNLOAD", 0.36f, 0.63f, coreDone,
                     () => StartPackDownloadFromSettings("jangan_core_v3"));
 

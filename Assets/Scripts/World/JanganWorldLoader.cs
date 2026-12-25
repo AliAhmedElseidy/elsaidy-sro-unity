@@ -202,7 +202,8 @@ namespace Elsaidy.Sro.World
         private int _splatStride;
         private readonly Color32[] _tileColors = new Color32[JanganPalette.Length];
         private readonly Color32[][] _tilePatterns = new Color32[JanganPalette.Length][];
-        private const int TilePatternSize = 64;
+        private readonly bool[] _tileIsSharpCourtyard = new bool[JanganPalette.Length];
+        private const int TilePatternSize = 128; // authentic Map.pk2 tile2d resolution
         private readonly bool[] _tileColorRequested = new bool[JanganPalette.Length];
         private readonly bool[] _tileColorLoaded = new bool[JanganPalette.Length];
 
@@ -310,6 +311,7 @@ namespace Elsaidy.Sro.World
             for (int i = 0; i < JanganPalette.Length; i++)
             {
                 string n = JanganPalette[i];
+                _tileIsSharpCourtyard[i] = n.Contains("marble_jang");
                 if (n.Contains("grass"))
                     _tileColors[i] = new Color32(78, 98, 52, 255);
                 else if (n.Contains("marble"))
@@ -325,8 +327,8 @@ namespace Elsaidy.Sro.World
             }
         }
 
-        public const string PatchStampName = "jangan_full_v2.done";
-        private const string CorePackId = "jangan_full_v2";
+        public const string PatchStampName = "jangan_full_v3.done";
+        private const string CorePackId = "jangan_full_v3";
         private const float EstimatedTotalPackMb = 291.3f;
 
         public bool SupportsZone(string zoneId)
@@ -822,6 +824,46 @@ namespace Elsaidy.Sro.World
             return go;
         }
 
+        private Color32 SampleTilePixel(int tileIdx, int px, int py, int gx, int gz)
+        {
+            Color32[] pat = _tilePatterns[tileIdx];
+            if (pat != null)
+            {
+                // Authentic 128x128 Map.pk2 tile pattern seamlessly tiled across each 3m cell
+                int u = (px * 2 + gx * 32) & (TilePatternSize - 1);
+                int v = (py * 2 + gz * 32) & (TilePatternSize - 1);
+                return pat[v * TilePatternSize + u];
+            }
+            Color32 baseCol = _tileColors[tileIdx];
+            int hash = ((gx * 73856093) ^ (gz * 19349663) ^ (px * 13) ^ (py * 29)) & 15;
+            int delta = hash - 8;
+            return new Color32(
+                (byte)Mathf.Clamp(baseCol.r + delta, 0, 255),
+                (byte)Mathf.Clamp(baseCol.g + delta, 0, 255),
+                (byte)Mathf.Clamp(baseCol.b + delta, 0, 255),
+                255);
+        }
+
+        private int GetSplatTile(int gx, int gz)
+        {
+            if (_splatBytes == null) return 0;
+            int cgx = Mathf.Clamp(gx, 0, _cols);
+            int cgz = Mathf.Clamp(gz, 0, _rows);
+            int off = cgz * _splatStride + cgx * 2;
+            if (off < 0 || off >= _splatBytes.Length) return 0;
+            int idx = _splatBytes[off];
+            return idx < _tileColors.Length ? idx : 0;
+        }
+
+        private static Color32 LerpC32(Color32 a, Color32 b, float t)
+        {
+            return new Color32(
+                (byte)(a.r + (b.r - a.r) * t),
+                (byte)(a.g + (b.g - a.g) * t),
+                (byte)(a.b + (b.b - a.b) * t),
+                255);
+        }
+
         private Texture2D BuildChunkTexture(int startX, int startZ, int cellsX, int cellsZ)
         {
             var tex = new Texture2D(ChunkTexSize, ChunkTexSize, TextureFormat.RGBA32, true);
@@ -836,40 +878,52 @@ namespace Elsaidy.Sro.World
             for (int py = 0; py < ChunkTexSize; py++)
             {
                 float tz = (float)py / (ChunkTexSize - 1) * cellsZ;
-                int gz = Mathf.Clamp(startZ + Mathf.FloorToInt(tz), 0, _rows);
+                int gz0 = Mathf.Clamp(startZ + Mathf.FloorToInt(tz - 0.5f), 0, _rows);
+                int gz1 = Mathf.Clamp(gz0 + 1, 0, _rows);
+                float fz = Mathf.Clamp01((tz - 0.5f) - Mathf.Floor(tz - 0.5f));
+                // Smoothstep feather (~16-24px transition band across natural ground borders)
+                float sz = fz * fz * (3f - 2f * fz);
+                int gzNearest = Mathf.Clamp(startZ + Mathf.FloorToInt(tz), 0, _rows);
+
                 for (int px = 0; px < ChunkTexSize; px++)
                 {
                     float tx = (float)px / (ChunkTexSize - 1) * cellsX;
-                    int gx = Mathf.Clamp(startX + Mathf.FloorToInt(tx), 0, _cols);
+                    int gxNearest = Mathf.Clamp(startX + Mathf.FloorToInt(tx), 0, _cols);
+                    int centerTile = GetSplatTile(gxNearest, gzNearest);
 
-                    int tileIdx = 0;
-                    if (_splatBytes != null)
-                    {
-                        int off = gz * _splatStride + gx * 2;
-                        if (off >= 0 && off < _splatBytes.Length)
-                            tileIdx = _splatBytes[off];
-                    }
-                    if (tileIdx >= _tileColors.Length) tileIdx = 0;
-
-                    Color32[] pat = _tilePatterns[tileIdx];
                     Color32 c;
-                    if (pat != null)
+                    if (_tileIsSharpCourtyard[centerTile])
                     {
-                        // Tile 64x64 ground pattern crisply across each 3m cell
-                        int u = (px * 2 + gx * 16) & (TilePatternSize - 1);
-                        int v = (py * 2 + gz * 16) & (TilePatternSize - 1);
-                        c = pat[v * TilePatternSize + u];
+                        // Keep Jangan stone/marble courtyard crisp with sharp tile seams
+                        c = SampleTilePixel(centerTile, px, py, gxNearest, gzNearest);
                     }
                     else
                     {
-                        Color32 baseCol = _tileColors[tileIdx];
-                        int hash = ((gx * 73856093) ^ (gz * 19349663) ^ (px * 13) ^ (py * 29)) & 15;
-                        int delta = hash - 8;
-                        c = new Color32(
-                            (byte)Mathf.Clamp(baseCol.r + delta, 0, 255),
-                            (byte)Mathf.Clamp(baseCol.g + delta, 0, 255),
-                            (byte)Mathf.Clamp(baseCol.b + delta, 0, 255),
-                            255);
+                        // Smooth 4-neighbor bilinear splat blending (zero checkerboard squares!)
+                        int gx0 = Mathf.Clamp(startX + Mathf.FloorToInt(tx - 0.5f), 0, _cols);
+                        int gx1 = Mathf.Clamp(gx0 + 1, 0, _cols);
+                        float fx = Mathf.Clamp01((tx - 0.5f) - Mathf.Floor(tx - 0.5f));
+                        float sx = fx * fx * (3f - 2f * fx);
+
+                        int t00 = GetSplatTile(gx0, gz0);
+                        int t10 = GetSplatTile(gx1, gz0);
+                        int t01 = GetSplatTile(gx0, gz1);
+                        int t11 = GetSplatTile(gx1, gz1);
+
+                        if (t00 == t10 && t00 == t01 && t00 == t11)
+                        {
+                            c = SampleTilePixel(t00, px, py, gxNearest, gzNearest);
+                        }
+                        else
+                        {
+                            Color32 c00 = SampleTilePixel(t00, px, py, gxNearest, gzNearest);
+                            Color32 c10 = (t10 == t00) ? c00 : SampleTilePixel(t10, px, py, gxNearest, gzNearest);
+                            Color32 c01 = (t01 == t00) ? c00 : SampleTilePixel(t01, px, py, gxNearest, gzNearest);
+                            Color32 c11 = (t11 == t00) ? c00 : (t11 == t10) ? c10 : (t11 == t01) ? c01 : SampleTilePixel(t11, px, py, gxNearest, gzNearest);
+                            Color32 top = LerpC32(c00, c10, sx);
+                            Color32 bot = LerpC32(c01, c11, sx);
+                            c = LerpC32(top, bot, sz);
+                        }
                     }
                     pixels[py * ChunkTexSize + px] = c;
                 }
@@ -915,11 +969,15 @@ namespace Elsaidy.Sro.World
                 if (_tileColorRequested[idx]) continue;
                 _tileColorRequested[idx] = true;
 
-                byte[] png = await _cache.LoadBytesAsync($"ground/tiles/{JanganPalette[idx]}");
-                if (png == null || png.Length == 0) continue;
+                // Prefer authentic Map.pk2 128x128 tile2d JPG from terrain_tiles/, fallback to ground/tiles/*.png
+                string mapJpg = $"terrain_tiles/{JanganPalette[idx].Replace(".png", ".jpg").ToLowerInvariant()}";
+                byte[] imgBytes = await _cache.LoadBytesAsync(mapJpg);
+                if (imgBytes == null || imgBytes.Length == 0)
+                    imgBytes = await _cache.LoadBytesAsync($"ground/tiles/{JanganPalette[idx]}");
+                if (imgBytes == null || imgBytes.Length == 0) continue;
 
                 var tmp = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (tmp.LoadImage(png, false))
+                if (tmp.LoadImage(imgBytes, false))
                 {
                     Color32[] px = tmp.GetPixels32();
                     if (px != null && px.Length > 0)

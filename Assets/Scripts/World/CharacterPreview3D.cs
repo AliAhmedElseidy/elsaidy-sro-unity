@@ -25,8 +25,11 @@ namespace Elsaidy.Sro.World
         private EquipSlotsDto _currentEquip;
         private int _loadVersion;
         private bool _active;
+        private bool _autoRotate;
+        private float _yawDeg;
 
         public RenderTexture Texture => _rt;
+        public bool AutoRotate { get => _autoRotate; set => _autoRotate = value; }
 
         public void Initialize(AssetCacheManager cache)
         {
@@ -89,7 +92,26 @@ namespace Elsaidy.Sro.World
         private void Update()
         {
             if (!_active || _turntable == null) return;
-            _turntable.Rotate(0f, 24f * Time.unscaledDeltaTime, 0f, Space.Self);
+            if (_autoRotate)
+            {
+                _yawDeg += 18f * Time.unscaledDeltaTime;
+                _turntable.localRotation = Quaternion.Euler(0f, _yawDeg, 0f);
+            }
+        }
+
+        public void AddYaw(float deltaDeg)
+        {
+            _autoRotate = false;
+            _yawDeg += deltaDeg;
+            if (_turntable != null)
+                _turntable.localRotation = Quaternion.Euler(0f, _yawDeg, 0f);
+        }
+
+        public void ResetYaw(float yawDeg = 0f)
+        {
+            _yawDeg = yawDeg;
+            if (_turntable != null)
+                _turntable.localRotation = Quaternion.Euler(0f, _yawDeg, 0f);
         }
 
         public void SetActive(bool active)
@@ -101,13 +123,32 @@ namespace Elsaidy.Sro.World
 
         public void ShowSelection(string style, string weaponId)
         {
+            ShowSelection(style, "heavy", weaponId);
+        }
+
+        public void ShowSelection(string style, string armorClass, string weaponId)
+        {
             string gender = (!string.IsNullOrEmpty(style) && style.IndexOf("woman", StringComparison.OrdinalIgnoreCase) >= 0)
                 ? "female"
                 : "male";
+            string racePrefix = (!string.IsNullOrEmpty(style) && style.StartsWith("europe", StringComparison.OrdinalIgnoreCase))
+                ? "eu_"
+                : "";
+            string ac = string.IsNullOrEmpty(armorClass) ? "heavy" : armorClass.ToLowerInvariant();
+            if (ac != "heavy" && ac != "light" && ac != "clothes") ac = "heavy";
+            string pfx = $"{racePrefix}{ac}_01";
+            // Dress immediately with starter Heavy/Light/Clothes armor + weapon (never naked!)
             var eq = new EquipSlotsDto
             {
+                head = new InvItemDto { itemId = $"{pfx}_ha", qty = 1 },
+                shoulder = new InvItemDto { itemId = $"{pfx}_sa", qty = 1 },
+                chest = new InvItemDto { itemId = $"{pfx}_ba", qty = 1 },
+                gloves = new InvItemDto { itemId = $"{pfx}_aa", qty = 1 },
+                pants = new InvItemDto { itemId = $"{pfx}_la", qty = 1 },
+                boots = new InvItemDto { itemId = $"{pfx}_fa", qty = 1 },
                 weapon = string.IsNullOrEmpty(weaponId) ? null : new InvItemDto { itemId = weaponId, qty = 1 }
             };
+            ResetYaw(0f);
             ShowEquipped(style, gender, eq);
         }
 
@@ -148,7 +189,8 @@ namespace Elsaidy.Sro.World
                 _charModel = new GameObject($"Preview_{style}");
                 _charModel.transform.SetParent(_turntable, false);
                 _charModel.transform.localPosition = Vector3.zero;
-                _charModel.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                // Face character TOWARD camera at z=+4.6 (base.glb faces +Z)
+                _charModel.transform.localRotation = Quaternion.identity;
                 _charModel.transform.localScale = Vector3.one * 0.15f;
 
                 if (!await gltf.InstantiateMainSceneAsync(_charModel.transform)) return;

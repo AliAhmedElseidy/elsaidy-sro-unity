@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #22** (`2026-12-25`)
+> Last updated: **Run #23** (`2026-12-25`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -51,10 +51,10 @@
   - `/assets/`, `/icons/`, `/app/`, `/manifests/`, and `\.(glb|png|webp|wasm|woff2|ktx2|bin|gz|zip)$`: `Cache-Control: public, max-age=31536000, immutable` (`always`) so Cloudflare caches heavy static packs at the edge with minimal VPS bandwidth.
   - WebSocket upgrade routes proxied to `127.0.0.1:3000` with `3600s` read/send timeouts.
 - **ZIP Resource Packs** (`/opt/sro-mobile/app/client/assets/packs/`):
-  - `jangan_full_v2.zip`: **2,678 files, `305,403,723` bytes (`291.26 MB`)**, `required: true` — unified full Jangan pack: all 410 static GLBs, terrain/splat/tiles, 32 mobs, 18 NPCs, 16 character styles, weapons/armor/avatars, 57+ combat SFX, VFX/glow/trails/flipbooks/itemoption/sky, parchment maps, UI icons/equip silhouettes, and Media.pk2 `ui/sro_art/*.jpg`.
+  - `jangan_full_v3.zip`: **2,827 files, `365,937,115` bytes (`348.98 MB`)**, `required: true` — unified full Jangan pack + Run #23 PK2 overhaul: 410 static GLBs, 102 authentic `Map.pk2` `tile2d` ground textures (`terrain_tiles/*.jpg` + `tiles_manifest.json`), 37 `Media.pk2` UI PNGs (`ui/sro_ui/*`), watermark-free `ui/sro_art/*.jpg` (`login_bg.jpg`, `charselect_bg.jpg`, `loading_jangan.jpg`), 9 radial edge-masked VFX/target-ring sprites (`fx/particles_v23/*`), 32 mobs, 18 NPCs, 16 styles, weapons/armor/avatars, 57+ combat SFX, sky & maps.
+  - `jangan_full_v2.zip`: **2,678 files, `305,403,723` bytes (`291.26 MB`)**, kept on disk for backward compatibility.
   - `jangan_core_v3.zip`: **1,863 files, `64,910,908` bytes (`61.90 MB`)**, `required: false` — lite fallback pack kept on disk for older APKs.
-  - `jangan_core_v2.zip` (`60.53 MB`) and `jangan_full_v1.zip` (`287.25 MB`) remain on disk for backward compatibility.
-  - `packs.json`: `version: 4`, lists `jangan_full_v2` (required) and `jangan_core_v3` (optional fallback) with `{id, name, description, url, sizeBytes, fileCount, version, required}`.
+  - `packs.json`: `version: 5`, lists `jangan_full_v3` (required) and `jangan_core_v3` (optional fallback).
   - Legacy `jangan_core_v1.zip` (`61,690,384` B) still sits on disk for backward compatibility with older APKs.
 - **Converted Unity Parchment Maps** (`/opt/sro-mobile/app/client/assets/map_unity/`):
   - Generated via Python Pillow with verified **north-up** tile seam orientation (`flip_y=True`).
@@ -76,6 +76,7 @@
 
 #### `Assets/Editor/`
 - **`ArabicFixer.cs`** (`Elsaidy.Sro.UI`): Pure-C# zero-dependency Arabic contextual shaper (Unicode Presentation Forms-B, Lam-Alef ligatures, RTL mixed-language ordering) applied to `RuntimeUI.cs` chat.
+- **`extract_v23_pk2_assets.py`** (`/opt/sro-mobile/tools/`): Cross-linked Run #23 extractor for `Media.pk2` (37 UI PNGs + watermark-free `login_bg.jpg`, `charselect_bg.jpg`, `loading_jangan.jpg`), `Map.pk2` (102/102 Jangan `tile2d/*.ddj` → `terrain_tiles/*.jpg` + `tiles_manifest.json`), and `Particles.pk2` (radial edge-masked `alpha=0` sprites + synthetic `soft_glow_radial.png`, `flame_wisp_soft.png`, `target_ring_soft.png`).
 - **`extract_v22_artwork.py`** (`/opt/sro-mobile/tools/`): Decrypts `Media.pk2` (Blowfish `"169841"` with uint32 word-endian swap), strips 20-byte `JMXVDDJ` header, and exports `1280×720` `login_bg.jpg`, `charselect_bg.jpg`, and `loading_jangan.jpg` to `/opt/sro-mobile/app/client/assets/ui/sro_art/`.
 - **`BuildScript.cs`** (global namespace): Headless CI entry point `BuildScript.BuildAndroid()`. Reads `APP_VERSION_CODE` / `APP_VERSION_NAME`, syncs `BuildInfo.cs`, configures `org.elsaidy.sro.unity` (`IL2CPP`, `ARM64`, `OptimizeSize`, API 24+, landscape), optionally applies permanent keystore from env vars (gracefully falls back to debug keystore), enforces the 8 lightweight always-included shaders (adding `Mobile/Particles/Additive` and `Mobile/Particles/Alpha Blended`; actively stripping `Standard`, `Legacy Shaders/Diffuse`, and `Particles/Standard Surface`), writes `Assets/Scenes/Main.unity`, builds `Builds/Android/Elsaidy-Unity.apk`.
 - **`SfxManager.cs`** (`Elsaidy.Sro.World`): Pooled 6-voice `AudioSource` SFX manager loading authentic vSRO `.ogg` clips with in-memory cache; strictly respects `SfxEnabled`.

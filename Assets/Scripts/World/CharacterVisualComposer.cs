@@ -331,8 +331,9 @@ namespace Elsaidy.Sro.World
         {
             string low = (itemId ?? string.Empty).ToLowerInvariant();
             localPos = Vector3.zero;
-            // Verified against chinaman_bogy/base.glb Bip01 R HandMid (+Y = forward out of fist, +Z = up across knuckles)
-            // and weapon GLB ai_start->ai_end axis (+Z). Rotating -90 on X aligns the blade straight forward/outward!
+            // Fixed 180-degree backward flip spotted in Run #22 live APK screenshots:
+            // Rotating +90 on X flips weapon +Z (ai_start -> ai_end) straight FORWARD out of the fist
+            // (away from the elbow/back) in BOTH live 3D world and CharacterPreview3D.
             if (low.Contains("bow") || low.Contains("cbow"))
             {
                 boneCandidates = new[] { "Bip01 L Hand", "Bip01 L Forearm" };
@@ -341,18 +342,18 @@ namespace Elsaidy.Sro.World
             else if (low.Contains("spear") || low.Contains("glavie") || low.Contains("tblade"))
             {
                 boneCandidates = new[] { "Bip01 R HandMid", "Bip01 R Hand" };
-                localRot = Quaternion.Euler(-90f, 180f, 180f);
+                localRot = Quaternion.Euler(90f, 180f, 180f);
             }
             else if (low.Contains("blade"))
             {
                 boneCandidates = new[] { "Bip01 R HandMid", "Bip01 R Hand" };
-                localRot = Quaternion.Euler(-88.41f, 93.46f, -92.67f);
+                localRot = Quaternion.Euler(88.41f, -93.46f, -92.67f);
             }
             else
             {
-                // Chinese / European swords, daggers, staves: align +Z blade straight along Bip01 R HandMid +Y forward
+                // Chinese / European swords, daggers, staves: blade points cleanly forward out of fist
                 boneCandidates = new[] { "Bip01 R HandMid", "Bip01 R Hand" };
-                localRot = Quaternion.Euler(-90f, 0f, 0f);
+                localRot = Quaternion.Euler(90f, 0f, 0f);
             }
         }
 

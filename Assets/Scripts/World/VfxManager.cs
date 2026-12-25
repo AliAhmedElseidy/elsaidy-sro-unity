@@ -338,17 +338,16 @@ namespace Elsaidy.Sro.World
             slashTrail.material = trailMat;
             if (cache != null) _ = BindTextureToMaterialAsync(cache, trailMat, "fx/trails/mirage_texture_normal.png");
 
-            // Weapon Alchemy Glow aura (+5 / +7 / +9+)
+            // Weapon Alchemy Glow aura (+5 / +7 / +9+) — ZERO square boxes!
+            // Uses edge-masked radial sprites (alpha = 0 at ALL 4 borders) in SimulationSpace.Local
+            // hugging the blade segment (ai_start -> ai_end) tightly.
             Color glowColor = GetAlchemyGlowColor(plus);
             if (glowColor.a <= 0.01f) return;
 
-            string optionTex = plus >= 9
-                ? "fx/itemoption/option_texture20.png"
-                : plus >= 7
-                    ? "fx/itemoption/option_texture14.png"
-                    : "fx/itemoption/option_texture13.png";
+            string flameTex = "fx/particles_v23/flame_wisp_soft.png";
+            string radialTex = "fx/particles_v23/soft_glow_radial.png";
 
-            // Glowing additive particle aura along blade
+            // Compact tight blade flame wisps (local space along ai_start -> ai_end)
             var auraGo = new GameObject($"AlchemyGlow_Plus{plus}");
             auraGo.transform.SetParent(weaponHost.transform, false);
             auraGo.transform.localPosition = midLocal;
@@ -356,27 +355,32 @@ namespace Elsaidy.Sro.World
             var ps = auraGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
-            main.startSize = new ParticleSystem.MinMaxCurve(plus >= 7 ? 0.55f : 0.40f, plus >= 7 ? 1.05f : 0.72f);
-            main.startColor = glowColor;
-            main.maxParticles = plus >= 7 ? 24 : 16;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.55f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.10f);
+            main.startSize = new ParticleSystem.MinMaxCurve(plus >= 7 ? 0.14f : 0.12f, plus >= 7 ? 0.28f : 0.22f);
+            main.startColor = new Color(glowColor.r, glowColor.g, glowColor.b, plus >= 7 ? 0.85f : 0.72f);
+            main.maxParticles = plus >= 7 ? 28 : 18;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
 
             var emission = ps.emission;
-            emission.rateOverTime = plus >= 9 ? 24f : plus >= 7 ? 18f : 12f;
+            emission.rateOverTime = plus >= 9 ? 28f : plus >= 7 ? 22f : 14f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(0.45f, bladeLen, 0.45f);
+            shape.scale = new Vector3(0.08f, bladeLen * 0.88f, 0.08f);
 
             var colOver = ps.colorOverLifetime;
             colOver.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(glowColor, 0.5f), new GradientColorKey(glowColor, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(glowColor.a, 0.35f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(new Color(1f, 0.94f, 0.76f), 0f), new GradientColorKey(glowColor, 0.45f), new GradientColorKey(glowColor * 0.85f, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.88f, 0.28f), new GradientAlphaKey(0f, 1f) });
             colOver.color = grad;
+
+            var szOver = ps.sizeOverLifetime;
+            szOver.enabled = true;
+            szOver.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.55f), new Keyframe(0.35f, 1.0f), new Keyframe(1f, 0.15f)));
 
             var psr = auraGo.GetComponent<ParticleSystemRenderer>();
             psr.shadowCastingMode = ShadowCastingMode.Off;
@@ -385,26 +389,26 @@ namespace Elsaidy.Sro.World
             if (glowMat.HasProperty("_TintColor")) glowMat.SetColor("_TintColor", glowColor);
             if (glowMat.HasProperty("_Color")) glowMat.color = glowColor;
             psr.material = glowMat;
-            if (cache != null) _ = BindTextureToMaterialAsync(cache, glowMat, optionTex);
+            if (cache != null) _ = BindTextureToMaterialAsync(cache, glowMat, flameTex);
 
-            // Subtle additive core glow ribbon along blade
+            // Subtle thin inner additive core shimmer hugging the blade (no boxy giant capsule!)
             var ribGo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            ribGo.name = "AlchemyBladeRibbon";
+            ribGo.name = "AlchemyBladeCore";
             ribGo.transform.SetParent(weaponHost.transform, false);
             ribGo.transform.localPosition = midLocal;
             ribGo.transform.localRotation = bladeRot;
-            ribGo.transform.localScale = new Vector3(0.32f, bladeLen * 0.52f, 0.32f);
+            ribGo.transform.localScale = new Vector3(0.11f, bladeLen * 0.48f, 0.11f);
             var col = ribGo.GetComponent<Collider>();
             if (col != null) UnityEngine.Object.Destroy(col);
             var rr = ribGo.GetComponent<Renderer>();
             rr.shadowCastingMode = ShadowCastingMode.Off;
             rr.receiveShadows = false;
             var ribMat = new Material(additive);
-            Color ribCol = new Color(glowColor.r, glowColor.g, glowColor.b, plus >= 7 ? 0.38f : 0.26f);
+            Color ribCol = new Color(glowColor.r, glowColor.g, glowColor.b, plus >= 7 ? 0.24f : 0.18f);
             if (ribMat.HasProperty("_TintColor")) ribMat.SetColor("_TintColor", ribCol);
             if (ribMat.HasProperty("_Color")) ribMat.color = ribCol;
             rr.material = ribMat;
-            if (cache != null) _ = BindTextureToMaterialAsync(cache, ribMat, optionTex);
+            if (cache != null) _ = BindTextureToMaterialAsync(cache, ribMat, radialTex);
         }
 
         private static Transform FindChildRecursive(Transform root, string targetName)
@@ -443,7 +447,7 @@ namespace Elsaidy.Sro.World
         public void SpawnHitSparks(Vector3 pos, bool crit)
         {
             Color col = crit ? new Color(1f, 0.78f, 0.20f, 1f) : new Color(1f, 0.92f, 0.65f, 0.95f);
-            SpawnBurst("HitSparks", pos, "fx/textures/01sparkles.png", true, col, crit ? 18 : 10, 3.8f, 0.32f, 0.48f, 0.8f);
+            SpawnBurst("HitSparks", pos, "fx/particles_v23/spark_radial.png", true, col, crit ? 18 : 10, 3.8f, 0.32f, 0.42f, 0.8f);
         }
 
         public void SpawnSkillVfx(string skillOrGroup, Vector3 casterPos, Vector3 targetPos)
@@ -465,10 +469,10 @@ namespace Elsaidy.Sro.World
             }
             else if (s.Contains("cold") || s.Contains("ice") || s.Contains("frost"))
             {
-                SpawnBurst("ColdRing", targetPos + Vector3.up * 0.25f, "fx/textures/01ring.png", true,
-                    new Color(0.42f, 0.86f, 1f, 0.92f), 4, 0.2f, 0.55f, 2.6f, 0.8f);
-                SpawnBurst("IceShards", targetPos + Vector3.up * 1.1f, "fx/textures/ice-piece.png", true,
-                    new Color(0.68f, 0.94f, 1f, 0.95f), 16, 4.0f, 0.52f, 0.58f, 0.9f);
+                SpawnBurst("ColdRing", targetPos + Vector3.up * 0.25f, "fx/particles_v23/ring_01.png", true,
+                    new Color(0.42f, 0.86f, 1f, 0.92f), 4, 0.2f, 0.55f, 2.2f, 0.8f);
+                SpawnBurst("IceShards", targetPos + Vector3.up * 1.1f, "fx/particles_v23/spark_radial.png", true,
+                    new Color(0.68f, 0.94f, 1f, 0.95f), 16, 4.0f, 0.52f, 0.45f, 0.9f);
             }
             else if (s.Contains("heal") || s.Contains("buff") || s.Contains("shield") || s.Contains("defense"))
             {
@@ -529,7 +533,7 @@ namespace Elsaidy.Sro.World
                 var psr = _zerkAura.GetComponent<ParticleSystemRenderer>();
                 psr.shadowCastingMode = ShadowCastingMode.Off;
                 psr.receiveShadows = false;
-                psr.material = GetParticleMaterial("fx/textures/fire2.png", true, new Color(1f, 0.42f, 0.12f, 0.90f));
+                psr.material = GetParticleMaterial("fx/particles_v23/flame_wisp_soft.png", true, new Color(1f, 0.42f, 0.14f, 0.88f));
             }
             _zerkAura.SetActive(true);
             if (_zerkTarget != null) _zerkAura.transform.position = _zerkTarget.position + Vector3.up * 0.9f;

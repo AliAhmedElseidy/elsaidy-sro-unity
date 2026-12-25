@@ -281,8 +281,10 @@ namespace Elsaidy.Sro.UI
                 var ico = CreateNormBox("Icon", row.transform, 0.02f, 0.12f, 0.10f, 0.88f, Color.clear).GetComponent<Image>();
                 ico.preserveAspect = true; ApplyIconAsync(ico, $"icons/{sk.Icon}.png", null);
 
-                CreateNormText(row.transform, $"{sk.Name}  (Req Lv.{sk.ReqMastery} | {sk.SpCost} SP)",
-                    0.12f, 0.10f, 0.62f, 0.90f, 13, known ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 16);
+                string badge = known ? $"  <color=#7ef7a5>[LEARNED Lv.{Mathf.Max(1, curLv)}]</color>" : string.Empty;
+                var skTxt = CreateNormText(row.transform, $"{sk.Name}{badge}\n<color=#b5bac4>Req Mastery Lv.{sk.ReqMastery} • {sk.SpCost} SP</color>",
+                    0.12f, 0.08f, 0.62f, 0.92f, 12, known ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 15);
+                skTxt.supportRichText = true;
 
                 string sid = sk.SkillId, gid = sk.GroupId;
                 CreateThemedButton(row.transform, known ? "RANK UP" : "LEARN", 0.64f, 0.14f, 0.80f, 0.86f,

@@ -506,9 +506,27 @@ namespace Elsaidy.Sro.World
 
         public static readonly Dictionary<string, TeleportDestDef[]> JanganTeleporters = new Dictionary<string, TeleportDestDef[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["gate_ch"] = new[] { new TeleportDestDef("gate_wc", "Donwhang", 0) },
-            ["gate_npc_ch_ferry"] = new[] { new TeleportDestDef("gate_npc_wc_ferry", "Western China East Ferry", 0) },
-            ["gate_npc_ch_ferry2"] = new[] { new TeleportDestDef("gate_npc_wc_ferry2", "Western West Ferry", 0) },
+            ["gate_ch"] = new[]
+            {
+                new TeleportDestDef("gate_wc", "Donwhang", 5000),
+                new TeleportDestDef("dest_jg_town", "Jangan Town", 0),
+                new TeleportDestDef("dest_jg_cave", "Jangan Cave (Stronghold)", 1000),
+                new TeleportDestDef("dest_dw_cave", "Donwhang Cave (Tarim Basin)", 2500)
+            },
+            ["gate_wc"] = new[]
+            {
+                new TeleportDestDef("gate_ch", "Jangan", 5000),
+                new TeleportDestDef("gate_kt", "Hotan", 5000),
+                new TeleportDestDef("dest_dw_town", "Donwhang Town", 0),
+                new TeleportDestDef("dest_jg_cave", "Jangan Cave (Stronghold)", 2500),
+                new TeleportDestDef("dest_dw_cave", "Donwhang Cave (Tarim Basin)", 1000)
+            },
+            ["gate_npc_ch_ferry"] = new[] { new TeleportDestDef("gate_npc_wc_ferry", "Western China East Ferry", 500) },
+            ["gate_npc_ch_ferry2"] = new[] { new TeleportDestDef("gate_npc_wc_ferry2", "Western West Ferry", 500) },
+            ["gate_npc_wc_ferry"] = new[] { new TeleportDestDef("gate_npc_ch_ferry", "China East Ferry", 500) },
+            ["gate_npc_wc_ferry2"] = new[] { new TeleportDestDef("gate_npc_ch_ferry2", "China West Ferry", 500) },
+            ["gate_npc_wc_ferry3"] = new[] { new TeleportDestDef("gate_npc_kt_ferry2", "Hotan East Ferry", 500) },
+            ["gate_npc_wc_ferry4"] = new[] { new TeleportDestDef("gate_npc_kt_ferry3", "Hotan South Ferry", 500) },
             ["gate_npc_ch_soldier_ea2"] = new[]
             {
                 new TeleportDestDef("gate_npc_ch_soldier_em1", "Jangan Palace Gate", 0),

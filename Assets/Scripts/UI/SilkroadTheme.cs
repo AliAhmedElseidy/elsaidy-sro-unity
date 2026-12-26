@@ -182,6 +182,8 @@ namespace Elsaidy.Sro.UI
         public static Sprite IcoMallV38 { get; private set; }
         public static Sprite IcoMenuV38 { get; private set; }
         public static Sprite IcoAlchemyV38 { get; private set; }
+        public static Sprite JoystickRingV40Sprite { get; private set; }
+        public static Sprite JoystickEV40Sprite { get; private set; }
         public static bool UsingMediaV38Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
@@ -547,6 +549,13 @@ namespace Elsaidy.Sro.UI
                 IcoMallV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_mall.png") ?? IcoMallV38;
                 IcoMenuV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_menu.png") ?? IcoMenuV38;
                 IcoAlchemyV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_alchemy.png") ?? IcoAlchemyV38;
+                JoystickRingV40Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v40_joystick_ring.png") ?? JoystickRingV40Sprite;
+                JoystickEV40Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v40_joystick_e.png") ?? JoystickEV40Sprite;
+                // Run #40 Global Dark Obsidian + silver/gold metallic border unification across ALL modals
+                if (BlackSilverFrameSprite != null) OrnatePanelSprite = BlackSilverFrameSprite;
+                if (SlotSilverSprite != null) OrnateSlotSprite = SlotSilverSprite;
+                if (SlotSilverSelSprite != null) OrnateSlotSelectedSprite = SlotSilverSelSprite;
+                OrnateHeaderSprite = BuildObsidianHeader(64, 48);
                 if (CircleRingSprite != null) UsingMediaV38Skins = true;
 
                 onLoaded?.Invoke();
@@ -560,7 +569,7 @@ namespace Elsaidy.Sro.UI
             _initialized = true;
 
             OrnatePanelSprite = BuildOrnatePanel(96, 96);
-            OrnateHeaderSprite = BuildOrnateHeader(64, 48);
+            OrnateHeaderSprite = BuildObsidianHeader(64, 48);
             GoldButtonSprite = BuildBevelButton(64, 48,
                 new Color(0.95f, 0.81f, 0.44f, 1f),
                 new Color(0.75f, 0.56f, 0.22f, 1f),
@@ -1210,6 +1219,31 @@ namespace Elsaidy.Sro.UI
             }
             tex.SetPixels32(px);
             return MakeFull(tex);
+        }
+
+        private static Sprite BuildObsidianHeader(int w, int h)
+        {
+            var tex = NewTex(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float t = (float)y / Mathf.Max(1, h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    if (y == 0) px[y * w + x] = new Color32(204, 172, 96, 220); // subtle gold hairline
+                    else if (y == 1) px[y * w + x] = new Color32(104, 112, 128, 170);
+                    else if (y == h - 1) px[y * w + x] = new Color32(138, 148, 166, 175);
+                    else
+                    {
+                        byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(10f, 22f, t));
+                        byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(13f, 27f, t));
+                        byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(18f, 36f, t));
+                        px[y * w + x] = new Color32(r, g, b, 240);
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            return MakeSliced(tex, 4, 4, 4, 4);
         }
 
         private static Sprite BuildSpotlightBg(int size)

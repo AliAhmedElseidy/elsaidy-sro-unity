@@ -42,6 +42,7 @@ namespace Elsaidy.Sro.UI
         private Text _alcmResultText;
         private Image _alcmResultFxImg;
         private Image _alcmRightBgImg;
+        private Image _alcmParchmentImg;
         private RectTransform _alcmBagGridArea;
         private readonly List<GameObject> _alcmBagDynamic = new List<GameObject>();
         private float _alcmResultFxTimer;
@@ -244,19 +245,22 @@ namespace Elsaidy.Sro.UI
             _alcmRightBgImg.preserveAspect = false;
             _alcmRightBgImg.raycastTarget = false;
 
-            // Cream parchment header: "Item +7 -> +8 / Lucky Powder in use." (Run #39 Bug 8: crisp dark ink, best-fit, always on top!)
-            var parch = CreateNormBox("AlcmParchment", leftBox.transform, 0.04f, 0.72f, 0.96f, 0.94f, Color.white);
-            var pImg = parch.GetComponent<Image>();
-            pImg.sprite = SilkroadTheme.ParchmentHeaderSprite ?? SilkroadTheme.OrnateSlotSprite;
-            pImg.type = Image.Type.Sliced;
-            pImg.raycastTarget = false;
-            _alcmParchmentText = CreateNormText(parch.transform, "Select gear & Elixir from BAG.", 0.05f, 0.08f, 0.95f, 0.92f,
-                11, new Color(0.12f, 0.07f, 0.02f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, 7, 13);
+            // Cream parchment header: "Item +7 -> +8 / Lucky Powder in use." (Run #40 Bug 2c: Simple type + cream fallback + bold dark ink always on top!)
+            var parch = CreateNormBox("AlcmParchment", leftBox.transform, 0.04f, 0.72f, 0.96f, 0.94f,
+                SilkroadTheme.ParchmentHeaderSprite != null ? Color.white : new Color(0.86f, 0.78f, 0.60f, 0.96f));
+            _alcmParchmentImg = parch.GetComponent<Image>();
+            _alcmParchmentImg.sprite = SilkroadTheme.ParchmentHeaderSprite;
+            _alcmParchmentImg.type = Image.Type.Simple;
+            _alcmParchmentImg.preserveAspect = false;
+            _alcmParchmentImg.raycastTarget = false;
+            _alcmParchmentText = CreateNormText(parch.transform, "Tap or drag gear from BAG\nto begin reinforcement.", 0.06f, 0.08f, 0.94f, 0.92f,
+                12, new Color(0.118f, 0.063f, 0.016f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, 9, 13);
             _alcmParchmentText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _alcmParchmentText.verticalOverflow = VerticalWrapMode.Truncate;
-            _alcmParchmentText.resizeTextForBestFit = true;
+            _alcmParchmentText.resizeTextForBestFit = false;
             _alcmParchmentText.raycastTarget = false;
             parch.transform.SetAsLastSibling();
+            _alcmParchmentText.transform.SetAsLastSibling();
 
             // Success/Fail FX flash centered behind sockets
             var fxGo = CreateNormBox("AlcmFx", leftBox.transform, 0.14f, 0.22f, 0.86f, 0.82f, Color.clear);
@@ -516,19 +520,35 @@ namespace Elsaidy.Sro.UI
             UpdateAlcmMatSocket(_alcmSteadyIcon, _alcmSteadyQtyText, ref _alcmSteadySlot);
             UpdateAlcmMatSocket(_alcmImmortalIcon, _alcmImmortalQtyText, ref _alcmImmortalSlot);
 
+            if (_alcmParchmentImg != null)
+            {
+                if (SilkroadTheme.ParchmentHeaderSprite != null)
+                {
+                    _alcmParchmentImg.sprite = SilkroadTheme.ParchmentHeaderSprite;
+                    _alcmParchmentImg.type = Image.Type.Simple;
+                    _alcmParchmentImg.color = Color.white;
+                }
+                else
+                {
+                    _alcmParchmentImg.sprite = null;
+                    _alcmParchmentImg.color = new Color(0.86f, 0.78f, 0.60f, 0.96f);
+                }
+            }
             if (_alcmParchmentText != null)
             {
                 if (tItem != null && !string.IsNullOrEmpty(tItem.itemId))
                 {
                     string tName = GameCatalogs.GetItemDisplayName(tItem.itemId);
                     string line2 = _alcmPowderSlot >= 0 ? "Lucky Powder in use." : (_alcmMode == "attribute" ? "Attribute Stone ready." : "Optional: Add Lucky Powder.");
-                    _alcmParchmentText.text = $"{tName} +{tItem.plus} → +{tItem.plus + 1}\n{line2}";
+                    _alcmParchmentText.text = $"{tName}  +{tItem.plus} → +{tItem.plus + 1}\n{line2}";
                 }
                 else
                 {
                     _alcmParchmentText.text = "Tap or drag gear from BAG\nto begin reinforcement.";
                 }
+                _alcmParchmentText.color = new Color(0.118f, 0.063f, 0.016f, 1f);
                 _alcmParchmentText.transform.parent.SetAsLastSibling();
+                _alcmParchmentText.transform.SetAsLastSibling();
             }
 
             // Rebuild right-side 8x5 (40-slot) BAG grid

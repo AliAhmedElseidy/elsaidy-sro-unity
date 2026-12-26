@@ -447,9 +447,16 @@ namespace Elsaidy.Sro.UI
                         if (_invTapHooks[h].interceptor != null && _invTapHooks[h].interceptor(capturedSlot, bItem))
                             return;
                     bool isEq = GameCatalogs.IsEquippableItem(bItem.itemId);
+                    bool isRevScroll = string.Equals(bItem.itemId, "reverse_return_scroll", StringComparison.OrdinalIgnoreCase);
                     ShowItemTooltip(bItem, bItem.itemId, $"Bag Slot {capturedSlot + 1}", isEq ? "EQUIP" : "USE", () =>
                     {
-                        if (isEq)
+                        if (isRevScroll)
+                        {
+                            if (_invModal != null) _invModal.SetActive(false);
+                            OpenReverseDrawerOnMap();
+                            ShowToast("Pick a destination & tap REVERSE");
+                        }
+                        else if (isEq)
                         {
                             if (_world.EquipBagSlot(capturedSlot))
                                 ShowToast($"Equipped {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
@@ -1428,21 +1435,35 @@ namespace Elsaidy.Sro.UI
             _npcDynamic.Clear();
 
             string npcId = !string.IsNullOrEmpty(_activeNpc.NpcId) ? _activeNpc.NpcId : _activeNpc.ModelKey;
+            string tpIdClean = npcId ?? string.Empty;
+            if (tpIdClean.StartsWith("tp_", StringComparison.OrdinalIgnoreCase))
+                tpIdClean = tpIdClean.Substring(3);
+            if (!GameCatalogs.JanganTeleporters.ContainsKey(tpIdClean) && !string.IsNullOrEmpty(_activeNpc.Name))
+            {
+                if (_activeNpc.Name.IndexOf("Jangan Gate", StringComparison.OrdinalIgnoreCase) >= 0) tpIdClean = "gate_ch";
+                else if (_activeNpc.Name.IndexOf("Donwhang Gate", StringComparison.OrdinalIgnoreCase) >= 0) tpIdClean = "gate_wc";
+            }
 
             // 1. Teleporter NPC?
-            if (GameCatalogs.JanganTeleporters.TryGetValue(npcId, out var dests))
+            if (GameCatalogs.JanganTeleporters.TryGetValue(tpIdClean, out var dests))
             {
-                var hdr = CreateNormText(_npcBodyArea, "Choose Destination:", 0.04f, 0.84f, 0.96f, 0.96f, 15, ColGoldBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+                var hdr = CreateNormText(_npcBodyArea, "Choose Destination:", 0.04f, 0.86f, 0.96f, 0.96f, 15, ColGoldBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+                SilkroadTheme.ApplyHudTextStyle(hdr, true);
                 _npcDynamic.Add(hdr.gameObject);
-                for (int i = 0; i < dests.Length && i < 5; i++)
+                int maxShow = Mathf.Min(dests.Length, 6);
+                float rowStep = maxShow > 4 ? 0.132f : 0.16f;
+                for (int i = 0; i < maxShow; i++)
                 {
                     var d = dests[i];
-                    float y1 = 0.80f - i * 0.16f;
-                    var row = CreateOrnateSlot($"Tp_{i}", _npcBodyArea, 0.04f, y1 - 0.13f, 0.96f, y1, false);
-                    CreateNormText(row.transform, $"{d.Label}   ({d.CostGold} Gold)", 0.04f, 0.10f, 0.68f, 0.90f, 14, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold);
+                    float y1 = 0.83f - i * rowStep;
+                    var row = CreateOrnateSlot($"Tp_{i}", _npcBodyArea, 0.04f, y1 - (rowStep - 0.02f), 0.96f, y1, false);
+                    string costStr = d.CostGold > 0 ? $"{d.CostGold:N0} Gold" : "Free";
+                    var dLbl = CreateNormText(row.transform, $"{d.Label}   ({costStr})", 0.04f, 0.10f, 0.68f, 0.90f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 14);
+                    SilkroadTheme.ApplyHudTextStyle(dLbl, true);
                     string did = d.DestId;
-                    CreateThemedButton(row.transform, "TELEPORT", 0.72f, 0.12f, 0.97f, 0.88f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _)
-                        .onClick.AddListener(() => { _world.UseTeleport(npcId, did); _npcModal.SetActive(false); });
+                    string useTpId = tpIdClean;
+                    CreateThemedButton(row.transform, "TELEPORT", 0.71f, 0.14f, 0.97f, 0.86f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 11)
+                        .onClick.AddListener(() => { _world.UseTeleport(useTpId, did); _npcModal.SetActive(false); });
                     _npcDynamic.Add(row);
                 }
                 return;

@@ -1085,6 +1085,26 @@ namespace Elsaidy.Sro.UI
             }
         }
 
+        public void OpenReverseDrawerOnMap()
+        {
+            if (_zoneMapModal == null) return;
+            CloseOtherModals(_zoneMapModal);
+            _zoneMapModal.SetActive(true);
+            _zoneMapModal.transform.SetAsLastSibling();
+            _mapZoom = 1f;
+            _mapCenterUv = new Vector2(0.5f, 0.5f);
+            if (_world != null && string.Equals(_world.CurrentZoneId, "donwhang_province", StringComparison.OrdinalIgnoreCase))
+                _mapTab = "donwhang";
+            else
+                _mapTab = "monsters";
+            RefreshZoneMapModal();
+            if (_mapRevDrawer != null)
+            {
+                _mapRevDrawer.SetActive(false);
+                ToggleReverseDrawer();
+            }
+        }
+
         private void ToggleReverseDrawer()
         {
             if (_mapRevDrawer == null) return;

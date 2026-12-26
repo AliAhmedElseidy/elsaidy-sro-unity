@@ -34,6 +34,26 @@ namespace Elsaidy.Sro.World
         public SkillVfxProfileDto[] entries;
     }
 
+    [Serializable]
+    public class SkillAnimMapEntryDto
+    {
+        public string g;
+        public string r;
+        public string c;
+        public string t;
+        public float[] col;
+    }
+
+    [Serializable]
+    public class SkillAnimMapDto
+    {
+        public int version;
+        public int totalSkillIds;
+        public int totalGroups;
+        public string[] verifiedClips;
+        public SkillAnimMapEntryDto[] groups;
+    }
+
     /// <summary>
     /// Lightweight mobile VFX manager using ONLY 1-pass mobile shaders
     /// (Mobile/Particles/Additive, Mobile/Particles/Alpha Blended, Unlit/Texture)
@@ -45,6 +65,7 @@ namespace Elsaidy.Sro.World
         private readonly Dictionary<string, Texture2D> _texCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, SkillVfxProfileDto> _vfxProfiles = new Dictionary<string, SkillVfxProfileDto>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, SkillAnimMapEntryDto> _skillAnimMap = new Dictionary<string, SkillAnimMapEntryDto>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _verifiedClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _manifestLoadStarted;
         private Shader _additiveShader;
@@ -124,6 +145,19 @@ namespace Elsaidy.Sro.World
                         for (int i = 0; i < man.verifiedEuropeanClips.Length; i++)
                             if (!string.IsNullOrEmpty(man.verifiedEuropeanClips[i])) _verifiedClips.Add(man.verifiedEuropeanClips[i]);
                 }
+                var animMap = await _cache.LoadJsonAsync<SkillAnimMapDto>("data/skill_vfx_anim_map.json");
+                if (animMap?.groups != null)
+                {
+                    for (int i = 0; i < animMap.groups.Length; i++)
+                    {
+                        var g = animMap.groups[i];
+                        if (g != null && !string.IsNullOrEmpty(g.g))
+                            _skillAnimMap[g.g] = g;
+                    }
+                    if (animMap.verifiedClips != null)
+                        for (int i = 0; i < animMap.verifiedClips.Length; i++)
+                            if (!string.IsNullOrEmpty(animMap.verifiedClips[i])) _verifiedClips.Add(animMap.verifiedClips[i]);
+                }
                 if (_skyDomeTexMat != null)
                     await ApplySkyTextureAsync();
             }
@@ -133,7 +167,8 @@ namespace Elsaidy.Sro.World
         private async Task ApplySkyTextureAsync()
         {
             if (_skyDomeTexMat == null || _cache == null) return;
-            var tex = await LoadTextureAsync("env/sro_sky_day.png");
+            var tex = await LoadTextureAsync("env_map/skybox/cloud1.png")
+                ?? await LoadTextureAsync("env/sro_sky_day.png");
             if (tex != null && _skyDomeTexMat != null)
             {
                 tex.wrapModeU = TextureWrapMode.Repeat;
@@ -142,8 +177,28 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        private bool TryLookupSkillAnimMap(string skillOrGroup, out SkillAnimMapEntryDto entry)
+        {
+            entry = null;
+            if (string.IsNullOrEmpty(skillOrGroup) || _skillAnimMap.Count == 0) return false;
+            string raw = skillOrGroup.Trim();
+            if (_skillAnimMap.TryGetValue(raw, out entry)) return true;
+            int idx = raw.LastIndexOf('_');
+            if (idx > 0 && idx < raw.Length - 1)
+            {
+                bool allDigits = true;
+                for (int i = idx + 1; i < raw.Length; i++)
+                    if (!char.IsDigit(raw[i])) { allDigits = false; break; }
+                if (allDigits && _skillAnimMap.TryGetValue(raw.Substring(0, idx), out entry))
+                    return true;
+            }
+            return false;
+        }
+
         public SkillVfxProfileDto ResolveSkillProfile(string skillOrGroup)
         {
+            SkillAnimMapEntryDto exactEntry = null;
+            TryLookupSkillAnimMap(skillOrGroup, out exactEntry);
             string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
             string key;
             if (s.Contains("berserk") || s.Contains("zerk")) key = "berserk";
@@ -173,12 +228,66 @@ namespace Elsaidy.Sro.World
             else if (s.StartsWith("warrior_") || s.StartsWith("rog_")) key = "eu_melee";
             else key = "bicheon_slash";
 
-            if (_vfxProfiles.TryGetValue(key, out var p) && p != null) return p;
+            if (_vfxProfiles.TryGetValue(key, out var p) && p != null)
+            {
+                if (exactEntry != null && !string.IsNullOrEmpty(exactEntry.c))
+                {
+                    return new SkillVfxProfileDto
+                    {
+                        k = p.k,
+                        tex1 = !string.IsNullOrEmpty(exactEntry.t) ? exactEntry.t : p.tex1,
+                        tex2 = p.tex2,
+                        ring = p.ring,
+                        add = p.add,
+                        c1 = exactEntry.col != null && exactEntry.col.Length >= 3
+                            ? "#" + ColorUtility.ToHtmlStringRGB(new Color(exactEntry.col[0], exactEntry.col[1], exactEntry.col[2], 1f))
+                            : p.c1,
+                        c2 = p.c2,
+                        sc = p.sc,
+                        dur = p.dur,
+                        anc = p.anc,
+                        clip = exactEntry.c,
+                        clip2 = p.clip2,
+                        @lock = p.@lock
+                    };
+                }
+                return p;
+            }
+            if (exactEntry != null)
+            {
+                string colHex = exactEntry.col != null && exactEntry.col.Length >= 3
+                    ? "#" + ColorUtility.ToHtmlStringRGB(new Color(exactEntry.col[0], exactEntry.col[1], exactEntry.col[2], 1f))
+                    : "#FFC852";
+                bool isSelf = exactEntry.r == "buff" || exactEntry.r == "shield" || exactEntry.r == "heal" || exactEntry.r == "imbue";
+                return new SkillVfxProfileDto
+                {
+                    k = exactEntry.g,
+                    tex1 = !string.IsNullOrEmpty(exactEntry.t) ? exactEntry.t : "fx/particles_v23/spark_radial.png",
+                    tex2 = "fx/particles_v23/soft_glow_radial.png",
+                    ring = isSelf ? "vfx/sro_particles/rune_01ring.png" : string.Empty,
+                    add = true,
+                    c1 = colHex,
+                    c2 = "#FFFFFF",
+                    sc = isSelf ? 1.4f : 1.15f,
+                    dur = 0.72f,
+                    anc = exactEntry.r == "imbue" ? "weapon" : (isSelf ? "body" : (exactEntry.r == "nuke" ? "projectile" : "target")),
+                    clip = !string.IsNullOrEmpty(exactEntry.c) ? exactEntry.c : "attack01",
+                    clip2 = "attack01",
+                    @lock = 0.72f
+                };
+            }
             return null;
         }
 
         public bool TryGetSkillAnimProfile(string skillOrGroup, out string clip1, out string clip2, out float lockSec)
         {
+            if (TryLookupSkillAnimMap(skillOrGroup, out var exact) && !string.IsNullOrEmpty(exact.c))
+            {
+                clip1 = exact.c;
+                clip2 = exact.r == "thrust" ? "attack01_spear" : "attack01";
+                lockSec = 0.70f;
+                return true;
+            }
             var p = ResolveSkillProfile(skillOrGroup);
             if (p != null && !string.IsNullOrEmpty(p.clip))
             {

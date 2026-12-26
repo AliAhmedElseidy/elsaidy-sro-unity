@@ -3836,7 +3836,66 @@ namespace Elsaidy.Sro.World
                     nose.SetActive(false);
             }
 
+            if (e.Kind != "ground_item")
+                AttachContactShadow(root.transform, e);
+
             return root;
+        }
+
+        private Material _contactShadowMat;
+        private Mesh _contactShadowQuad;
+
+        private void AttachContactShadow(Transform parent, WorldEntity e)
+        {
+            if (parent == null || e == null) return;
+            if (_contactShadowQuad == null)
+            {
+                _contactShadowQuad = new Mesh { name = "ContactShadowQuad" };
+                _contactShadowQuad.vertices = new[]
+                {
+                    new Vector3(-0.5f, 0f, -0.5f),
+                    new Vector3(0.5f, 0f, -0.5f),
+                    new Vector3(-0.5f, 0f, 0.5f),
+                    new Vector3(0.5f, 0f, 0.5f)
+                };
+                _contactShadowQuad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
+                _contactShadowQuad.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+                _contactShadowQuad.RecalculateBounds();
+            }
+            if (_contactShadowMat == null)
+            {
+                Shader sh = Shader.Find("Mobile/Particles/Alpha Blended") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Texture");
+                _contactShadowMat = new Material(sh);
+                Color sc = new Color(0.04f, 0.03f, 0.02f, 0.52f);
+                if (_contactShadowMat.HasProperty("_TintColor")) _contactShadowMat.SetColor("_TintColor", sc);
+                if (_contactShadowMat.HasProperty("_Color")) _contactShadowMat.color = sc;
+                if (_vfx != null) _ = BindContactShadowTextureAsync();
+            }
+
+            var shGo = new GameObject("ContactShadow");
+            shGo.transform.SetParent(parent, false);
+            shGo.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            float sz = e.Rarity == "unique" ? 2.4f : e.Rarity == "giant" ? 1.8f : (e.Kind == "mount" ? 2.0f : (e.Kind == "pet" || e.Kind == "gpet" ? 0.9f : 1.35f));
+            shGo.transform.localScale = new Vector3(sz, 1f, sz);
+            var mf = shGo.AddComponent<MeshFilter>();
+            mf.sharedMesh = _contactShadowQuad;
+            var mr = shGo.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = _contactShadowMat;
+        }
+
+        private async Task BindContactShadowTextureAsync()
+        {
+            if (_vfx == null || _contactShadowMat == null) return;
+            var tex = await _vfx.LoadTextureAsync("fx/v40_contact_shadow.png");
+            if (tex != null && _contactShadowMat != null)
+            {
+                _contactShadowMat.mainTexture = tex;
+                Color whiteTint = new Color(1f, 1f, 1f, 0.86f);
+                if (_contactShadowMat.HasProperty("_TintColor")) _contactShadowMat.SetColor("_TintColor", whiteTint);
+                if (_contactShadowMat.HasProperty("_Color")) _contactShadowMat.color = whiteTint;
+            }
         }
 
         private Material CreateSafeMaterial(Color color)
@@ -3910,8 +3969,8 @@ namespace Elsaidy.Sro.World
                 sun = lightGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
             }
-            sun.color = new Color(1f, 0.96f, 0.86f);
-            sun.intensity = 1.25f;
+            sun.color = new Color(1.00f, 0.91f, 0.73f); // warm golden Silkroad sunlight (#FFE8BA)
+            sun.intensity = 1.32f;
             sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
 
             // Second opposite-azimuth soft fill directional light so back sides are never pitch black
@@ -3920,22 +3979,22 @@ namespace Elsaidy.Sro.World
                 var fillGo = new GameObject("FillLight");
                 var fill = fillGo.AddComponent<Light>();
                 fill.type = LightType.Directional;
-                fill.color = new Color(0.85f, 0.90f, 1f);
-                fill.intensity = 0.65f;
+                fill.color = new Color(0.84f, 0.90f, 1.00f);
+                fill.intensity = 0.62f;
                 fill.shadows = LightShadows.None;
                 fillGo.transform.rotation = Quaternion.Euler(25f, -135f, 0f);
             }
 
-            // 360-degree Trilight ambient lighting (bright sky, warm equator, soft ground bounce)
+            // 360-degree Trilight ambient lighting (bright sky, warm Silkroad equator, soft ground bounce)
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.75f, 0.80f, 0.88f);
-            RenderSettings.ambientEquatorColor = new Color(0.68f, 0.68f, 0.65f);
-            RenderSettings.ambientGroundColor = new Color(0.52f, 0.50f, 0.46f);
+            RenderSettings.ambientSkyColor = new Color(0.76f, 0.81f, 0.90f);
+            RenderSettings.ambientEquatorColor = new Color(0.74f, 0.70f, 0.62f);
+            RenderSettings.ambientGroundColor = new Color(0.56f, 0.51f, 0.43f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.84f, 0.81f, 0.72f);
-            RenderSettings.fogStartDistance = 65f;
-            RenderSettings.fogEndDistance = 175f;
+            RenderSettings.fogColor = new Color(0.87f, 0.81f, 0.66f);
+            RenderSettings.fogStartDistance = 75f;
+            RenderSettings.fogEndDistance = 195f;
         }
 
         private void EnsureAudioAndVfx()
@@ -4281,8 +4340,10 @@ namespace Elsaidy.Sro.World
                 if (LobbyStage == LobbyStageMode.LoginOrbit)
                 {
                     float rad = _lobbyOrbitYawDeg * Mathf.Deg2Rad;
-                    Vector3 pivot = LobbyPlazaAnchor + Vector3.up * 3.0f;
-                    Vector3 camPos = LobbyPlazaAnchor + new Vector3(Mathf.Sin(rad) * 22f, 7.2f, Mathf.Cos(rad) * 22f);
+                    Vector3 radial = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                    Vector3 rightPerp = new Vector3(radial.z, 0f, -radial.x);
+                    Vector3 pivot = LobbyPlazaAnchor + rightPerp * 2.8f + Vector3.up * 3.1f;
+                    Vector3 camPos = LobbyPlazaAnchor + radial * 25.5f + rightPerp * 2.8f + Vector3.up * 7.8f;
                     float gy = _janganLoader != null && _janganLoader.HasHeights ? _janganLoader.SampleHeight(camPos.x, camPos.z) : LobbyPlazaAnchor.y;
                     camPos.y = Mathf.Max(camPos.y, gy + 2.4f);
                     _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, camPos, Mathf.Clamp01(dt * 2.5f));

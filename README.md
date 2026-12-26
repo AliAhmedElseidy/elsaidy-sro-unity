@@ -1,5 +1,10 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #40 — Zero-Filter Media & Particles Copy-Paste Packs v40, 4 `40947.mp4` Fixes & AAA Polish**
+  - **CDN Packs (`packs.json` v17, CRC=PASS)**: `vsro_full_particles_v40.zip` (`4,263` files / `47.2 MB`, `required: true`: ALL `4,160` `Particles.pk2` files + `Map.pk2` `skybox/`/`weather/`/`water/` + golden `"E"` joystick + contact shadow + `data/skill_vfx_anim_map.json` binding `437` groups / `3,256` skill IDs); `vsro_full_media_p1/p2/p3_v40.zip` (`38,407` files total, `351.2 + 376.3 + 94.1 MB`, `required: false`: 100% zero-filter `Media.pk2`)
+  - **Server + Unity Fixes (`40947.mp4`)**: Working **Jangan Gate & Donwhang Gate** (`tp_` strip + Town/Cave destinations); end-to-end **Reverse Return Scroll** (bag `[USE]` opens World Map Reverse drawer; server bypasses premium/cooldown & consumes 1 scroll); crisp **Alchemy parchment header** (`Image.Type.Simple` + dark `#1E1004` ink + cream fallback); **Login camera** pulled back/right (`r=25.5m`, `+2.8m`) clear of Dragon Statue
+  - **AAA Polish (8 Shaders Unchanged)**: Warm golden sunlight (`#FFE8BA`) + fog (`75–195m`), `Map.pk2` skybox dome, soft grounded `ContactShadow` quads under every entity, `skill_vfx_anim_map.json` anim/VFX binding, sleek `option_texture13/14/15/20` blade aura, unified Dark Obsidian + silver/gold metallic window borders (`BuildObsidianHeader`), golden `"E"` Elsaidy Joystick, bold outlined cooldowns & Crit/Block popups
+
 - [x] **Run #39 — Cap 80 CDN Pack v39 (D1–D8 Weapons/Avatars + Donwhang) & All 9 `40853.mp4` Bug Fixes**
   - **CDN Pack `vsro_cap80_assets_v39.zip`** (`packs.json` v16, `338` files, `101.2 MB`, CRC=PASS, Cloudflare `HTTP/2 200 immutable`): D1–D9 CH & D1–D8 EU weapons/shields, 46 Avatar GLBs + icons, `Reverse Return Scroll` icon, `option_texture13/14/15/20.png`, clean cropped loading art + copyright-free bottom bar, and complete **Donwhang** region (`donwhang_province` terrain/statics/NPCs/mobs/BGM/map)
   - **Server Mall**: Added `reverse_return_scroll` (`20 Silk`, x10) to `items.json` `itemMall` (`pm2 restart sro-mobile`, zero errors) & F10 Mall `Consumables` tab

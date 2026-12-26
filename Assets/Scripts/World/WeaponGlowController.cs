@@ -129,7 +129,11 @@ namespace Elsaidy.Sro.World
 
             if (tier <= 0) return;
 
-            // 2) Core blade aura wisps (local space along ai_start -> ai_end)
+            // 2) Core smooth blade aura wisps (Run #40: authentic option_texture13/14/15/20, sleek scale, zero chunky fireballs!)
+            string optTexPath = PlusLevel >= 11 ? "fx/itemoption/option_texture15.png"
+                : (PlusLevel == 10 || PlusLevel == 7) ? "fx/itemoption/option_texture20.png"
+                : (PlusLevel == 9 || PlusLevel == 6) ? "fx/itemoption/option_texture14.png"
+                : "fx/itemoption/option_texture13.png";
             var auraGo = new GameObject($"WeaponGlow_Aura_T{tier}");
             auraGo.transform.SetParent(transform, false);
             auraGo.transform.localPosition = midLocal;
@@ -137,37 +141,37 @@ namespace Elsaidy.Sro.World
             var ps = auraGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(tier >= 5 ? 0.42f : 0.32f, tier >= 5 ? 0.65f : 0.52f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, tier >= 4 ? 0.16f : 0.10f);
-            float baseSize = tier >= 5 ? 0.26f : tier >= 4 ? 0.22f : tier >= 3 ? 0.19f : 0.16f;
-            main.startSize = new ParticleSystem.MinMaxCurve(baseSize * 0.65f, baseSize * 1.45f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(tier >= 5 ? 0.36f : 0.28f, tier >= 5 ? 0.56f : 0.44f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.01f, tier >= 4 ? 0.10f : 0.06f);
+            float baseSize = tier >= 5 ? 0.18f : tier >= 4 ? 0.15f : tier >= 3 ? 0.13f : 0.10f;
+            main.startSize = new ParticleSystem.MinMaxCurve(baseSize * 0.65f, baseSize * 1.25f);
             main.startColor = new ParticleSystem.MinMaxGradient(primary, secondary);
-            main.maxParticles = tier >= 5 ? 42 : tier >= 4 ? 34 : tier >= 3 ? 28 : 18;
+            main.maxParticles = tier >= 5 ? 36 : tier >= 4 ? 28 : tier >= 3 ? 22 : 16;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
 
             var em = ps.emission;
-            em.rateOverTime = tier >= 5 ? 42f : tier >= 4 ? 32f : tier >= 3 ? 24f : tier == 2 ? 16f : 12f;
+            em.rateOverTime = tier >= 5 ? 34f : tier >= 4 ? 26f : tier >= 3 ? 20f : tier == 2 ? 14f : 10f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(0.09f + tier * 0.015f, bladeLen * 0.88f, 0.09f + tier * 0.015f);
+            shape.scale = new Vector3(0.055f + tier * 0.010f, bladeLen * 0.90f, 0.055f + tier * 0.010f);
 
             var colOverLife = ps.colorOverLifetime;
             colOverLife.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
                 new[] { new GradientColorKey(secondary, 0f), new GradientColorKey(primary, 0.55f), new GradientColorKey(primary, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.88f, 0.25f), new GradientAlphaKey(0f, 1f) }
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.68f, 0.25f), new GradientAlphaKey(0f, 1f) }
             );
             colOverLife.color = grad;
 
             var rend = ps.GetComponent<ParticleSystemRenderer>();
             var auraMat = new Material(additive);
-            SetMatColor(auraMat, primary);
+            SetMatColor(auraMat, new Color(primary.r, primary.g, primary.b, primary.a * 0.85f));
             rend.material = auraMat;
             rend.shadowCastingMode = ShadowCastingMode.Off;
             rend.receiveShadows = false;
-            if (cache != null) _ = BindTextureAsync(cache, auraMat, FlameTexPath);
+            if (cache != null) _ = BindTextureAsync(cache, auraMat, optTexPath);
 
             // 3) Rising sparks / radiant SOX embers (+7/+8, +9/+10, +11/+12, SOS/SOM/SUN)
             if (tier >= 3)
@@ -181,7 +185,7 @@ namespace Elsaidy.Sro.World
                 sMain.loop = true;
                 sMain.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.90f);
                 sMain.startSpeed = new ParticleSystem.MinMaxCurve(0.22f, tier >= 5 ? 0.65f : 0.42f);
-                sMain.startSize = new ParticleSystem.MinMaxCurve(0.05f, tier >= 5 ? 0.14f : 0.10f);
+                sMain.startSize = new ParticleSystem.MinMaxCurve(0.035f, tier >= 5 ? 0.09f : 0.068f);
                 sMain.startColor = new ParticleSystem.MinMaxGradient(Color.white, secondary);
                 sMain.maxParticles = tier >= 5 ? 28 : 16;
                 sMain.simulationSpace = ParticleSystemSimulationSpace.Local;

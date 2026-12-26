@@ -377,6 +377,11 @@ namespace Elsaidy.Sro.UI
         private const float MinimapRangeMeters = 150f;
         private Image _autoBtnBg;
         private Image _autoBtnRing;
+        private Image _joyBgImg;
+        private Image _joyOuterRingImg;
+        private Image _joyInnerRingImg;
+        private Image _joyThumbImg;
+        private Image _joyThumbRingImg;
         private Text _sfxBtnText;
         private Image _zerkBtnBg;
         private Image _zerkBtnRing;
@@ -1532,25 +1537,31 @@ namespace Elsaidy.Sro.UI
             _camModeText = null;
             _sfxBtnText = null;
 
-            // 4. BOTTOM-LEFT: Translucent Golden Silkroad Joystick + ONE crisp boxless status line (EXP / FPS / Signal / Ping)
+            // 4. BOTTOM-LEFT: Ornate Golden "E" Elsaidy Joystick + ONE crisp boxless status line (EXP / FPS / Signal / Ping)
             var joyZone = CreateNormBox("JoystickZone", _staticHudRoot, 0.018f, 0.056f, 0.166f, 0.320f, Color.clear);
-            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f, new Color(0.12f, 0.095f, 0.065f, 0.30f));
-            var joyImg = joyBg.GetComponent<Image>();
-            joyImg.sprite = SilkroadTheme.OrnateCirclePlateSprite;
-            joyImg.raycastTarget = true;
+            var joyBg = CreateNormBox("Joystick", joyZone.transform, 0f, 0f, 1f, 1f,
+                SilkroadTheme.JoystickRingV40Sprite != null ? Color.white : new Color(0.12f, 0.095f, 0.065f, 0.30f));
+            _joyBgImg = joyBg.GetComponent<Image>();
+            _joyBgImg.sprite = SilkroadTheme.JoystickRingV40Sprite ?? SilkroadTheme.OrnateCirclePlateSprite;
+            _joyBgImg.raycastTarget = true;
             joyBg.GetComponent<RectTransform>().pivot = new Vector2(0f, 0f);
             var joyAsp = joyBg.AddComponent<AspectRatioFitter>();
             joyAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent; joyAsp.aspectRatio = 1f;
 
-            var joyOuter = CreateNormBox("OuterRing", joyBg.transform, 0f, 0f, 1f, 1f, new Color(0.95f, 0.80f, 0.44f, 0.68f)).GetComponent<Image>();
-            joyOuter.sprite = SilkroadTheme.ThinRingSprite;
-            var joyInnerRing = CreateNormBox("InnerGuide", joyBg.transform, 0.22f, 0.22f, 0.78f, 0.78f, new Color(0.95f, 0.80f, 0.44f, 0.24f)).GetComponent<Image>();
-            joyInnerRing.sprite = SilkroadTheme.ThinRingSprite;
+            _joyOuterRingImg = CreateNormBox("OuterRing", joyBg.transform, 0f, 0f, 1f, 1f, new Color(0.95f, 0.80f, 0.44f, 0.68f)).GetComponent<Image>();
+            _joyOuterRingImg.sprite = SilkroadTheme.ThinRingSprite;
+            _joyOuterRingImg.gameObject.SetActive(SilkroadTheme.JoystickRingV40Sprite == null);
+            _joyInnerRingImg = CreateNormBox("InnerGuide", joyBg.transform, 0.22f, 0.22f, 0.78f, 0.78f, new Color(0.95f, 0.80f, 0.44f, 0.24f)).GetComponent<Image>();
+            _joyInnerRingImg.sprite = SilkroadTheme.ThinRingSprite;
+            _joyInnerRingImg.gameObject.SetActive(SilkroadTheme.JoystickRingV40Sprite == null);
 
-            var joyThumb = CreateNormBox("Handle", joyBg.transform, 0.32f, 0.32f, 0.68f, 0.68f, new Color(0.96f, 0.85f, 0.56f, 0.28f));
-            joyThumb.GetComponent<Image>().sprite = SilkroadTheme.CrispCircleSprite;
-            var joyThumbRing = CreateNormBox("ThumbRing", joyThumb.transform, 0f, 0f, 1f, 1f, new Color(0.98f, 0.85f, 0.52f, 0.88f)).GetComponent<Image>();
-            joyThumbRing.sprite = SilkroadTheme.ThinRingSprite;
+            var joyThumb = CreateNormBox("Handle", joyBg.transform, 0.27f, 0.27f, 0.73f, 0.73f,
+                SilkroadTheme.JoystickEV40Sprite != null ? Color.white : new Color(0.96f, 0.85f, 0.56f, 0.28f));
+            _joyThumbImg = joyThumb.GetComponent<Image>();
+            _joyThumbImg.sprite = SilkroadTheme.JoystickEV40Sprite ?? SilkroadTheme.CrispCircleSprite;
+            _joyThumbRingImg = CreateNormBox("ThumbRing", joyThumb.transform, 0f, 0f, 1f, 1f, new Color(0.98f, 0.85f, 0.52f, 0.88f)).GetComponent<Image>();
+            _joyThumbRingImg.sprite = SilkroadTheme.ThinRingSprite;
+            _joyThumbRingImg.gameObject.SetActive(SilkroadTheme.JoystickEV40Sprite == null);
 
             var joyH = joyBg.AddComponent<JoystickPointerHandler>();
             joyH.Background = joyBg.GetComponent<RectTransform>();
@@ -1609,7 +1620,7 @@ namespace Elsaidy.Sro.UI
                 _skillSlotIcons[s] = ico;
                 _skillSlotLabels[s] = sb.GetComponentInChildren<Text>();
                 _skillSlotCds[s] = CreateNormText(_dynamicHudRoot, string.Empty, cx - cHw, cy - cHh, cx + cHw, cy + cHh,
-                    11, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 14);
+                    13, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 16);
                 SilkroadTheme.ApplyHudTextStyle(_skillSlotCds[s], true);
 
                 // Wire Touch Drag & Drop onto every HUD circular slot (receive from SKILLS or swap HUD slots)
@@ -2579,6 +2590,25 @@ namespace Elsaidy.Sro.UI
                 _alcmRightBgImg.sprite = SilkroadTheme.AlcmWindowV38Sprite != null ? SilkroadTheme.AlcmWindowV38Sprite : SilkroadTheme.AlchemyPlateSprite;
                 _alcmRightBgImg.color = Color.white;
             }
+            if (_alcmParchmentImg != null && SilkroadTheme.ParchmentHeaderSprite != null)
+            {
+                _alcmParchmentImg.sprite = SilkroadTheme.ParchmentHeaderSprite;
+                _alcmParchmentImg.type = Image.Type.Simple;
+                _alcmParchmentImg.color = Color.white;
+            }
+            if (_joyBgImg != null && SilkroadTheme.JoystickRingV40Sprite != null)
+            {
+                _joyBgImg.sprite = SilkroadTheme.JoystickRingV40Sprite;
+                _joyBgImg.color = Color.white;
+                if (_joyOuterRingImg != null) _joyOuterRingImg.gameObject.SetActive(false);
+                if (_joyInnerRingImg != null) _joyInnerRingImg.gameObject.SetActive(false);
+            }
+            if (_joyThumbImg != null && SilkroadTheme.JoystickEV40Sprite != null)
+            {
+                _joyThumbImg.sprite = SilkroadTheme.JoystickEV40Sprite;
+                _joyThumbImg.color = Color.white;
+                if (_joyThumbRingImg != null) _joyThumbRingImg.gameObject.SetActive(false);
+            }
             if (_zoneBannerRoot != null && SilkroadTheme.NoticeBgSprite != null)
             {
                 var zb = _zoneBannerRoot.GetComponent<Image>();
@@ -3529,10 +3559,12 @@ namespace Elsaidy.Sro.UI
                 bool isCrit = !string.IsNullOrEmpty(text) && text.EndsWith("!");
                 bool isBlock = !string.IsNullOrEmpty(text) && text.IndexOf("BLOCK", StringComparison.OrdinalIgnoreCase) >= 0;
                 f.Active = true; f.Age = 0f; f.Duration = isCrit ? 1.05f : 0.85f; f.WorldPos = worldPos;
-                f.BaseColor = isCrit ? new Color(1f, 0.82f, 0.18f) : isBlock ? new Color(0.75f, 0.90f, 1f) : color;
+                f.BaseColor = isCrit ? new Color(1f, 0.85f, 0.30f) : isBlock ? new Color(0.72f, 0.85f, 1f) : color;
                 f.Label.text = isCrit ? $"CRIT {text}" : text;
-                f.Label.fontSize = isCrit ? 30 : (isBlock ? 22 : 20);
+                f.Label.fontStyle = FontStyle.Bold;
+                f.Label.fontSize = isCrit ? 32 : (isBlock ? 23 : 20);
                 f.Label.color = f.BaseColor;
+                SilkroadTheme.ApplyHudTextStyle(f.Label, true);
                 f.Label.gameObject.SetActive(true);
                 return;
             }

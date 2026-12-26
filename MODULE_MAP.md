@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #39** (`2026-12-26`)
+> Last updated: **Run #40** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -33,13 +33,13 @@
 
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
-| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v16 (`jangan_full_v5` + deltas `v31..v39`, **`vsro_cap80_assets_v39.zip`**, `101.2 MB`, `338` files, stamp `vsro_cap80_assets_v39.done`) | **LOCKED** |
+| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v17 (`jangan_full_v5` + deltas `v31..v40`, **`vsro_full_particles_v40.zip`** `47.2 MB` / `4,263` files `required:true` + zero-filter **`vsro_full_media_p1/p2/p3_v40.zip`** `38,407` files `required:false`, stamp `vsro_full_particles_v40.done`) | **LOCKED** |
 | **World Streaming, Preload & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Supports **Jangan & Donwhang** (`jangan_province` + `donwhang_province`), `heights.bin`, `splat/*.bin`, `statics.json`, unified `SnapToGroundSurface` | **LOCKED** |
-| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | Horizontal spawn camera (`18°`), human-readable `FormatServerErrorToast`, `OnEquipmentChanged`, Donwhang BGM switch, `ResnapAllEntitiesToGround()`, `TryReverseTeleport` | **LOCKED** |
+| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | Warm golden sunlight (`#FFE8BA`) + fog (`75–195m`), Login camera shifted (`+2.8m` right, `r=25.5m`), soft `ContactShadow` quad under every entity (`fx/v40_contact_shadow.png`), `FormatServerErrorToast`, Donwhang BGM, `ResnapAllEntitiesToGround()`, `TryReverseTeleport` | **LOCKED** |
 | **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | Suppresses back pole/flag clip on wing dresses, custom-rig `wing.glb` → `Bip01 Spine1`, `RefreshEquipment()` live preview update | **LOCKED** |
 | **Catalogs & English Names** | `Assets/Scripts/World/GameCatalogs.cs` *(zero `UnityEngine`!)* | `data/items_tooltip_catalog.json` (2,860 items), `data/skill_names_en.json` (3,703 skills), `data/quests_catalog_all.json` (81 quests / 16 dailies), deduplicated Pirate Hat | **LOCKED** |
 | **SFX & BGM Engine** | `Assets/Scripts/World/SfxManager.cs` | 57 combat/skill/UI `.ogg` SFX, `Music.pk2` `maintheme_cut.ogg`, `v36b_jangan_town.ogg`, `v36b_jangan_field.ogg` | **LOCKED** |
-| **Particles & Authentic Weapon +Glow** | `Assets/Scripts/World/VfxManager.cs`, `Assets/Scripts/World/WeaponGlowController.cs` | 61 `Particles.pk2` PNGs (`vfx/sro_particles/`), `Mobile/Particles/Additive` `+3..+12` & `SOS/SOM/SUN` tiered blade aura + sparks + trail (world & preview), SOX drop pillar | **LOCKED** |
+| **Particles & Authentic Weapon +Glow** | `Assets/Scripts/World/VfxManager.cs`, `Assets/Scripts/World/WeaponGlowController.cs` | **ALL 4,160** `Particles.pk2` files + **`data/skill_vfx_anim_map.json`** (`437` groups / `3,256` skill IDs) + `Map.pk2` `skybox/cloud1.png`, sleek `option_texture13/14/15/20` blade aura (`Mobile/Particles/Additive`), SOX drop pillar | **LOCKED** |
 
 ---
 
@@ -47,7 +47,7 @@
 
 | Module | File(s) | PK2 / v38 Assets Used | Hooks Used | Status |
 | --- | --- | --- | --- | --- |
-| **Theme Engine + Circular Mask** | `Assets/Scripts/UI/SilkroadTheme.cs` | `v36` 1:1 tiled frames + `v38` sprites + cached `MakeCircularSprite()` alpha mask (zero `Mask` component) | Global sprite registry | **LOCKED** |
+| **Theme Engine + Circular Mask** | `Assets/Scripts/UI/SilkroadTheme.cs` | Unified Dark Obsidian + silver/gold hairline (`OrnatePanelSprite`, `OrnateSlotSprite`, `BuildObsidianHeader`), golden `"E"` joystick (`v40_joystick_ring/e.png`), cached `MakeCircularSprite()` | Global sprite registry | **LOCKED** |
 | **Universal Touch Drag & Drop** | `Assets/Scripts/UI/TouchDragController.cs` | Floating semi-transparent ghost icon (`raycastTarget=false`), green drop-target borders, scroll-safe `SKILLS` drag | SKILLS↔HUD, HUD swap, Bag, Equip, 2-side Storage, Alchemy | **LOCKED** |
 | **Arabic RTL Shaping** | `Assets/Scripts/UI/ArabicFixer.cs` | Pure C# Presentation Forms-B + Lam-Alef + mixed RTL reversal | Called by chat renderers | **LOCKED** |
 | **Login, Patcher, CharSelect, Loading** | `Assets/Scripts/UI/RuntimeUI.cs` | `v36b_elsaidy_title.png` on Loading & Login, opaque Joymax copyright mask, `v36_outer_btn*`, live 3D Jangan Gate | `SelfHeroReady` + `6.0s` fade gate | **LOCKED** |

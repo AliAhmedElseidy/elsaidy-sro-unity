@@ -1,5 +1,11 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #42 — `SRO_VT_SHARD` Data Bridge, Camera/Lighting/60 FPS, Regen/Auto-Pot, Player Actions, Exchange, Party, Inspect, PvP Cape & 1v1 Duel**
+  - **CDN Pack `vsro_core_systems_v42.zip`** (`packs.json` v20, `7` files, `14.7 KB`, `required: true`, `CRC=PASS`, `HTTP/2 200 immutable`): `data/vsro_runtime_data_v42.json` (`542` skill groups / `22` potions from live `SRO_VT_SHARD`) + 6 authentic `Media/interface/frpvp/` PNGs
+  - **Server (`sistem_pvp.js`, `gameloop.js`, `sistem_envanter.js`, `world.js`, `server.js`)**: `pvp.cape`, `duel.*` (3s countdown, KO stops at `1 HP` + full HP/MP restore, 0 loss), `char.inspect`, `2.5s` natural HP/MP regen (`2.5%` / `6%`), and independent `0.8s` potion cooldown (zero `ERR_BUSY` in combat/walking)
+  - **Unity Client**: `60 FPS` (`30` Low, `vSyncCount=0`), Low/Med/High + Auto-Pot HP/MP + Hide Other VFX, camera `SphereCast` (`0.35f`), balanced JG/DW lighting, crisp narrowed VFX, `BtnTargetAssist` (`25m`), auto-approach to DB range, `[EXG][TRACE][PARTY][PM][INSPECT][DUEL]` Player Action Bar, Trace pill, Inspect modal, PvP Cape modal/aura/badge, and 1v1 Duel invite/countdown
+  - **Verified Live**: End-to-end WS smoke test PASS (incl. atomic Gold+Item Exchange & instant potion heal in Duel, temp accounts cleaned) + `verify_unity_all.py` **`100% PASS (0 errors)`**
+
 - [x] **Run #41 — Final Engine Lock: Distinct Skill Anims, 7 VFX Archetypes, Solid Collisions & Donwhang Complete Fix**
   - **CDN Pack `vsro_combat_vfx_donwhang_v41.zip`** (`packs.json` v19, `107` files, `731.1 KB`, `required: true`, `CRC=PASS`, `HTTP/2 200 immutable`) + deduplicated `vsro_clean_media_p1/p2_v40b.zip` (`required: false`)
   - **Distinct Skill Animations (`23` verified clips)**: `skill_vfx_anim_map.json` (`437` groups / `3,256` skill IDs, `0` unverified) + `WorldEntity.SkillAnimLockUntil` (`0.55–1.15s`) + `CrossFade(0.08f)`

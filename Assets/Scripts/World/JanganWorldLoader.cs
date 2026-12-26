@@ -425,7 +425,7 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "vsro_combat_vfx_donwhang_v41.done";
+        public const string LatestDeltaStampName = "vsro_core_systems_v42.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 
@@ -1460,6 +1460,14 @@ namespace Elsaidy.Sro.World
                     mf.gameObject.AddComponent<WalkableSurface>();
                     _walkableSpawnDirty = true;
                 }
+            }
+            // Run #42: Disable shadow casting/receiving on static props (grounded Contact Shadows stay active!)
+            var rends = go.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < rends.Length; r++)
+            {
+                if (rends[r] == null) continue;
+                rends[r].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rends[r].receiveShadows = false;
             }
             go.SetActive(true);
             _activeStatics[idx] = go;

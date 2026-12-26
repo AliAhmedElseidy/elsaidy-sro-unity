@@ -26,6 +26,8 @@ namespace Elsaidy.Sro.World
         public string NpcId;
         public string Rarity;
         public string GuildName;
+        public string Cape;
+        public GameObject CapeAuraGo;
         public bool SoxPillarSpawned;
         public int Level;
         public int Hp;
@@ -290,6 +292,30 @@ namespace Elsaidy.Sro.World
         public event Action<Vector3, string, Color> OnFloatingDamage;
         public event Action<WorldEntity> OnNpcInteractRequested;
         public event Action<string, string> OnZoneBannerRequested;
+        // Run #42: PvP Cape, 1v1 Duel, Inspect, Trace & Always-on Auto-Pot
+        public string SelfCape { get; private set; } = "none";
+        public int TracingEntityId { get; private set; }
+        public string TracingName { get; private set; } = string.Empty;
+        public int ActiveDuelOpponentId { get; private set; }
+        public float DuelCountdownEndUnscaled { get; private set; }
+        public InspectDataDto LastInspected { get; private set; }
+        public float HpPotCooldownRemaining => Mathf.Max(0f, _hpPotCd);
+        public float MpPotCooldownRemaining => Mathf.Max(0f, _mpPotCd);
+        public event Action<DuelIncomingDto> OnDuelInviteReceived;
+        public event Action<DuelStartDto> OnDuelStarted;
+        public event Action<DuelEndDto> OnDuelEnded;
+        public event Action<InspectDataDto> OnInspectReceived;
+        private readonly Dictionary<string, float> _dbSkillRanges = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private float _hpPotCd;
+        private float _mpPotCd;
+        private float _traceSendTimer;
+        private float _autoPotAlwaysTimer;
+        private bool _runtimeDataLoaded;
+        private Light _sunLight;
+        private Light _fillLight;
+
+        [Serializable] private class RuntimeSkillRangeDto { public string g; public float r; }
+        [Serializable] private class RuntimeDataV42Dto { public int version; public RuntimeSkillRangeDto[] skills; }
         public event Action OnStallReopenRequested;
         private Coroutine _bgmFadeCo;
         public event Action<bool, string> OnAlchemyResult;
@@ -452,6 +478,13 @@ namespace Elsaidy.Sro.World
             _ws.OnQuestCatalog += HandleQuestCatalog;
             _ws.OnQuestState += HandleQuestState;
             _ws.OnQuestProgress += HandleQuestProgress;
+            _ws.OnPvpCapeUpdate += HandlePvpCapeUpdate;
+            _ws.OnDuelIncoming += HandleDuelIncoming;
+            _ws.OnDuelStart += HandleDuelStart;
+            _ws.OnDuelEnd += HandleDuelEnd;
+            _ws.OnDuelDeclined += HandleDuelDeclined;
+            _ws.OnCharInspectData += HandleCharInspectData;
+            _ = LoadRuntimeDataV42Async();
 
             _controls.OnWorldTap += HandleWorldTap;
         }
@@ -583,6 +616,12 @@ namespace Elsaidy.Sro.World
                 _ws.OnGuildLeft -= HandleGuildLeft;
                 _ws.OnGuildBankState -= HandleGuildBankState;
                 _ws.OnGuildDirectory -= HandleGuildDirectory;
+                _ws.OnPvpCapeUpdate -= HandlePvpCapeUpdate;
+                _ws.OnDuelIncoming -= HandleDuelIncoming;
+                _ws.OnDuelStart -= HandleDuelStart;
+                _ws.OnDuelEnd -= HandleDuelEnd;
+                _ws.OnDuelDeclined -= HandleDuelDeclined;
+                _ws.OnCharInspectData -= HandleCharInspectData;
                 _ws.OnGuildLog -= HandleGuildLog;
                 _ws.OnPartyInvited -= HandlePartyInvited;
                 _ws.OnPartyUpdate -= HandlePartyUpdate;
@@ -624,11 +663,15 @@ namespace Elsaidy.Sro.World
             }
 
             float dt = Time.deltaTime;
+            if (_hpPotCd > 0f) _hpPotCd = Mathf.Max(0f, _hpPotCd - dt);
+            if (_mpPotCd > 0f) _mpPotCd = Mathf.Max(0f, _mpPotCd - dt);
             TickCooldownsAndZerk(dt);
             StepPendingCastAndDelayedVfx(dt);
             StepEntityMovement(dt);
             StepJoystickMovement(dt);
+            StepTrace(dt);
             StepAutoWalk(dt);
+            StepAlwaysOnAutoPot(dt);
             UpdateTargetRing();
             StepAutoHunt(dt);
             _janganLoader?.UpdateStreaming(SelfPosition);
@@ -863,15 +906,16 @@ namespace Elsaidy.Sro.World
 
         public void UseQuickMpPotion()
         {
-            if (!InWorld || _ws == null || InventoryBag == null) return;
+            if (!InWorld || _ws == null || InventoryBag == null || _mpPotCd > 0f) return;
             for (int i = 0; i < InventoryBag.Length; i++)
             {
                 var item = InventoryBag[i];
                 if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("mp_potion", StringComparison.OrdinalIgnoreCase))
                 {
+                    _mpPotCd = 0.8f;
                     _ws.SendInvUse(i);
                     _sfx?.PlayPotion();
-                    OnFloatingDamage?.Invoke(SelfPosition + Vector3.up * 2.5f, "+MP", new Color(0.36f, 0.78f, 1f));
+                    OnFloatingDamage?.Invoke(SelfPosition + Vector3.up * 2.5f, "+MP", new Color(0.32f, 0.76f, 1f));
                     OnStatusMessage?.Invoke("Used MP potion");
                     return;
                 }
@@ -957,16 +1001,40 @@ namespace Elsaidy.Sro.World
                    s.Contains("speed") || s.Contains("guard");
         }
 
-        public static float GetSkillCastRange(string normGroup)
+        public float GetSkillCastRange(string normGroup)
         {
             if (IsSelfOrBuffSkill(normGroup)) return 0f;
+            if (!string.IsNullOrEmpty(normGroup) && _dbSkillRanges.TryGetValue(normGroup, out float dbRng) && dbRng > 0.5f)
+                return dbRng;
             string s = (normGroup ?? string.Empty).ToLowerInvariant();
             if (s.Contains("bow") || s.Contains("pacheon") || s.Contains("crossbow") ||
                 s.Contains("fire_wave") || s.Contains("light_nuke") || s.Contains("cold_nuke") ||
                 s.Contains("lion") || s.Contains("thunder") || s.Contains("bolt") || s.Contains("nuke") ||
-                s.Contains("wave") || s.Contains("meteor") || s.Contains("spear_throw"))
-                return 18f;
-            return 4.8f; // melee range gate for Bicheon / Heuksal / close skills
+                s.Contains("wave") || s.Contains("meteor") || s.Contains("spear_throw") ||
+                s.Contains("gigongsul") || s.Contains("wizard_") || s.Contains("warlock_"))
+                return 11.5f;
+            return 3.2f; // real vSRO melee range fallback
+        }
+
+        private async Task LoadRuntimeDataV42Async()
+        {
+            if (_runtimeDataLoaded || _cache == null) return;
+            _runtimeDataLoaded = true;
+            try
+            {
+                var dto = await _cache.LoadJsonAsync<RuntimeDataV42Dto>("data/vsro_runtime_data_v42.json");
+                if (dto?.skills != null)
+                {
+                    for (int i = 0; i < dto.skills.Length; i++)
+                    {
+                        var sk = dto.skills[i];
+                        if (sk != null && !string.IsNullOrEmpty(sk.g) && sk.r > 0f)
+                            _dbSkillRanges[sk.g] = sk.r;
+                    }
+                    Debug.Log($"[WorldManager] Loaded {_dbSkillRanges.Count} real SRO_VT_SHARD skill ranges from v42 pack");
+                }
+            }
+            catch { }
         }
 
         private void StepPendingCastAndDelayedVfx(float dt)
@@ -1034,10 +1102,9 @@ namespace Elsaidy.Sro.World
             var target = SelectedTarget;
             if (!isBuff)
             {
-                if (target == null || target.Dead || target.Hp <= 0 || target.Kind != "monster")
+                if (target == null || target.Dead || target.Hp <= 0 || (target.Kind != "monster" && !IsHostilePlayer(target)))
                 {
-                    target = FindNearestMonster(35f);
-                    if (target != null) SelectTarget(target.Id);
+                    target = TargetNearestHostile(25f);
                 }
                 if (target == null || target.Dead || target.Hp <= 0)
                 {
@@ -1954,17 +2021,19 @@ namespace Elsaidy.Sro.World
             PlayerPrefs.SetInt("elsaidy_gfx_q", GraphicsQuality);
             PlayerPrefs.Save();
             ApplyGraphicsQuality();
-            string lbl = GraphicsQuality == 0 ? "Low (30 FPS)" : GraphicsQuality == 1 ? "Medium (45 FPS)" : "High (60 FPS)";
+            string lbl = GraphicsQuality == 0 ? "Low (30 FPS • 65m)" : GraphicsQuality == 1 ? "Medium (60 FPS • 105m)" : "High (60 FPS • 150m)";
             OnStatusMessage?.Invoke($"Graphics: {lbl}");
             OnWorldStateChanged?.Invoke();
         }
 
         private void ApplyGraphicsQuality()
         {
-            int fps = GraphicsQuality == 0 ? 30 : GraphicsQuality == 1 ? 45 : 60;
-            float drawDist = GraphicsQuality == 0 ? 75f : GraphicsQuality == 1 ? 120f : 165f;
+            QualitySettings.vSyncCount = 0;
+            int fps = GraphicsQuality == 0 ? 30 : 60;
+            float drawDist = GraphicsQuality == 0 ? 65f : GraphicsQuality == 1 ? 105f : 150f;
             Application.targetFrameRate = fps;
             _janganLoader?.SetStaticLoadDistance(drawDist);
+            if (_vfx != null) _vfx.LowParticles = (GraphicsQuality == 0);
         }
 
         // Gate-aware Auto-Walk waypoints for Jangan City walls (avoids walking straight into city walls)
@@ -2137,6 +2206,10 @@ namespace Elsaidy.Sro.World
             SelfZerkOrbs = 0;
             ZerkActive = false;
             ZerkRemainingSec = 0f;
+            TracingEntityId = 0;
+            TracingName = string.Empty;
+            ActiveDuelOpponentId = 0;
+            DuelCountdownEndUnscaled = 0f;
             BankOpen = false;
             BankSlots.Clear();
             ActivePet = null;
@@ -2209,20 +2282,33 @@ namespace Elsaidy.Sro.World
 
         public void UseQuickHpPotion()
         {
-            if (!InWorld || _ws == null || InventoryBag == null) return;
+            if (!InWorld || _ws == null || InventoryBag == null || _hpPotCd > 0f) return;
             for (int i = 0; i < InventoryBag.Length; i++)
             {
                 var item = InventoryBag[i];
                 if (item != null && !string.IsNullOrEmpty(item.itemId) && item.itemId.StartsWith("hp_potion", StringComparison.OrdinalIgnoreCase))
                 {
+                    _hpPotCd = 0.8f;
                     _ws.SendInvUse(i);
                     _sfx?.PlayPotion();
-                    OnFloatingDamage?.Invoke(SelfPosition + Vector3.up * 2.5f, "+HP", new Color(0.38f, 1f, 0.56f));
+                    OnFloatingDamage?.Invoke(SelfPosition + Vector3.up * 2.5f, "+HP", new Color(0.30f, 1f, 0.48f));
                     OnStatusMessage?.Invoke("Used HP potion");
                     return;
                 }
             }
             OnStatusMessage?.Invoke("No HP potion in bag");
+        }
+
+        private void StepAlwaysOnAutoPot(float dt)
+        {
+            if (!InWorld || SelfDead || _ws == null || !_ws.IsConnected) return;
+            _autoPotAlwaysTimer -= dt;
+            if (_autoPotAlwaysTimer > 0f) return;
+            _autoPotAlwaysTimer = 0.35f;
+            if (AutoHpPotEnabled && AutoHpThreshold > 0 && _hpPotCd <= 0f && SelfMaxHp > 0 && ((float)SelfHp / SelfMaxHp) * 100f < AutoHpThreshold)
+                UseQuickHpPotion();
+            if (AutoMpPotEnabled && AutoMpThreshold > 0 && _mpPotCd <= 0f && SelfMaxMp > 0 && ((float)SelfMp / SelfMaxMp) * 100f < AutoMpThreshold)
+                UseQuickMpPotion();
         }
 
         public void UseBagSlot(int bagSlot)
@@ -2521,6 +2607,160 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        public void StartTracing(int entityId, string name)
+        {
+            if (entityId <= 0 || entityId == SelfEntityId) return;
+            TracingEntityId = entityId;
+            TracingName = string.IsNullOrEmpty(name) ? "Player" : name;
+            _traceSendTimer = 0f;
+            OnStatusMessage?.Invoke($"Tracing {TracingName}");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void StopTracing()
+        {
+            if (TracingEntityId == 0) return;
+            TracingEntityId = 0;
+            TracingName = string.Empty;
+            _ws?.SendMoveStop();
+            OnStatusMessage?.Invoke("Trace cancelled");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void StepTrace(float dt)
+        {
+            if (TracingEntityId == 0 || SelfDead || !InWorld || _ws == null || !_ws.IsConnected) return;
+            if (!_entities.TryGetValue(TracingEntityId, out var tgt) || tgt == null)
+            {
+                StopTracing();
+                return;
+            }
+            _traceSendTimer -= dt;
+            if (_traceSendTimer > 0f) return;
+            _traceSendTimer = 0.28f;
+            Vector3 diff = tgt.Position - SelfPosition;
+            diff.y = 0f;
+            float dist = diff.magnitude;
+            if (dist > 2.4f)
+            {
+                Vector3 goal = tgt.Position - (diff / dist) * 2.1f;
+                if (_janganLoader != null) goal = _janganLoader.ResolveSolidCollision(SelfPosition, goal, 0.45f);
+                _ws.SendMoveClick(goal.x, goal.z);
+            }
+        }
+
+        public bool IsHostilePlayer(WorldEntity e)
+        {
+            if (e == null || e.Kind != "player" || e.Id == SelfEntityId || e.Dead) return false;
+            if (ActiveDuelOpponentId != 0 && e.Id == ActiveDuelOpponentId) return true;
+            string c1 = (SelfCape ?? "none").ToLowerInvariant();
+            string c2 = (e.Cape ?? "none").ToLowerInvariant();
+            return c1 != "none" && c2 != "none" && c1 != c2;
+        }
+
+        public WorldEntity TargetNearestHostile(float maxRange = 25f)
+        {
+            if (!InWorld) return null;
+            WorldEntity best = null;
+            float bestSq = maxRange * maxRange;
+            foreach (var kv in _entities)
+            {
+                var e = kv.Value;
+                if (e == null || e.Dead || e.Id == SelfEntityId) continue;
+                if (e.Kind != "monster" && !IsHostilePlayer(e)) continue;
+                float dSq = (e.Position - SelfPosition).sqrMagnitude;
+                if (dSq < bestSq) { bestSq = dSq; best = e; }
+            }
+            if (best != null)
+            {
+                SelectTarget(best.Id);
+                OnStatusMessage?.Invoke($"Target: {best.Name}");
+            }
+            else
+            {
+                OnStatusMessage?.Invoke($"No hostile target within {maxRange:0}m");
+            }
+            return best;
+        }
+
+        public void SetPvpCape(string color)
+        {
+            string c = string.IsNullOrEmpty(color) ? "none" : color.ToLowerInvariant();
+            SelfCape = c;
+            _ws?.SendPvpCape(c);
+            OnStatusMessage?.Invoke(c == "none" ? "PvP Cape removed" : $"Equipped {char.ToUpperInvariant(c[0])}{c.Substring(1)} PvP Cape");
+            OnWorldStateChanged?.Invoke();
+        }
+
+        public void RequestDuel(int targetId) { _ws?.SendDuelRequest(targetId); }
+        public void RespondDuel(bool accept) { _ws?.SendDuelRespond(accept); }
+        public void CancelDuel() { _ws?.SendDuelCancel(); ActiveDuelOpponentId = 0; OnWorldStateChanged?.Invoke(); }
+        public void RequestInspect(int targetId) { _ws?.SendCharInspect(targetId); }
+
+        private void HandlePvpCapeUpdate(PvpCapeUpdateDto dto)
+        {
+            if (dto == null) return;
+            string cape = string.IsNullOrEmpty(dto.cape) ? "none" : dto.cape.ToLowerInvariant();
+            if (dto.id == SelfEntityId) SelfCape = cape;
+            if (_entities.TryGetValue(dto.id, out var ent))
+            {
+                ent.Cape = cape;
+                ApplyCapeAura(ent);
+            }
+            OnWorldStateChanged?.Invoke();
+        }
+
+        private void ApplyCapeAura(WorldEntity ent)
+        {
+            if (ent?.Root == null) return;
+            if (ent.CapeAuraGo != null) { Destroy(ent.CapeAuraGo); ent.CapeAuraGo = null; }
+            string c = (ent.Cape ?? "none").ToLowerInvariant();
+            if (c == "none" || string.IsNullOrEmpty(c)) return;
+            Color col = c == "red" ? new Color(1f, 0.22f, 0.22f, 0.50f)
+                : c == "blue" ? new Color(0.24f, 0.58f, 1f, 0.50f)
+                : c == "yellow" ? new Color(1f, 0.86f, 0.22f, 0.50f)
+                : new Color(0.28f, 0.28f, 0.34f, 0.58f);
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = "CapeAura";
+            go.transform.SetParent(ent.Root.transform, false);
+            go.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+            go.transform.localScale = new Vector3(1.1f, 0.04f, 1.1f);
+            var colC = go.GetComponent<Collider>(); if (colC != null) Destroy(colC);
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+            var mat = new Material(Shader.Find("Mobile/Particles/Additive") ?? Shader.Find("Sprites/Default"));
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", col);
+            if (mat.HasProperty("_Color")) mat.color = col;
+            mr.material = mat;
+            ent.CapeAuraGo = go;
+        }
+
+        private void HandleDuelIncoming(DuelIncomingDto dto) { OnDuelInviteReceived?.Invoke(dto); }
+        private void HandleDuelStart(DuelStartDto dto)
+        {
+            if (dto == null) return;
+            ActiveDuelOpponentId = dto.aId == SelfEntityId ? dto.bId : dto.aId;
+            DuelCountdownEndUnscaled = Time.unscaledTime + Mathf.Max(1f, dto.countdownMs / 1000f);
+            OnDuelStarted?.Invoke(dto);
+            OnWorldStateChanged?.Invoke();
+        }
+        private void HandleDuelEnd(DuelEndDto dto)
+        {
+            ActiveDuelOpponentId = 0;
+            DuelCountdownEndUnscaled = 0f;
+            OnDuelEnded?.Invoke(dto);
+            OnWorldStateChanged?.Invoke();
+        }
+        private void HandleDuelDeclined(DuelDeclinedDto dto)
+        {
+            OnStatusMessage?.Invoke($"{dto?.byName ?? "Player"} declined your Duel.");
+        }
+        private void HandleCharInspectData(InspectDataDto dto)
+        {
+            LastInspected = dto;
+            OnInspectReceived?.Invoke(dto);
+        }
+
         public void AttackCurrentOrNearest()
         {
             if (!InWorld || _ws == null || !_ws.IsConnected) return;
@@ -2533,20 +2773,44 @@ namespace Elsaidy.Sro.World
             }
 
             WorldEntity target = SelectedTarget;
-            if (target == null || target.Dead || target.Kind != "monster")
+            if (target == null || target.Dead || (target.Kind != "monster" && !IsHostilePlayer(target)))
             {
-                target = FindNearestMonster(35f);
-                if (target != null)
-                    SelectTarget(target.Id);
+                target = TargetNearestHostile(25f);
             }
 
             if (target == null)
             {
-                OnStatusMessage?.Invoke("No monster in range");
+                OnStatusMessage?.Invoke("No hostile target in range");
                 return;
             }
 
-            _ws.SendCombatAttack(target.Id);
+            // Auto-face target immediately
+            if (_entities.TryGetValue(SelfEntityId, out var se))
+            {
+                Vector3 d = target.Position - se.Position; d.y = 0f;
+                if (d.sqrMagnitude > 0.04f) se.RotY = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            }
+
+            float range = GetEquippedWeaponClass() == "bow" ? 11.5f : 3.2f;
+            float distXZ = Vector2.Distance(new Vector2(SelfPosition.x, SelfPosition.z), new Vector2(target.Position.x, target.Position.z));
+            if (distXZ > range + 0.35f)
+            {
+                Vector3 dest = target.Position;
+                if (_janganLoader != null) dest = _janganLoader.ResolveSolidCollision(SelfPosition, dest, 0.45f);
+                _ws.SendMoveClick(dest.x, dest.z);
+                OnStatusMessage?.Invoke($"Approaching {target.Name}...");
+                return;
+            }
+
+            if (target.Kind == "player")
+                _ws.SendPvpAttack(target.Id);
+            else
+                _ws.SendCombatAttack(target.Id);
+            if (_entities.TryGetValue(SelfEntityId, out var selfEnt) && Time.time >= selfEnt.SkillAnimLockUntil)
+            {
+                TriggerWeaponTrail(0.38f);
+                PlaySelfAttackCombo(selfEnt);
+            }
             OnStatusMessage?.Invoke($"Attacking {target.Name}");
         }
 
@@ -2739,7 +3003,8 @@ namespace Elsaidy.Sro.World
             OnStatusMessage?.Invoke($"Entered {ZoneName}");
             OnWorldStateChanged?.Invoke();
 
-            // Stream authentic Jangan 3D terrain & buildings from local cache in background
+            // Stream authentic Jangan/Donwhang 3D terrain & apply balanced per-zone lighting!
+            ApplyZoneLighting(ZoneId);
             if (_janganLoader != null && _janganLoader.SupportsZone(ZoneId))
             {
                 _ = _janganLoader.LoadZoneAsync(ZoneId, SelfPosition);
@@ -3266,6 +3531,11 @@ namespace Elsaidy.Sro.World
                 StallBoards[e.Id] = dto.stall;
             if (!string.IsNullOrEmpty(dto.guild))
                 e.GuildName = dto.guild;
+            if (!string.IsNullOrEmpty(dto.cape) && e.Cape != dto.cape)
+            {
+                e.Cape = dto.cape;
+                ApplyCapeAura(e);
+            }
             if (e.Kind == "ground_item" && !e.SoxPillarSpawned)
             {
                 string check = $"{dto.name} {dto.itemId} {dto.rarity}".ToLowerInvariant();
@@ -3305,7 +3575,8 @@ namespace Elsaidy.Sro.World
                 if (e.IsMoving && !hasStall)
                 {
                     Vector3 target = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
-                    Vector3 next = Vector3.MoveTowards(e.Position, target, e.MoveSpeed * dt);
+                    float moveStep = e.MoveSpeed * (e.Kind == "player" ? 1.30f : 1.0f) * dt;
+                    Vector3 next = Vector3.MoveTowards(e.Position, target, moveStep);
                     if (e.Id == SelfEntityId && _janganLoader != null)
                         next = _janganLoader.ResolveSolidCollision(e.Position, next, 0.45f);
                     float surfY = ResolveGroundY(next.x, next.z, e.Position.y);
@@ -3406,6 +3677,7 @@ namespace Elsaidy.Sro.World
             if (_stallMoveToastCooldown > 0f) _stallMoveToastCooldown -= dt;
             if (steering && !SelfDead)
             {
+                if (TracingEntityId != 0) StopTracing();
                 if (OwnStall != null)
                 {
                     if (_stallMoveToastCooldown <= 0f)
@@ -3973,48 +4245,70 @@ namespace Elsaidy.Sro.World
                 _mainCam = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            // Crisp daytime Silkroad sky, sunlight, ambient & atmospheric horizon fog
+            // Crisp daytime Silkroad sky (#5E7EA3), balanced sunlight, ambient & atmospheric horizon fog
             _mainCam.clearFlags = CameraClearFlags.SolidColor;
-            _mainCam.backgroundColor = new Color(0.48f, 0.68f, 0.88f, 1f);
+            _mainCam.backgroundColor = new Color(0.369f, 0.494f, 0.639f, 1f);
             _mainCam.nearClipPlane = 0.2f;
             _mainCam.farClipPlane = 600f;
             _mainCam.transform.position = new Vector3(0f, 10f, -16f);
             _mainCam.transform.LookAt(Vector3.zero);
 
             // Primary warm sunlight
-            var sun = FindObjectOfType<Light>();
-            if (sun == null)
+            _sunLight = FindObjectOfType<Light>();
+            if (_sunLight == null)
             {
                 var lightGo = new GameObject("Directional Light");
-                sun = lightGo.AddComponent<Light>();
-                sun.type = LightType.Directional;
+                _sunLight = lightGo.AddComponent<Light>();
+                _sunLight.type = LightType.Directional;
             }
-            sun.color = new Color(1.00f, 0.91f, 0.73f); // warm golden Silkroad sunlight (#FFE8BA)
-            sun.intensity = 1.32f;
-            sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
+            _sunLight.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
 
             // Second opposite-azimuth soft fill directional light so back sides are never pitch black
-            if (GameObject.Find("FillLight") == null)
+            var fillGoFound = GameObject.Find("FillLight");
+            if (fillGoFound == null)
             {
-                var fillGo = new GameObject("FillLight");
-                var fill = fillGo.AddComponent<Light>();
-                fill.type = LightType.Directional;
-                fill.color = new Color(0.84f, 0.90f, 1.00f);
-                fill.intensity = 0.62f;
-                fill.shadows = LightShadows.None;
-                fillGo.transform.rotation = Quaternion.Euler(25f, -135f, 0f);
+                fillGoFound = new GameObject("FillLight");
+                _fillLight = fillGoFound.AddComponent<Light>();
+                _fillLight.type = LightType.Directional;
+                _fillLight.color = new Color(0.84f, 0.90f, 1.00f);
+                _fillLight.intensity = 0.50f;
+                _fillLight.shadows = LightShadows.None;
+                fillGoFound.transform.rotation = Quaternion.Euler(25f, -135f, 0f);
             }
+            else _fillLight = fillGoFound.GetComponent<Light>();
 
-            // 360-degree Trilight ambient lighting (bright sky, warm Silkroad equator, soft ground bounce)
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.76f, 0.81f, 0.90f);
-            RenderSettings.ambientEquatorColor = new Color(0.74f, 0.70f, 0.62f);
-            RenderSettings.ambientGroundColor = new Color(0.56f, 0.51f, 0.43f);
+            ApplyZoneLighting("jangan_province");
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.87f, 0.81f, 0.66f);
+            RenderSettings.fogColor = new Color(0.82f, 0.77f, 0.64f);
             RenderSettings.fogStartDistance = 75f;
             RenderSettings.fogEndDistance = 195f;
+        }
+
+        private void ApplyZoneLighting(string zoneId)
+        {
+            bool isDw = !string.IsNullOrEmpty(zoneId) && zoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (_sunLight != null)
+            {
+                _sunLight.color = isDw ? new Color(1.00f, 0.878f, 0.659f) : new Color(1.00f, 0.941f, 0.816f); // #FFE0A8 DW / #FFF0D0 JG
+                _sunLight.intensity = isDw ? 0.88f : 1.05f;
+            }
+            if (_fillLight != null) _fillLight.intensity = isDw ? 0.40f : 0.52f;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            if (isDw)
+            {
+                RenderSettings.ambientSkyColor = new Color(0.541f, 0.588f, 0.659f);     // #8A96A8
+                RenderSettings.ambientEquatorColor = new Color(0.690f, 0.580f, 0.408f); // #B09468
+                RenderSettings.ambientGroundColor = new Color(0.431f, 0.337f, 0.220f);  // #6E5638
+                RenderSettings.fogColor = new Color(0.78f, 0.69f, 0.53f);
+            }
+            else
+            {
+                RenderSettings.ambientSkyColor = new Color(0.72f, 0.78f, 0.88f);
+                RenderSettings.ambientEquatorColor = new Color(0.68f, 0.66f, 0.60f);
+                RenderSettings.ambientGroundColor = new Color(0.50f, 0.46f, 0.39f);
+                RenderSettings.fogColor = new Color(0.84f, 0.80f, 0.68f);
+            }
         }
 
         private void EnsureAudioAndVfx()
@@ -4369,8 +4663,8 @@ namespace Elsaidy.Sro.World
                     float rad = _lobbyOrbitYawDeg * Mathf.Deg2Rad;
                     Vector3 radial = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                     Vector3 rightPerp = new Vector3(radial.z, 0f, -radial.x);
-                    Vector3 pivot = LobbyPlazaAnchor + rightPerp * 2.8f + Vector3.up * 3.1f;
-                    Vector3 camPos = LobbyPlazaAnchor + radial * 25.5f + rightPerp * 2.8f + Vector3.up * 7.8f;
+                    Vector3 pivot = LobbyPlazaAnchor + rightPerp * 2.8f + Vector3.up * 3.8f;
+                    Vector3 camPos = LobbyPlazaAnchor + radial * 25.5f + rightPerp * 2.8f + Vector3.up * 6.2f;
                     float gy = _janganLoader != null && _janganLoader.HasHeights ? _janganLoader.SampleHeight(camPos.x, camPos.z) : LobbyPlazaAnchor.y;
                     camPos.y = Mathf.Max(camPos.y, gy + 2.4f);
                     _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, camPos, Mathf.Clamp01(dt * 2.5f));
@@ -4401,7 +4695,7 @@ namespace Elsaidy.Sro.World
                 float dist = dir.magnitude;
                 if (dist > 0.5f)
                 {
-                    int hits = Physics.SphereCastNonAlloc(wPivot, 0.38f, dir / dist, _camHits, dist);
+                    int hits = Physics.SphereCastNonAlloc(wPivot, 0.35f, dir / dist, _camHits, dist);
                     float bestDist = dist;
                     for (int i = 0; i < hits; i++)
                     {

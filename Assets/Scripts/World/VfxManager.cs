@@ -110,6 +110,7 @@ namespace Elsaidy.Sro.World
         private Transform _zerkTarget;
         private Camera _followCam;
         public bool HideOtherPlayersVfx { get; set; }
+        public bool LowParticles { get; set; }
 
         private struct ActiveFxMesh
         {
@@ -401,7 +402,7 @@ namespace Elsaidy.Sro.World
             if (cam != null)
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = new Color(0.76f, 0.78f, 0.74f, 1f);
+                cam.backgroundColor = new Color(0.369f, 0.494f, 0.639f, 1f); // #5E7EA3 crisp Silkroad sky (zero white flash)
             }
 
             _skyDome = new GameObject("[SilkroadSkyDome]");
@@ -709,57 +710,59 @@ namespace Elsaidy.Sro.World
             {
                 case "SlashArc":
                     SpawnFxMesh("Vfx_SlashArc1", GetArcRibbonMesh(), casterPos + Vector3.up * 1.15f,
-                        lookRot * Quaternion.Euler(14f, 0f, -18f), TexSlashArc, true, new Color(tint.r, tint.g, tint.b, 0.96f),
-                        0.40f, new Vector3(0.7f, 0.7f, 0.7f), new Vector3(1.55f, 1.35f, 1.55f), new Vector3(0f, 360f, 0f), Vector3.zero, 0.12f);
-                    SpawnFxMesh("Vfx_SlashArc2", GetArcRibbonMesh(), casterPos + Vector3.up * 1.35f,
-                        lookRot * Quaternion.Euler(-16f, -35f, 20f), TexBladeWave, true, new Color(1f, 0.92f, 0.65f, 0.86f),
-                        0.34f, new Vector3(0.55f, 0.6f, 0.55f), new Vector3(1.35f, 1.2f, 1.35f), new Vector3(0f, -420f, 0f), Vector3.zero, 0.10f);
-                    SpawnBurst("SlashSparks", targetPos + Vector3.up * 1.1f, TexSpark, true, tint, 14, 4.4f, 0.36f, 0.48f, 0.7f);
+                        lookRot * Quaternion.Euler(14f, 0f, -18f), TexSlashArc, true, new Color(tint.r, tint.g, tint.b, 0.94f),
+                        0.36f, new Vector3(0.62f, 0.62f, 0.62f), new Vector3(1.28f, 1.12f, 1.28f), new Vector3(0f, 360f, 0f), Vector3.zero, 0.12f);
+                    SpawnFxMesh("Vfx_SlashArc2", GetArcRibbonMesh(), casterPos + Vector3.up * 1.32f,
+                        lookRot * Quaternion.Euler(-16f, -35f, 20f), TexBladeWave, true, new Color(1f, 0.90f, 0.60f, 0.84f),
+                        0.30f, new Vector3(0.50f, 0.52f, 0.50f), new Vector3(1.12f, 1.02f, 1.12f), new Vector3(0f, -420f, 0f), Vector3.zero, 0.10f);
+                    SpawnBurst("SlashSparks", targetPos + Vector3.up * 1.1f, TexSpark, true, tint, 12, 4.2f, 0.34f, 0.42f, 0.65f);
                     break;
 
                 case "LightningBolt":
+                    // Run #42: Narrow jagged electric cyan-blue bolt (0.22m-0.40m core, NEVER a giant white wall!)
                     SpawnFxMesh("Vfx_BoltMain", GetCrossedBeamMesh(), targetPos, Quaternion.Euler(0f, 22f, 0f),
-                        TexLightningBolt, true, new Color(0.72f, 0.92f, 1f, 1f), 0.42f,
-                        new Vector3(1.1f, 11.5f, 1.1f), new Vector3(2.4f, 11.5f, 2.4f), new Vector3(0f, 180f, 0f), Vector3.zero, 0.06f);
+                        TexLightningBolt, true, new Color(0.22f, 0.71f, 1.00f, 0.96f), 0.38f,
+                        new Vector3(0.22f, 11.5f, 0.22f), new Vector3(0.40f, 11.5f, 0.40f), new Vector3(0f, 210f, 0f), Vector3.zero, 0.06f);
                     SpawnFxMesh("Vfx_BoltArc", GetCrossedBeamMesh(), targetPos, Quaternion.Euler(0f, 67f, 0f),
-                        TexLightningYellow, true, new Color(tint.r, tint.g, tint.b, 0.92f), 0.36f,
-                        new Vector3(0.85f, 8.5f, 0.85f), new Vector3(1.9f, 8.5f, 1.9f), new Vector3(0f, -260f, 0f), Vector3.zero, 0.08f);
-                    SpawnBurst("BoltSparks", targetPos + Vector3.up * 0.45f, TexLightningArc, true, new Color(0.68f, 0.92f, 1f, 1f), 20, 5.2f, 0.45f, 0.68f, 0.8f);
+                        TexLightningArc, true, new Color(0.22f, 0.71f, 1.00f, 0.88f), 0.32f,
+                        new Vector3(0.18f, 9.0f, 0.18f), new Vector3(0.34f, 9.0f, 0.34f), new Vector3(0f, -260f, 0f), Vector3.zero, 0.08f);
+                    SpawnBurst("BoltSparks", targetPos + Vector3.up * 0.45f, TexLightningArc, true, new Color(0.22f, 0.71f, 1.00f, 0.96f), 16, 4.8f, 0.40f, 0.44f, 0.75f);
                     break;
 
                 case "FirePillar":
+                    // Deep orange-red rising fiery column
                     SpawnFxMesh("Vfx_FireCol", GetCrossedBeamMesh(), targetPos, Quaternion.identity,
-                        TexFireColumn, true, new Color(1f, 0.56f, 0.16f, 0.96f), 0.68f,
-                        new Vector3(1.25f, 1.4f, 1.25f), new Vector3(2.35f, 6.8f, 2.35f), new Vector3(0f, 220f, 0f), new Vector3(0f, 0.8f, 0f), 0.12f);
+                        TexFireColumn, true, new Color(1.00f, 0.26f, 0.06f, 0.92f), 0.64f,
+                        new Vector3(0.85f, 1.2f, 0.85f), new Vector3(1.55f, 5.8f, 1.55f), new Vector3(0f, 220f, 0f), new Vector3(0f, 0.8f, 0f), 0.12f);
                     SpawnFxMesh("Vfx_FireCore", GetCrossedBeamMesh(), targetPos, Quaternion.Euler(0f, 45f, 0f),
-                        TexFireMirage, true, new Color(1f, 0.84f, 0.36f, 0.88f), 0.54f,
-                        new Vector3(0.8f, 0.9f, 0.8f), new Vector3(1.75f, 5.2f, 1.75f), new Vector3(0f, -280f, 0f), new Vector3(0f, 1.2f, 0f), 0.10f);
-                    SpawnBurst("FireEmbers", targetPos + Vector3.up * 0.6f, TexFireEmber, true, tint, 22, 4.2f, 0.72f, 0.62f, 1.1f);
+                        TexFireMirage, true, new Color(1.00f, 0.46f, 0.10f, 0.84f), 0.50f,
+                        new Vector3(0.55f, 0.8f, 0.55f), new Vector3(1.15f, 4.4f, 1.15f), new Vector3(0f, -280f, 0f), new Vector3(0f, 1.2f, 0f), 0.10f);
+                    SpawnBurst("FireEmbers", targetPos + Vector3.up * 0.6f, TexFireEmber, true, new Color(1f, 0.34f, 0.08f, 0.94f), 18, 3.8f, 0.68f, 0.48f, 1.0f);
                     break;
 
                 case "IceShards":
                     for (int i = 0; i < 6; i++)
                     {
                         float a = i * 60f * Mathf.Deg2Rad;
-                        Vector3 off = new Vector3(Mathf.Cos(a) * 0.85f, 0f, Mathf.Sin(a) * 0.85f);
+                        Vector3 off = new Vector3(Mathf.Cos(a) * 0.75f, 0f, Mathf.Sin(a) * 0.75f);
                         Quaternion tilt = Quaternion.Euler(Mathf.Sin(a) * 24f, i * 60f, -Mathf.Cos(a) * 24f);
                         SpawnFxMesh($"Vfx_IceSpike_{i}", GetSpikeMesh(), targetPos + off, tilt,
-                            TexIceSpike, true, new Color(0.55f, 0.90f, 1f, 0.92f), 0.72f,
-                            new Vector3(0.65f, 0.15f, 0.65f), new Vector3(1.15f, 1.65f, 1.15f), Vector3.zero, Vector3.zero, 0.12f);
+                            TexIceSpike, true, new Color(0.24f, 0.84f, 1f, 0.90f), 0.68f,
+                            new Vector3(0.52f, 0.14f, 0.52f), new Vector3(0.95f, 1.45f, 0.95f), Vector3.zero, Vector3.zero, 0.12f);
                     }
-                    SpawnBurst("IceMist", targetPos + Vector3.up * 0.7f, TexIceSmoke, false, new Color(0.68f, 0.92f, 1f, 0.72f), 16, 2.8f, 0.85f, 1.05f, 1.2f);
-                    SpawnBurst("IceCrystals", targetPos + Vector3.up * 0.9f, TexIceShard, true, tint, 14, 4.5f, 0.56f, 0.45f, 0.9f);
+                    SpawnBurst("IceMist", targetPos + Vector3.up * 0.7f, TexIceSmoke, false, new Color(0.42f, 0.88f, 1f, 0.56f), 14, 2.5f, 0.78f, 0.88f, 1.1f);
+                    SpawnBurst("IceCrystals", targetPos + Vector3.up * 0.9f, TexIceShard, true, new Color(0.32f, 0.86f, 1f, 0.94f), 12, 4.2f, 0.52f, 0.38f, 0.85f);
                     break;
 
                 case "ShieldDome":
-                    // Translucent 3D curved dome hugging the character body (ZERO flat white floor disc!)
+                    // Translucent 3D curved dome (alpha 0.36, range 0.32-0.42) hugging the character body
                     SpawnFxMesh("Vfx_ShieldDome", GetHemisphereDomeMesh(), casterPos + Vector3.up * 0.1f, Quaternion.identity,
-                        TexShieldDome, true, new Color(tint.r, tint.g, tint.b, 0.72f), 1.05f,
-                        new Vector3(0.95f, 0.95f, 0.95f), new Vector3(1.58f, 1.50f, 1.58f), new Vector3(0f, 95f, 0f), Vector3.zero, 0.18f);
+                        TexShieldDome, false, new Color(tint.r, tint.g, tint.b, 0.36f), 0.98f,
+                        new Vector3(0.92f, 0.92f, 0.92f), new Vector3(1.42f, 1.38f, 1.42f), new Vector3(0f, 95f, 0f), Vector3.zero, 0.18f);
                     SpawnFxMesh("Vfx_ShieldRune", GetCrossedBeamMesh(), casterPos + Vector3.up * 0.25f, Quaternion.identity,
-                        TexShieldRune, true, new Color(tint.r, tint.g, tint.b, 0.64f), 0.88f,
-                        new Vector3(1.5f, 1.8f, 1.5f), new Vector3(2.1f, 2.5f, 2.1f), new Vector3(0f, -150f, 0f), Vector3.zero, 0.16f);
-                    SpawnBurst("ShieldSparks", casterPos + Vector3.up * 1.1f, TexSpark, true, tint, 12, 2.2f, 0.65f, 0.36f, 1.0f);
+                        TexShieldRune, true, new Color(tint.r, tint.g, tint.b, 0.38f), 0.82f,
+                        new Vector3(1.25f, 1.6f, 1.25f), new Vector3(1.75f, 2.1f, 1.75f), new Vector3(0f, -150f, 0f), Vector3.zero, 0.16f);
+                    SpawnBurst("ShieldSparks", casterPos + Vector3.up * 1.1f, TexSpark, true, tint, 10, 2.0f, 0.58f, 0.30f, 0.9f);
                     break;
 
                 case "WindRibbon":
@@ -864,6 +867,7 @@ namespace Elsaidy.Sro.World
         private void SpawnBurst(string name, Vector3 pos, string texPath, bool additive, Color col,
             int count, float speed, float life, float size, float destroyAfter)
         {
+            if (LowParticles) count = Mathf.Max(4, count / 2);
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.transform.position = pos;

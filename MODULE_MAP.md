@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #41** (`2026-12-26`)
+> Last updated: **Run #42** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -33,7 +33,7 @@
 
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
-| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v19 (`jangan_full_v5` + deltas `v31..v41`, **`vsro_combat_vfx_donwhang_v41.zip`** `731.1 KB` / `107` files `required:true`, `vsro_full_particles_v40.zip` `required:true`, clean `vsro_clean_media_p1/p2_v40b.zip` `required:false`, stamp `vsro_combat_vfx_donwhang_v41.done`) | **LOCKED** |
+| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v20 (`jangan_full_v5` + deltas `v31..v42`, **`vsro_core_systems_v42.zip`** `14.7 KB` / `7` files `required:true` stamp `vsro_core_systems_v42.done`, `vsro_combat_vfx_donwhang_v41.zip` `731.1 KB`, `vsro_full_particles_v40.zip`, clean `vsro_clean_media_p1/p2_v40b.zip` `required:false`) | **LOCKED** |
 | **World Streaming, Collisions & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Exact JG+DW 102-tile palettes (`donwhang_palette.json`), solid 2D OBB spatial grid (`jangan/donwhang_colliders_v41.json`, `740 + 671` boxes, `ResolveSolidCollision` slide + `PushOutIfInsideObstacle`), non-convex `WalkableSurface` bridges (`_brid`/`_brg`/`ferry`/`enter`) | **LOCKED** |
 | **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `SkillAnimLockUntil` lock (prevents hit-echo/idle/run clobbering skill anims), `CrossFade(0.08f)`, collision-slide movement, dynamic zone banners/music, golden sunlight (`#FFE8BA`) + fog (`75–195m`), Login camera pullback (`r=25.5m`, `+2.8m`), `ContactShadow` quads | **LOCKED** |
 | **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | Suppresses back pole/flag clip on wing dresses, custom-rig `wing.glb` → `Bip01 Spine1`, `RefreshEquipment()` live preview update | **LOCKED** |
@@ -60,6 +60,7 @@
 | **5×4 Menu, Macro, Settings, NPC** | `Assets/Scripts/UI/RuntimeSromPanels.cs`, `RuntimeModals.cs` | `ui/sro_menu/*`, `v32_ico_*`, `v36_*` | Central launcher for all modals | **LOCKED** |
 | **2-Side 4×8 Storage, Pets, Uniques, Death** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | Dual `4×8` icon grids (Bag\|Storage), drag deposit/withdraw/reorder, `+1M`/`-1M`/`ALL IN` Gold bar | Live server WS handlers | **LOCKED** |
 | **Guild, Party HUD, Trade, Stall, Quests** | `Assets/Scripts/UI/RuntimeSocialModals.cs` | `v32_ico_*`, `v35_stall_*`, `data/quests_catalog_all.json` | Left-edge Party HP/MP strip strictly below Hero+Pet | **LOCKED** |
+| **Player Actions, Inspect, PvP Cape & 1v1 Duel** | `Assets/Scripts/UI/RuntimePvpModals.cs`, server `sistem_pvp.js` | `ui/sro_pvp/frpvp_*.png`, `data/vsro_runtime_data_v42.json` (`542` skills / `22` potions from `SRO_VT_SHARD`) | `[EXG][TRACE][PARTY][PM][INSPECT][DUEL]`, registers `"cape"` via `RegisterActionBarHook` | **LOCKED** |
 
 ---
 

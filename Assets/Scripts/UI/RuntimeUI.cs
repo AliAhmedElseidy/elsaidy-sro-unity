@@ -395,6 +395,8 @@ namespace Elsaidy.Sro.UI
         private readonly List<Image> _skillWheelRings = new List<Image>();
         private Text _hpPotQtyText;
         private Text _mpPotQtyText;
+        private Text _hpPotCdText;
+        private Text _mpPotCdText;
         private int _activeHotbarPage;
         private readonly string[,] _hotbarSlots = new string[4, 8];
         private readonly Image[] _pageTabBgs = new Image[4];
@@ -567,6 +569,7 @@ namespace Elsaidy.Sro.UI
                 };
             }
             BuildSocialModals();
+            BuildPvpModals();
 
             LoadLobbyArtAsync();
             SilkroadTheme.LoadMediaPk2SpritesAsync(_cache, ApplyMediaPk2Skins);
@@ -696,6 +699,7 @@ namespace Elsaidy.Sro.UI
 
             UpdateSystemsOverlays();
             UpdateSocialOverlays();
+            UpdatePvpOverlays();
             TickAutoReconnect(dt);
 
             if (_hudPanel != null && _hudPanel.activeSelf)
@@ -1670,11 +1674,15 @@ namespace Elsaidy.Sro.UI
                 "icons/sro_item_hp_potion_02.png", () => _world.UseQuickHpPotion(), false, 8, out _, out _, true);
             _hpPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[0] - 0.004f, potCy - cHh, colX[0] + cHw, potCy - 0.010f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
             SilkroadTheme.ApplyHudTextStyle(_hpPotQtyText, true);
+            _hpPotCdText = CreateNormText(_dynamicHudRoot, string.Empty, colX[0] - cHw, potCy - cHh, colX[0] + cHw, potCy + cHh, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(_hpPotCdText, true);
 
             CreateVividCircleButton(_staticHudRoot, "BtnMpPot", "MP", colX[1] - cHw, potCy - cHh, colX[1] + cHw, potCy + cHh,
                 "icons/sro_item_mp_potion_02.png", () => _world.UseQuickMpPotion(), false, 8, out _, out _, true);
             _mpPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[1] - 0.004f, potCy - cHh, colX[1] + cHw, potCy - 0.010f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
             SilkroadTheme.ApplyHudTextStyle(_mpPotQtyText, true);
+            _mpPotCdText = CreateNormText(_dynamicHudRoot, string.Empty, colX[1] - cHw, potCy - cHh, colX[1] + cHw, potCy + cHh, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(_mpPotCdText, true);
 
             CreateVividCircleButton(_staticHudRoot, "BtnPillPot", "PILL", colX[2] - cHw, potCy - cHh, colX[2] + cHw, potCy + cHh,
                 "icons/sro_item_pill_universal_01.png", () => _world.UseQuickUniversalPill(), false, 7, out _, out _, true);
@@ -1722,6 +1730,10 @@ namespace Elsaidy.Sro.UI
             _vividGoldRimImgs.Add(_zerkBtnRing);
             _zerkBtnText = CreateNormText(zerkGo.transform, "0/5", 0.10f, 0.14f, 0.90f, 0.86f, 8, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
             SilkroadTheme.ApplyHudTextStyle(_zerkBtnText, true);
+
+            // Run #42: Compact Target Assist button near attack cluster (nearest hostile mob or PvP player within 25m)
+            CreateVividCircleButton(_staticHudRoot, "BtnTargetAssist", "TGT", 0.880f, 0.412f, 0.934f, 0.506f,
+                "ui/sro_menu/menu_npc.png", () => _world.TargetNearestHostile(25f), true, 8, out _, out _, true);
 
             // Big circular crossed-swords Basic Attack button in bottom-right corner
             var atkBtn = CreateVividCircleButton(_staticHudRoot, "AttackButton", "ATK", 0.868f, 0.024f, 0.980f, 0.194f,
@@ -2257,6 +2269,16 @@ namespace Elsaidy.Sro.UI
                     _lastSlotCdTenths[s] = tenths;
                     _skillSlotCds[s].text = rem >= 10f ? $"{Mathf.CeilToInt(rem)}" : (rem > 0.05f ? $"{rem:0.0}" : string.Empty);
                 }
+            }
+            if (_hpPotCdText != null)
+            {
+                float hc = _world.HpPotCooldownRemaining;
+                _hpPotCdText.text = hc > 0.05f ? $"{hc:0.0}" : string.Empty;
+            }
+            if (_mpPotCdText != null)
+            {
+                float mc = _world.MpPotCooldownRemaining;
+                _mpPotCdText.text = mc > 0.05f ? $"{mc:0.0}" : string.Empty;
             }
         }
 
@@ -3629,8 +3651,13 @@ namespace Elsaidy.Sro.UI
                 var np = _nameplates[slot];
                 np.Rt.anchoredPosition = lp;
                 string dispName = e.Name;
-                if (e.Kind == "player" && !string.IsNullOrEmpty(e.GuildName))
-                    dispName = $"<color=#FFD770>[{e.GuildName}]</color> {e.Name}";
+                if (e.Kind == "player")
+                {
+                    string capeHex = e.Cape == "red" ? "#FF4444" : e.Cape == "blue" ? "#4499FF" : e.Cape == "yellow" ? "#FFE044" : e.Cape == "black" ? "#A8B0C0" : null;
+                    string capeTag = capeHex != null ? $"<color={capeHex}>[{e.Cape.ToUpperInvariant()}]</color> " : string.Empty;
+                    string gTag = !string.IsNullOrEmpty(e.GuildName) ? $"<color=#FFD770>[{e.GuildName}]</color> " : string.Empty;
+                    dispName = $"{capeTag}{gTag}{e.Name}";
+                }
                 else if ((e.Kind == "pet" || e.Kind == "gpet" || e.Kind == "cos") && !string.IsNullOrEmpty(e.GuildName))
                     dispName = $"{e.Name}\n<color=#b6c2d2><{e.GuildName}></color>";
                 if (_lastNameplateTexts[slot] != dispName)

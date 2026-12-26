@@ -50,6 +50,8 @@ namespace Elsaidy.Sro.Core
             _instance = this;
             Application.runInBackground = true;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
 
             try { EnsureEventSystem(); }
             catch (System.Exception ex) { Debug.LogError($"[GameBootstrap] EventSystem init failed: {ex.Message}"); }

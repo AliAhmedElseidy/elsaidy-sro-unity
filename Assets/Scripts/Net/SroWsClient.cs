@@ -79,6 +79,19 @@ namespace Elsaidy.Sro.Net
     }
 
     [Serializable]
+    public class PvpCapeUpdateDto { public int id; public string cape; }
+    [Serializable]
+    public class DuelIncomingDto { public int fromId; public string fromName; public int fromLevel; }
+    [Serializable]
+    public class DuelStartDto { public int aId; public int bId; public string aName; public string bName; public int countdownMs; }
+    [Serializable]
+    public class DuelEndDto { public int winnerId; public string winnerName; public int loserId; public string loserName; public string reason; }
+    [Serializable]
+    public class DuelDeclinedDto { public string byName; }
+    [Serializable]
+    public class InspectDataDto { public int id; public string name; public int level; public string guild; public string cape; public string style; public string gender; public EquipSlotsDto equip; }
+
+    [Serializable]
     public class ChatRecvDto
     {
         public string ch;
@@ -428,6 +441,7 @@ namespace Elsaidy.Sro.Net
         public MovingDto moving;
         public MountInfoDto mount;
         public string guild;
+        public string cape;
         public StallBadgeDto stall;
     }
 
@@ -1126,6 +1140,13 @@ namespace Elsaidy.Sro.Net
         public event Action<QuestCatalogDto> OnQuestCatalog;
         public event Action<QuestStateListDto> OnQuestState;
         public event Action<QuestProgressDto> OnQuestProgress;
+        // Run #42: PvP Cape, 1v1 Duel & Character Inspect
+        public event Action<PvpCapeUpdateDto> OnPvpCapeUpdate;
+        public event Action<DuelIncomingDto> OnDuelIncoming;
+        public event Action<DuelStartDto> OnDuelStart;
+        public event Action<DuelEndDto> OnDuelEnd;
+        public event Action<DuelDeclinedDto> OnDuelDeclined;
+        public event Action<InspectDataDto> OnCharInspectData;
 
         private void Update()
         {
@@ -1529,6 +1550,21 @@ namespace Elsaidy.Sro.Net
         public int SendTradeConfirm(int rev) =>
             SendEnvelope("trade.confirm", $"{{\"rev\":{Math.Max(0, rev)}}}");
         public int SendTradeCancel() => SendEnvelope("trade.cancel", "{}");
+
+        // =================== Run #42: PvP Cape, 1v1 Duel & Inspect (sistem_pvp.js) ===================
+        public int SendPvpCape(string color) =>
+            SendEnvelope("pvp.cape", $"{{\"color\":\"{EscapeJsonString(color ?? "none")}\"}}");
+        public int SendDuelRequest(int targetEntityId) =>
+            SendEnvelope("duel.request", $"{{\"targetId\":{targetEntityId}}}");
+        public int SendDuelRespond(bool accept) =>
+            SendEnvelope("duel.respond", $"{{\"accept\":{(accept ? "true" : "false")}}}");
+        public int SendDuelCancel() => SendEnvelope("duel.cancel", "{}");
+        public int SendCharInspect(int targetEntityId) =>
+            SendEnvelope("char.inspect", $"{{\"targetId\":{targetEntityId}}}");
+        public int SendPvpAttack(int targetEntityId, string skillId = null) =>
+            string.IsNullOrEmpty(skillId)
+                ? SendEnvelope("pvp.attack", $"{{\"targetId\":{targetEntityId}}}")
+                : SendEnvelope("pvp.attack", $"{{\"targetId\":{targetEntityId},\"skillId\":\"{EscapeJsonString(skillId)}\"}}");
 
         // =================== Run #33: Stall (sistem_tezgah.js) ===================
         public int SendStallOpen(string title, string notice, int color, string itemsJsonArray) =>
@@ -1960,6 +1996,42 @@ namespace Elsaidy.Sro.Net
                 {
                     var dto = SafeFromJson<TradeCloseDto>(dJson);
                     if (dto != null) OnTradeClose?.Invoke(dto);
+                    break;
+                }
+                case "pvp.capeUpdate":
+                {
+                    var dto = SafeFromJson<PvpCapeUpdateDto>(dJson);
+                    if (dto != null) OnPvpCapeUpdate?.Invoke(dto);
+                    break;
+                }
+                case "duel.incoming":
+                {
+                    var dto = SafeFromJson<DuelIncomingDto>(dJson);
+                    if (dto != null) OnDuelIncoming?.Invoke(dto);
+                    break;
+                }
+                case "duel.start":
+                {
+                    var dto = SafeFromJson<DuelStartDto>(dJson);
+                    if (dto != null) OnDuelStart?.Invoke(dto);
+                    break;
+                }
+                case "duel.end":
+                {
+                    var dto = SafeFromJson<DuelEndDto>(dJson);
+                    if (dto != null) OnDuelEnd?.Invoke(dto);
+                    break;
+                }
+                case "duel.declined":
+                {
+                    var dto = SafeFromJson<DuelDeclinedDto>(dJson);
+                    if (dto != null) OnDuelDeclined?.Invoke(dto);
+                    break;
+                }
+                case "char.inspectData":
+                {
+                    var dto = SafeFromJson<InspectDataDto>(dJson);
+                    if (dto != null) OnCharInspectData?.Invoke(dto);
                     break;
                 }
                 case "stall.own":

@@ -1,6 +1,23 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #41** (`2026-12-26`)
+> Last updated: **Run #42** (`2026-12-26`)
+>
+> **Run #42 Summary (`packs.json` v20 — `SRO_VT_SHARD` Data Bridge, Camera/Lighting/60 FPS, Regen/Auto-Pot, Player Actions, Exchange, Party, Inspect, PvP Cape & 1v1 Duel):**
+> - **CDN Pack `vsro_core_systems_v42.zip`** (`required: true`, `stamp: vsro_core_systems_v42.done`, `7` files, **`15,006` B / `14.7 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v42_core_systems.py`):
+>   - `data/vsro_runtime_data_v42.json` (`43.2 KB`): **`3,916` `_RefSkill` rows → `542` skill groups** + **`22` potion recovery rows** extracted directly from live `SRO_VT_SHARD`.
+>   - `ui/sro_pvp/frpvp_{red,blue,yellow,gray,black,frame01}.png`: authentic Joymax `Media/interface/frpvp/` PvP Cape icons.
+> - **Server Patches (backups `.bak_v42`, restarted `pm2 sro-mobile`, `SQL -> bagli`, `0` errors):**
+>   - New `/opt/sro-mobile/app/server/sistem_pvp.js`: `pvp.cape`/`pvp.capeUpdate`, `duel.request`/`respond`/`cancel`/`incoming`/`sent`/`start`/`end`/`declined`, `char.inspect`/`char.inspectData`, `pvp.attack` + PvP interception on `combat.attack`/`skill.cast` (town safe-zone protection, 3s countdown protection, KO stops at `1 HP` & restores full HP/MP, 0 item loss, disconnect cleanup).
+>   - `gameloop.js` (`#yenilenme`): natural HP/MP regen every `2.5s` (`2.5%` standing / `6%` sitting), broadcasts `vitals.update` whenever not full & alive.
+>   - `sistem_envanter.js`: independent `0.8s` cooldown for `hp`/`mp`/`vigor`/`pill` potions + `vitals.update` emission (no `ERR_BUSY` in combat/walking).
+>   - `world.js`: broadcasts `cape` in `#varlikPayload` when equipped. `server.js`: dispatches `PVP.handleMessage` and `PVP.onDisconnect`.
+> - **Unity Client Polish & Systems:**
+>   - `GameBootstrap.cs` & `WorldManager.cs`: `vSyncCount = 0`, `Application.targetFrameRate = 60` (`30` on Low), `1.30x` brisk move speed, Graphics presets Low (`30 FPS / 65m / 50% FX`), Medium (`60 FPS / 105m / Full`), High (`60 FPS / 150m / Full`), plus restored `"Hide Other Players' VFX (Anti-Lag)"` and Auto-Pot HP/MP cycles (`PlayerPrefs`) in Settings → Graphics.
+>   - `JanganWorldLoader.cs`: static prop shadow casting/receiving disabled; `LatestDeltaStampName = "vsro_core_systems_v42.done"`; clears trace/duel state in `ClearWorld`.
+>   - `VfxManager.cs` & `WorldManager.cs`: sky `#5E7EA3`, `LoginOrbit` `y=6.2f lookAt=3.8f`, camera `SphereCast` `0.35f`, balanced JG (`1.05f #FFF0D0`) / DW (`0.88f #FFE0A8`) lighting + warm desert ambient, narrowed `LightningBolt` (`0.22–0.40m` `#38B6FF`), deep orange-red `FirePillar`, crisp cyan `IceShards`, tight `SlashArc`, translucent `ShieldDome` (`alpha 0.36f`), `LowParticles` halving bursts.
+>   - `SroWsClient.cs`, `WorldManager.cs`, `RuntimePvpModals.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`: Target Assist button (`BtnTargetAssist` using verified `ui/sro_menu/menu_npc.png`, `25m`), auto-approach/auto-face into DB skill range (`3.2m`/`11.5m` fallback), Player Target Action Bar `[EXG][TRACE][PARTY][PM][INSPECT][DUEL]`, Trace Cancel pill, Dark Obsidian Equipment Inspect Modal, PvP Cape picker (registered via `RegisterActionBarHook("cape")`) + nameplate badges + 3D aura, and 1v1 Duel invite/countdown (`3 - 2 - 1 - FIGHT!`) & victory banner.
+> - **Live WS Smoke Test (`127.0.0.1:3000`, temp accounts deleted afterward):** **100% PASS** — Auth/Enter, PvP Cape (`red`/`blue`), Inspect, Party (`members=2`), **Atomic Gold+Item Exchange** (`50,000 → 37,655 / 62,345`, qty `10→8 / 10→12`), Natural Regen (`119 → 124`), **Instant Potion Heal in Duel** (`160 → 200`, `errs=0`), and 1v1 Duel KO (`blockedEarly=true`, full HP/MP restored).
+> - **Anti-Regression Verifier:** `/opt/sro-mobile/tools/verify_unity_all.py` updated to include `RuntimePvpModals.cs` + Run #42 core pack checks — **`100% PASS (0 errors)`**.
 >
 > **Run #41 Summary (`packs.json` v19 — Final Engine Lock: Distinct Skill Anims, 7 VFX Archetypes, Solid Colliders, Walkable Bridges & Donwhang Complete Fix):**
 > - **CDN Pack `vsro_combat_vfx_donwhang_v41.zip`** (`required: true`, `stamp: vsro_combat_vfx_donwhang_v41.done`, `107` files, **`748,673` B / `731.1 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v41_combat_donwhang.py`).
@@ -23,6 +40,7 @@
 > | Distinct Skill Anims + `SkillAnimLockUntil` + 7 VFX Archetypes | `VfxManager.cs`, `WorldManager.cs`, `skill_vfx_anim_map.json` | **LOCKED** |
 > | Solid OBB Collisions + Walkable Bridges + Donwhang Suite | `JanganWorldLoader.cs`, `RuntimeUI.cs`, `RuntimeModals.cs` | **LOCKED** |
 > | Anti-Regression Verifier (`verify_unity_all.py`) | `/opt/sro-mobile/tools/verify_unity_all.py` | **LOCKED** |
+> | `SRO_VT_SHARD` Bridge, 60 FPS, Regen/Auto-Pot, Player Actions, Cape & Duel | `RuntimePvpModals.cs`, `WorldManager.cs`, `VfxManager.cs`, `SroWsClient.cs`, server `sistem_pvp.js` | **LOCKED** |
 >
 >
 > **Run #40 Summary (`packs.json` v17 — Zero-Filter Media + Particles Copy-Paste, 4 Live `40947.mp4` Fixes & AAA Polish):**

@@ -133,6 +133,7 @@ namespace Elsaidy.Sro.UI
             CloseOtherSromPanels(keep);
             CloseOtherSystemsModals(keep);
             CloseOtherSocialModals(keep);
+            CloseOtherPvpModals(keep);
             SyncPreview3DState();
         }
 

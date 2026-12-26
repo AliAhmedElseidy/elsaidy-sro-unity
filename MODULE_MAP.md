@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #40** (`2026-12-26`)
+> Last updated: **Run #41** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -33,13 +33,13 @@
 
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
-| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v17 (`jangan_full_v5` + deltas `v31..v40`, **`vsro_full_particles_v40.zip`** `47.2 MB` / `4,263` files `required:true` + zero-filter **`vsro_full_media_p1/p2/p3_v40.zip`** `38,407` files `required:false`, stamp `vsro_full_particles_v40.done`) | **LOCKED** |
-| **World Streaming, Preload & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Supports **Jangan & Donwhang** (`jangan_province` + `donwhang_province`), `heights.bin`, `splat/*.bin`, `statics.json`, unified `SnapToGroundSurface` | **LOCKED** |
-| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | Warm golden sunlight (`#FFE8BA`) + fog (`75–195m`), Login camera shifted (`+2.8m` right, `r=25.5m`), soft `ContactShadow` quad under every entity (`fx/v40_contact_shadow.png`), `FormatServerErrorToast`, Donwhang BGM, `ResnapAllEntitiesToGround()`, `TryReverseTeleport` | **LOCKED** |
+| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v19 (`jangan_full_v5` + deltas `v31..v41`, **`vsro_combat_vfx_donwhang_v41.zip`** `731.1 KB` / `107` files `required:true`, `vsro_full_particles_v40.zip` `required:true`, clean `vsro_clean_media_p1/p2_v40b.zip` `required:false`, stamp `vsro_combat_vfx_donwhang_v41.done`) | **LOCKED** |
+| **World Streaming, Collisions & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Exact JG+DW 102-tile palettes (`donwhang_palette.json`), solid 2D OBB spatial grid (`jangan/donwhang_colliders_v41.json`, `740 + 671` boxes, `ResolveSolidCollision` slide + `PushOutIfInsideObstacle`), non-convex `WalkableSurface` bridges (`_brid`/`_brg`/`ferry`/`enter`) | **LOCKED** |
+| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `SkillAnimLockUntil` lock (prevents hit-echo/idle/run clobbering skill anims), `CrossFade(0.08f)`, collision-slide movement, dynamic zone banners/music, golden sunlight (`#FFE8BA`) + fog (`75–195m`), Login camera pullback (`r=25.5m`, `+2.8m`), `ContactShadow` quads | **LOCKED** |
 | **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | Suppresses back pole/flag clip on wing dresses, custom-rig `wing.glb` → `Bip01 Spine1`, `RefreshEquipment()` live preview update | **LOCKED** |
 | **Catalogs & English Names** | `Assets/Scripts/World/GameCatalogs.cs` *(zero `UnityEngine`!)* | `data/items_tooltip_catalog.json` (2,860 items), `data/skill_names_en.json` (3,703 skills), `data/quests_catalog_all.json` (81 quests / 16 dailies), deduplicated Pirate Hat | **LOCKED** |
 | **SFX & BGM Engine** | `Assets/Scripts/World/SfxManager.cs` | 57 combat/skill/UI `.ogg` SFX, `Music.pk2` `maintheme_cut.ogg`, `v36b_jangan_town.ogg`, `v36b_jangan_field.ogg` | **LOCKED** |
-| **Particles & Authentic Weapon +Glow** | `Assets/Scripts/World/VfxManager.cs`, `Assets/Scripts/World/WeaponGlowController.cs` | **ALL 4,160** `Particles.pk2` files + **`data/skill_vfx_anim_map.json`** (`437` groups / `3,256` skill IDs) + `Map.pk2` `skybox/cloud1.png`, sleek `option_texture13/14/15/20` blade aura (`Mobile/Particles/Additive`), SOX drop pillar | **LOCKED** |
+| **Particles, 7 VFX Archetypes & Weapon +Glow** | `Assets/Scripts/World/VfxManager.cs`, `Assets/Scripts/World/WeaponGlowController.cs` | Zero flat white floor ring; 7 3D archetypes (`SlashArc`, `LightningBolt`, `FirePillar`, `IceShards`, `ShieldDome`, `WindRibbon`, `HitBurst`) bound to **`data/skill_vfx_anim_map.json`** (`437` groups / `23` verified clips) + `particles_full/textures/*.png`; sleek `option_texture13/14/15/20` blade aura | **LOCKED** |
 
 ---
 

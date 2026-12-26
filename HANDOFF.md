@@ -1,6 +1,29 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #40** (`2026-12-26`)
+> Last updated: **Run #41** (`2026-12-26`)
+>
+> **Run #41 Summary (`packs.json` v19 — Final Engine Lock: Distinct Skill Anims, 7 VFX Archetypes, Solid Colliders, Walkable Bridges & Donwhang Complete Fix):**
+> - **CDN Pack `vsro_combat_vfx_donwhang_v41.zip`** (`required: true`, `stamp: vsro_combat_vfx_donwhang_v41.done`, `107` files, **`748,673` B / `731.1 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v41_combat_donwhang.py`).
+> - **Distinct Skill Animations (`23` verified clips, `0` unverified):** Rebuilt `data/skill_vfx_anim_map.json` (`437` groups / `3,256` skill IDs, CH+EU safe) + added `WorldEntity.SkillAnimLockUntil` (`0.55–1.15s`) so `HandleCombatEvent`, `Idle`, `Run`, and basic attacks NEVER overwrite active skill animations mid-swing; `CrossFade(0.08f)` with rewind restart on same-clip chain.
+> - **7 Authentic 3D VFX Archetypes (zero flat white floor ring!):** Rewrote `VfxManager.cs` using verified `particles_full/textures/*.png` and ONLY `Mobile/Particles/Additive` + `Mobile/Particles/Alpha Blended`: `SlashArc (68)`, `LightningBolt (39)`, `FirePillar (39)`, `IceShards (31)`, `ShieldDome (122)`, `WindRibbon (60)`, `HitBurst (78)`.
+> - **Solid Wall/Building Collisions + Walkable Bridges:** Computed rotated 2D OBB footprints straight from real static `.glb` vertex bounds (`jangan_colliders_v41.json`: **`740`** OBBs / `49.1 KB`; `donwhang_colliders_v41.json`: **`671`** OBBs / `44.9 KB`); smooth 3-iteration circle-vs-OBB slide resolution + spawn safety unstick in `JanganWorldLoader.cs` & `WorldManager.cs`; `IsWalkableStaticKey` updated for `_brid`/`_brg`/`ferry`/`enter`/`bld_w_cd` with `convex=false` `MeshCollider` + `normal.y >= 0.35f`.
+> - **Donwhang 3D Complete Fixes:** Loaded exact 102-tile `donwhang_palette.json` + all `102` crisp 128×128 JPGs (eliminating Jangan-palette mismatch); fixed Donwhang blank green minimap (`map_unity/donwhang.jpg` w/ exact `DwMapMinX..MaxZ` bounds); dynamic loading & zone banners (`DONWHANG — Stone Cave Province` / `JANGAN — Capital of China`); wired Guild Manager Ryukang (`npc_wc_guild`) → Guild modal and `gate_npc_wc_*` → Teleport modal.
+> - **Permanent Anti-Regression Verifier:** `/opt/sro-mobile/tools/verify_unity_all.py` enforces brace/delimiter balance, ALL `_world`/`_ws`/`_cache`/`_vfx`/`_janganLoader`/`_controls` member checks, partial `RuntimeUI` fields, struct arities, exact 8 shaders, zero forbidden UI components, zero `UnityEngine` in `GameCatalogs.cs`, verbatim clip presence in shipped `base.glb`, VFX texture presence in shipped packs, and collider/palette integrity.
+>
+> ### LOCKED SYSTEMS — DO NOT BREAK (Runs #38–#41)
+> | System | Key Files | Status |
+> | --- | --- | --- |
+> | Golden `"E"` Joystick & Dark Obsidian UI | `SilkroadTheme.cs`, `RuntimeUI.cs` | **LOCKED** |
+> | TouchDragController & 2-Side 4×8 Storage | `TouchDragController.cs`, `RuntimeSystemsModals.cs` | **LOCKED** |
+> | Reverse Return Scroll & Jangan/DW Gates | `RuntimeModals.cs`, `RuntimeSromPanels.cs`, `GameCatalogs.cs`, server `sistem_donus-isinlanma.js` | **LOCKED** |
+> | Alchemy Parchment Header & 8×5 Bag | `RuntimeSystemsModals.cs` | **LOCKED** |
+> | Login Camera Pullback, Contact Shadows, Sunlight/Fog/Sky | `WorldManager.cs`, `VfxManager.cs` | **LOCKED** |
+> | WeaponGlowController (`+3..+12`/SOX sleek aura) | `WeaponGlowController.cs` | **LOCKED** |
+> | AppUpdater & `ElsaidyUpdate.androidlib` | `AppUpdater.cs`, `Assets/Plugins/Android/ElsaidyUpdate.androidlib/` | **LOCKED** |
+> | Distinct Skill Anims + `SkillAnimLockUntil` + 7 VFX Archetypes | `VfxManager.cs`, `WorldManager.cs`, `skill_vfx_anim_map.json` | **LOCKED** |
+> | Solid OBB Collisions + Walkable Bridges + Donwhang Suite | `JanganWorldLoader.cs`, `RuntimeUI.cs`, `RuntimeModals.cs` | **LOCKED** |
+> | Anti-Regression Verifier (`verify_unity_all.py`) | `/opt/sro-mobile/tools/verify_unity_all.py` | **LOCKED** |
+>
 >
 > **Run #40 Summary (`packs.json` v17 — Zero-Filter Media + Particles Copy-Paste, 4 Live `40947.mp4` Fixes & AAA Polish):**
 > - **CDN Packs (`/opt/sro-mobile/tools/build_v40_full_media_particles.py`, all `CRC=PASS`):**

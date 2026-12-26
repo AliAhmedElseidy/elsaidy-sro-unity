@@ -113,6 +113,34 @@ namespace Elsaidy.Sro.World
         public StaticPlacementDto[] items;
     }
 
+    [Serializable]
+    public class ObstacleBoxDto
+    {
+        public float x;
+        public float z;
+        public float hx;
+        public float hz;
+        public float c; // cos(rotY)
+        public float s; // sin(rotY)
+    }
+
+    [Serializable]
+    internal class ObstaclePackDto
+    {
+        public int version;
+        public string zoneId;
+        public int count;
+        public ObstacleBoxDto[] boxes;
+    }
+
+    [Serializable]
+    internal class ZonePaletteDto
+    {
+        public int version;
+        public string zoneId;
+        public string[] tiles;
+    }
+
     /// <summary>
     /// Marker component on walkable static architectural MeshColliders (stairs, bridges, plazas, gates)
     /// so ResolveGroundY raycasts keep players standing solidly on elevated Jangan geometry.
@@ -206,12 +234,19 @@ namespace Elsaidy.Sro.World
         // Parsed splat data (stride = (cols + 1) * 2 bytes, lo=tileIdx, hi=rotation)
         private byte[] _splatBytes;
         private int _splatStride;
+        private string[] _activePalette = JanganPalette;
         private readonly Color32[] _tileColors = new Color32[JanganPalette.Length];
         private readonly Color32[][] _tilePatterns = new Color32[JanganPalette.Length][];
         private readonly bool[] _tileIsSharpCourtyard = new bool[JanganPalette.Length];
         private const int TilePatternSize = 128; // authentic Map.pk2 tile2d resolution
         private readonly bool[] _tileColorRequested = new bool[JanganPalette.Length];
         private readonly bool[] _tileColorLoaded = new bool[JanganPalette.Length];
+
+        // Run #41 Solid 2D OBB obstacle colliders (spatial grid, 16m cells)
+        private const float ColBucketSize = 16f;
+        private readonly Dictionary<Vector2Int, List<ObstacleBoxDto>> _colBuckets = new Dictionary<Vector2Int, List<ObstacleBoxDto>>();
+        private int _loadedColliderCount;
+        public int LoadedColliderCount => _loadedColliderCount;
 
         // Active terrain chunks
         private readonly Dictionary<Vector2Int, GameObject> _chunks = new Dictionary<Vector2Int, GameObject>();
@@ -297,7 +332,7 @@ namespace Elsaidy.Sro.World
                 var h = hits[i];
                 var col = h.collider;
                 if (col == null) continue;
-                if (h.normal.y < 0.45f) continue;
+                if (h.normal.y < 0.35f) continue;
 
                 bool isStaticFloor = col.GetComponent<WalkableSurface>() != null;
                 bool isTerrainChunk = !isStaticFloor && col.gameObject.name.StartsWith("Terrain_", StringComparison.Ordinal);
@@ -366,27 +401,31 @@ namespace Elsaidy.Sro.World
 
         private void InitializePaletteFallbacks()
         {
-            for (int i = 0; i < JanganPalette.Length; i++)
+            bool isDw = !string.IsNullOrEmpty(_loadedZoneId) && _loadedZoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
+            for (int i = 0; i < _tileColors.Length; i++)
             {
-                string n = JanganPalette[i];
-                _tileIsSharpCourtyard[i] = n.Contains("marble_jang");
+                string n = (_activePalette != null && i < _activePalette.Length) ? _activePalette[i].ToLowerInvariant() : string.Empty;
+                _tileIsSharpCourtyard[i] = n.Contains("marble_jang") || n.Contains("wc_stone_don_01") || n.Contains("wc_stone_don_04");
+                _tilePatterns[i] = null;
+                _tileColorRequested[i] = false;
+                _tileColorLoaded[i] = false;
                 if (n.Contains("grass"))
                     _tileColors[i] = new Color32(78, 98, 52, 255);
                 else if (n.Contains("marble"))
                     _tileColors[i] = new Color32(168, 158, 138, 255);
                 else if (n.Contains("stone"))
-                    _tileColors[i] = new Color32(126, 120, 108, 255);
+                    _tileColors[i] = new Color32(142, 130, 112, 255);
                 else if (n.Contains("water"))
                     _tileColors[i] = new Color32(52, 86, 112, 255);
                 else if (n.Contains("salt"))
                     _tileColors[i] = new Color32(182, 178, 164, 255);
                 else
-                    _tileColors[i] = new Color32(138, 116, 82, 255); // dust/earth
+                    _tileColors[i] = isDw ? new Color32(184, 152, 108, 255) : new Color32(138, 116, 82, 255);
             }
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "vsro_full_particles_v40.done";
+        public const string LatestDeltaStampName = "vsro_combat_vfx_donwhang_v41.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 
@@ -624,6 +663,19 @@ namespace Elsaidy.Sro.World
                     ParseStaticsJson(staticsJson);
                 }
 
+                // 3b. Load exact per-zone ground palette (fixes Donwhang desert sand & stone!)
+                _activePalette = JanganPalette;
+                if (zKey.Contains("donwhang"))
+                {
+                    var dwPal = await _cache.LoadJsonAsync<ZonePaletteDto>("data/donwhang_palette.json");
+                    if (dwPal?.tiles != null && dwPal.tiles.Length > 0)
+                        _activePalette = dwPal.tiles;
+                }
+                InitializePaletteFallbacks();
+
+                // 3c. Load solid rotated 2D OBB obstacle colliders for walls, buildings, fences & statues
+                await LoadZoneCollidersAsync(zKey);
+
                 // 4. Build initial terrain chunks right under the player immediately
                 OnLoadingProgress?.Invoke(true, 0.94f, $"Building {zLabel} terrain...");
                 _isLoaded = true;
@@ -656,6 +708,8 @@ namespace Elsaidy.Sro.World
             _buckets.Clear();
             _pendingStaticSpawns.Clear();
             _loadingStaticIndices.Clear();
+            _colBuckets.Clear();
+            _loadedColliderCount = 0;
             _lastStreamPos = new Vector3(float.MinValue, 0f, float.MinValue);
 
             foreach (var kv in _chunks)
@@ -962,9 +1016,10 @@ namespace Elsaidy.Sro.World
             tex.filterMode = FilterMode.Bilinear;
             tex.anisoLevel = 4;
 
-            // Pre-fill with neutral earth/grass tone so chunks never flash bright white
+            // Pre-fill with warm desert sand (Donwhang) or neutral olive/earth (Jangan) so chunks never flash bright white
+            bool isDwZone = !string.IsNullOrEmpty(_loadedZoneId) && _loadedZoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
             var pixels = new Color32[ChunkTexSize * ChunkTexSize];
-            var neutralGround = new Color32(94, 108, 66, 255);
+            var neutralGround = isDwZone ? new Color32(184, 152, 108, 255) : new Color32(94, 108, 66, 255);
             for (int i = 0; i < pixels.Length; i++) pixels[i] = neutralGround;
             for (int py = 0; py < ChunkTexSize; py++)
             {
@@ -1050,7 +1105,7 @@ namespace Elsaidy.Sro.World
                     if (off < _splatBytes.Length)
                     {
                         int idx = _splatBytes[off];
-                        if (idx < JanganPalette.Length) usedTiles.Add(idx);
+                        if (idx < _activePalette.Length) usedTiles.Add(idx);
                     }
                 }
             }
@@ -1058,14 +1113,15 @@ namespace Elsaidy.Sro.World
             bool updatedAny = false;
             foreach (int idx in usedTiles)
             {
-                if (_tileColorRequested[idx]) continue;
+                if (idx >= _tileColorRequested.Length || _tileColorRequested[idx]) continue;
                 _tileColorRequested[idx] = true;
 
                 // Prefer authentic Map.pk2 128x128 tile2d JPG from terrain_tiles/, fallback to ground/tiles/*.png
-                string mapJpg = $"terrain_tiles/{JanganPalette[idx].Replace(".png", ".jpg").ToLowerInvariant()}";
+                string tileFn = _activePalette[idx];
+                string mapJpg = $"terrain_tiles/{tileFn.Replace(".png", ".jpg").ToLowerInvariant()}";
                 byte[] imgBytes = await _cache.LoadBytesAsync(mapJpg);
                 if (imgBytes == null || imgBytes.Length == 0)
-                    imgBytes = await _cache.LoadBytesAsync($"ground/tiles/{JanganPalette[idx]}");
+                    imgBytes = await _cache.LoadBytesAsync($"ground/tiles/{tileFn}");
                 if (imgBytes == null || imgBytes.Length == 0) continue;
 
                 var tmp = new Texture2D(2, 2, TextureFormat.RGBA32, false);
@@ -1399,6 +1455,7 @@ namespace Elsaidy.Sro.World
                     var mf = mfs[i];
                     if (mf == null || mf.sharedMesh == null || mf.gameObject.GetComponent<Collider>() != null) continue;
                     var mc = mf.gameObject.AddComponent<MeshCollider>();
+                    mc.convex = false;
                     mc.sharedMesh = mf.sharedMesh;
                     mf.gameObject.AddComponent<WalkableSurface>();
                     _walkableSpawnDirty = true;
@@ -1408,19 +1465,113 @@ namespace Elsaidy.Sro.World
             _activeStatics[idx] = go;
         }
 
+        private async Task LoadZoneCollidersAsync(string zKey)
+        {
+            _colBuckets.Clear();
+            _loadedColliderCount = 0;
+            string colPath = zKey.Contains("donwhang") ? "data/donwhang_colliders_v41.json" : "data/jangan_colliders_v41.json";
+            try
+            {
+                var pack = await _cache.LoadJsonAsync<ObstaclePackDto>(colPath);
+                if (pack?.boxes == null) return;
+                for (int i = 0; i < pack.boxes.Length; i++)
+                {
+                    var b = pack.boxes[i];
+                    if (b == null || b.hx <= 0.05f || b.hz <= 0.05f) continue;
+                    float r = Mathf.Sqrt(b.hx * b.hx + b.hz * b.hz) + 1.5f;
+                    int x0 = Mathf.FloorToInt((b.x - r) / ColBucketSize);
+                    int x1 = Mathf.FloorToInt((b.x + r) / ColBucketSize);
+                    int z0 = Mathf.FloorToInt((b.z - r) / ColBucketSize);
+                    int z1 = Mathf.FloorToInt((b.z + r) / ColBucketSize);
+                    for (int gz = z0; gz <= z1; gz++)
+                        for (int gx = x0; gx <= x1; gx++)
+                        {
+                            var key = new Vector2Int(gx, gz);
+                            if (!_colBuckets.TryGetValue(key, out var list))
+                            {
+                                list = new List<ObstacleBoxDto>(4);
+                                _colBuckets[key] = list;
+                            }
+                            list.Add(b);
+                        }
+                }
+                _loadedColliderCount = pack.boxes.Length;
+                Debug.Log($"[JanganWorldLoader] Loaded {_loadedColliderCount} solid OBB colliders for {zKey}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] Collider load warning ({colPath}): {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Smooth circle-vs-OBB slide resolution so players glide cleanly along walls, buildings, fences & statues
+        /// without ghost-walking inside or getting stuck (Run #41).
+        /// </summary>
+        public Vector3 ResolveSolidCollision(Vector3 fromPos, Vector3 desiredPos, float radius = 0.45f)
+        {
+            if (_colBuckets.Count == 0) return desiredPos;
+            float px = desiredPos.x, pz = desiredPos.z;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                var key = new Vector2Int(Mathf.FloorToInt(px / ColBucketSize), Mathf.FloorToInt(pz / ColBucketSize));
+                if (!_colBuckets.TryGetValue(key, out var list)) break;
+                bool pushed = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var b = list[i];
+                    float dx = px - b.x, dz = pz - b.z;
+                    float lx = dx * b.c - dz * b.s;
+                    float lz = dx * b.s + dz * b.c;
+                    float cx = Mathf.Clamp(lx, -b.hx, b.hx);
+                    float cz = Mathf.Clamp(lz, -b.hz, b.hz);
+                    float ex = lx - cx, ez = lz - cz;
+                    float dSq = ex * ex + ez * ez;
+                    if (dSq >= radius * radius) continue;
+
+                    float outLx, outLz;
+                    if (dSq > 1e-6f)
+                    {
+                        float d = Mathf.Sqrt(dSq);
+                        float push = radius - d;
+                        outLx = lx + (ex / d) * push;
+                        outLz = lz + (ez / d) * push;
+                    }
+                    else
+                    {
+                        float penX = b.hx - Mathf.Abs(lx);
+                        float penZ = b.hz - Mathf.Abs(lz);
+                        outLx = penX < penZ ? (lx >= 0f ? 1f : -1f) * (b.hx + radius) : lx;
+                        outLz = penX < penZ ? lz : (lz >= 0f ? 1f : -1f) * (b.hz + radius);
+                    }
+                    px = b.x + outLx * b.c + outLz * b.s;
+                    pz = b.z - outLx * b.s + outLz * b.c;
+                    pushed = true;
+                }
+                if (!pushed) break;
+            }
+            return new Vector3(px, desiredPos.y, pz);
+        }
+
+        public Vector3 PushOutIfInsideObstacle(Vector3 pos, float radius = 0.45f)
+        {
+            return ResolveSolidCollision(pos, pos, radius);
+        }
+
         private static bool IsWalkableStaticKey(string modelKey)
         {
             if (string.IsNullOrEmpty(modelKey)) return false;
             string low = modelKey.ToLowerInvariant();
-            // Skip tiny foliage/trees/grass/rocks/props that should never catch ground raycasts
             if (low.Contains("tree") || low.Contains("bush") || low.Contains("grass") || low.Contains("flower") ||
                 low.Contains("lantern") || low.Contains("banner") || low.Contains("flag") || low.Contains("weed"))
                 return false;
-            return low.Contains("stair") || low.Contains("step") || low.Contains("bridge") || low.Contains("gate") ||
-                   low.Contains("plaza") || low.Contains("floor") || low.Contains("road") || low.Contains("palace") ||
-                   low.Contains("ramp") || low.Contains("terrace") || low.Contains("court") || low.Contains("pier") ||
-                   low.Contains("dock") || low.Contains("platform") || low.Contains("wall") || low.Contains("bld_ch") ||
-                   low.Contains("jangan") || low.Contains("ch_house") || low.Contains("fort") || low.Contains("tower");
+            return low.Contains("stair") || low.Contains("step") || low.Contains("bridge") || low.Contains("_brid") ||
+                   low.Contains("_brg") || low.Contains("gate") || low.Contains("plaza") || low.Contains("floor") ||
+                   low.Contains("road") || low.Contains("palace") || low.Contains("ramp") || low.Contains("terrace") ||
+                   low.Contains("court") || low.Contains("pier") || low.Contains("dock") || low.Contains("ferry") ||
+                   low.Contains("platform") || low.Contains("wall") || low.Contains("bld_ch") || low.Contains("bld_w_cd") ||
+                   low.Contains("b_center") || low.Contains("enter") || low.Contains("jangan") || low.Contains("ch_house") ||
+                   low.Contains("fort") || low.Contains("tower");
         }
 
         #endregion

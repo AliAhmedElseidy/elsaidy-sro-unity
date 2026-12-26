@@ -367,6 +367,9 @@ namespace Elsaidy.Sro.UI
         private int _miniTownW, _miniTownH;
         private Color32[] _townSrc;
         private int _townW, _townH;
+        private Color32[] _dwMiniSrc;
+        private int _dwMiniW, _dwMiniH;
+        private Text _enteringSubText;
         private Texture2D _minimapLiveTex;
         private Color32[] _minimapLivePx;
         private byte[] _minimapCircleAlpha;
@@ -536,12 +539,14 @@ namespace Elsaidy.Sro.UI
                     if (dto != null && _janganLoader != null && _janganLoader.SupportsZone(dto.zoneId))
                     {
                         BeginEnteringFade();
-                        ShowZoneBanner("JANGAN", "Capital of China");
+                        bool isDw = !string.IsNullOrEmpty(dto.zoneId) && dto.zoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
+                        ShowZoneBanner(isDw ? "DONWHANG" : "JANGAN", isDw ? "Stone Cave Province" : "Capital of China");
                     }
                     else if (dto != null)
                     {
-                        ShowZoneBanner(string.IsNullOrEmpty(dto.zoneId) ? "SILKROAD" : dto.zoneId.Replace("_province", "").ToUpperInvariant(), "Enter World");
+                        ShowZoneBanner(string.IsNullOrEmpty(dto.zoneId) ? "SILKROAD" : dto.zoneId.Replace("_province", "").ToUpperInvariant(), "Silkroad Realm");
                     }
+                    _lastMinimapCenter = new Vector3(float.MinValue, 0f, float.MinValue);
                     RefreshHud();
                 };
                 _ws.OnPingUpdated += UpdatePingDisplay;
@@ -1844,9 +1849,9 @@ namespace Elsaidy.Sro.UI
                 _enteringEmblemImg.color = Color.white;
             }
 
-            var sub = CreateNormText(_enteringFadeOverlay.transform, "Now Loading...  Jangan",
+            _enteringSubText = CreateNormText(_enteringFadeOverlay.transform, "Now Loading...",
                 0.15f, 0.092f, 0.85f, 0.155f, 13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 17);
-            SilkroadTheme.ApplyHudTextStyle(sub, true);
+            SilkroadTheme.ApplyHudTextStyle(_enteringSubText, true);
 
             (_enteringBarFill, _) = CreateNormBar(_enteringFadeOverlay.transform, SilkroadTheme.GoldMain, string.Empty, 0.15f, 0.042f, 0.85f, 0.086f);
             SetBarFill(_enteringBarFill, 0.08f);
@@ -1863,6 +1868,14 @@ namespace Elsaidy.Sro.UI
             _enteringFakeProgress = 0.08f;
             SetBarFill(_enteringBarFill, 0.08f);
             _waitingForCenterChunk = true;
+            if (_enteringSubText != null)
+            {
+                string zid = _world != null ? (_world.ZoneId ?? string.Empty) : string.Empty;
+                string zDisp = zid.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0 ? "Donwhang"
+                    : zid.IndexOf("jangan", StringComparison.OrdinalIgnoreCase) >= 0 ? "Jangan"
+                    : !string.IsNullOrEmpty(zid) ? GameCatalogs.GetZoneDisplayName(zid) : "Jangan";
+                _enteringSubText.text = $"Now Loading...  {zDisp}";
+            }
             LoadEnteringArtAsync();
             _enteringFadingOut = false;
         }
@@ -3429,6 +3442,18 @@ namespace Elsaidy.Sro.UI
                 }
                 Destroy(tmp);
             }
+            byte[] dwBytes = await _cache.LoadBytesAsync("map_unity/donwhang.jpg");
+            if (dwBytes != null && dwBytes.Length > 0)
+            {
+                var tmp = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (tmp.LoadImage(dwBytes, false))
+                {
+                    _dwMiniSrc = tmp.GetPixels32();
+                    _dwMiniW = tmp.width;
+                    _dwMiniH = tmp.height;
+                }
+                Destroy(tmp);
+            }
             _lastMinimapCenter = new Vector3(float.MinValue, 0f, float.MinValue);
         }
 
@@ -3459,19 +3484,30 @@ namespace Elsaidy.Sro.UI
         private void RefreshLiveMinimapTexture(Vector3 self)
         {
             if (_minimapLiveTex == null || _minimapMapImg == null) return;
-            bool useMini = _miniTownSrc != null &&
-                self.x >= MiniTownMinX + 40f && self.x <= MiniTownMaxX - 40f &&
-                self.z >= MiniTownMinZ + 40f && self.z <= MiniTownMaxZ - 40f;
-
-            Color32[] src = useMini ? _miniTownSrc : _townSrc;
-            int sw = useMini ? _miniTownW : _townW;
-            int sh = useMini ? _miniTownH : _townH;
+            bool isDw = _world != null && !string.IsNullOrEmpty(_world.ZoneId) &&
+                _world.ZoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
+            Color32[] src;
+            int sw, sh;
+            float minX, maxX, minZ, maxZ;
+            if (isDw && _dwMiniSrc != null && _dwMiniW > 2 && _dwMiniH > 2)
+            {
+                src = _dwMiniSrc; sw = _dwMiniW; sh = _dwMiniH;
+                minX = DwMapMinX; maxX = DwMapMaxX; minZ = DwMapMinZ; maxZ = DwMapMaxZ;
+            }
+            else
+            {
+                bool useMini = _miniTownSrc != null &&
+                    self.x >= MiniTownMinX + 40f && self.x <= MiniTownMaxX - 40f &&
+                    self.z >= MiniTownMinZ + 40f && self.z <= MiniTownMaxZ - 40f;
+                src = useMini ? _miniTownSrc : _townSrc;
+                sw = useMini ? _miniTownW : _townW;
+                sh = useMini ? _miniTownH : _townH;
+                minX = useMini ? MiniTownMinX : TownMapMinX;
+                maxX = useMini ? MiniTownMaxX : TownMapMaxX;
+                minZ = useMini ? MiniTownMinZ : TownMapMinZ;
+                maxZ = useMini ? MiniTownMaxZ : TownMapMaxZ;
+            }
             if (src == null || sw <= 2 || sh <= 2) return;
-
-            float minX = useMini ? MiniTownMinX : TownMapMinX;
-            float maxX = useMini ? MiniTownMaxX : TownMapMaxX;
-            float minZ = useMini ? MiniTownMinZ : TownMapMinZ;
-            float maxZ = useMini ? MiniTownMaxZ : TownMapMaxZ;
 
             float spanX = maxX - minX;
             float spanZ = maxZ - minZ;

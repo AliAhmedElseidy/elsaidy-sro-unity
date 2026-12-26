@@ -1417,6 +1417,12 @@ namespace Elsaidy.Sro.UI
                 OpenStorageModal(npcId);
                 return;
             }
+            if ((!string.IsNullOrEmpty(npcId) && npcId.IndexOf("guild", StringComparison.OrdinalIgnoreCase) >= 0)
+                || (!string.IsNullOrEmpty(npc.Name) && (npc.Name.IndexOf("ryukang", StringComparison.OrdinalIgnoreCase) >= 0 || npc.Name.IndexOf("guild manager", StringComparison.OrdinalIgnoreCase) >= 0)))
+            {
+                ToggleGuildModal();
+                return;
+            }
             if (_npcModal == null) return;
             _activeNpc = npc;
             _npcTab = "buy";
@@ -1438,10 +1444,15 @@ namespace Elsaidy.Sro.UI
             string tpIdClean = npcId ?? string.Empty;
             if (tpIdClean.StartsWith("tp_", StringComparison.OrdinalIgnoreCase))
                 tpIdClean = tpIdClean.Substring(3);
-            if (!GameCatalogs.JanganTeleporters.ContainsKey(tpIdClean) && !string.IsNullOrEmpty(_activeNpc.Name))
+            if (!GameCatalogs.JanganTeleporters.ContainsKey(tpIdClean))
             {
-                if (_activeNpc.Name.IndexOf("Jangan Gate", StringComparison.OrdinalIgnoreCase) >= 0) tpIdClean = "gate_ch";
-                else if (_activeNpc.Name.IndexOf("Donwhang Gate", StringComparison.OrdinalIgnoreCase) >= 0) tpIdClean = "gate_wc";
+                if (tpIdClean.StartsWith("gate_npc_wc_", StringComparison.OrdinalIgnoreCase) && tpIdClean.IndexOf("ferry", StringComparison.OrdinalIgnoreCase) < 0)
+                    tpIdClean = "gate_wc";
+                else if (!string.IsNullOrEmpty(_activeNpc.Name))
+                {
+                    if (_activeNpc.Name.IndexOf("Jangan Gate", StringComparison.OrdinalIgnoreCase) >= 0) tpIdClean = "gate_ch";
+                    else if (_activeNpc.Name.IndexOf("Donwhang Gate", StringComparison.OrdinalIgnoreCase) >= 0) tpIdClean = "gate_wc";
+                }
             }
 
             // 1. Teleporter NPC?

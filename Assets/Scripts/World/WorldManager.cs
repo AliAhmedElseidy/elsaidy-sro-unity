@@ -46,6 +46,7 @@ namespace Elsaidy.Sro.World
         public Animation AnimComponent;
         public string ActiveAnimState;
         public float CombatAnimLock;
+        public float SkillAnimLockUntil;
         public bool ModelLoadStarted;
         public GameObject StallPropGo;
     }
@@ -499,8 +500,9 @@ namespace Elsaidy.Sro.World
             {
                 var e = kv.Value;
                 if (e == null) continue;
-                float groundY = _janganLoader.SnapToGroundSurface(e.Position, e.Position.y);
-                e.Position = new Vector3(e.Position.x, groundY, e.Position.z);
+                Vector3 basePos = e.Id == SelfEntityId ? _janganLoader.PushOutIfInsideObstacle(e.Position, 0.45f) : e.Position;
+                float groundY = _janganLoader.SnapToGroundSurface(basePos, basePos.y);
+                e.Position = new Vector3(basePos.x, groundY, basePos.z);
                 if (e.Root != null)
                     e.Root.transform.position = e.Position;
                 if (e.Id == SelfEntityId)
@@ -2872,7 +2874,15 @@ namespace Elsaidy.Sro.World
             }
             if (_entities.TryGetValue(dto.src, out var srcEnt) && !srcEnt.Dead)
             {
-                if (dto.src == SelfEntityId)
+                if (Time.time < srcEnt.SkillAnimLockUntil)
+                {
+                    if (dto.src == SelfEntityId)
+                    {
+                        _combatStanceTimer = 4.5f;
+                        TriggerWeaponTrail(0.38f);
+                    }
+                }
+                else if (dto.src == SelfEntityId)
                 {
                     _combatStanceTimer = 4.5f;
                     srcEnt.CombatAnimLock = 0.62f;
@@ -3296,28 +3306,31 @@ namespace Elsaidy.Sro.World
                 {
                     Vector3 target = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
                     Vector3 next = Vector3.MoveTowards(e.Position, target, e.MoveSpeed * dt);
+                    if (e.Id == SelfEntityId && _janganLoader != null)
+                        next = _janganLoader.ResolveSolidCollision(e.Position, next, 0.45f);
                     float surfY = ResolveGroundY(next.x, next.z, e.Position.y);
-                    // Smooth Y transitions across Jangan stairs, bridges, and elevated plazas
+                    // Smooth Y transitions across Jangan & Donwhang stairs, bridges, and elevated plazas
                     next.y = Mathf.MoveTowards(e.Position.y, surfY, 18f * dt);
                     e.Position = next;
                     Vector3 delta = target - e.Position;
                     delta.y = 0f;
                     float distXZ = Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z);
+                    bool animUnlocked = e.CombatAnimLock <= 0f && Time.time >= e.SkillAnimLockUntil;
                     if (distXZ <= 0.12f)
                     {
                         e.Position = new Vector3(e.MoveTarget.x, e.Position.y, e.MoveTarget.z);
                         e.IsMoving = false;
-                        if (e.CombatAnimLock <= 0f)
+                        if (animUnlocked)
                             PlayEntityAnim(e, new[] { "idle", "stand01", "stand02" }, true, true);
                     }
                     else
                     {
                         e.RotY = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
-                        if (e.CombatAnimLock <= 0f)
+                        if (animUnlocked)
                             PlayEntityAnim(e, new[] { "run", "walk" }, true);
                     }
                 }
-                else if (!e.Dead && e.CombatAnimLock <= 0f)
+                else if (!e.Dead && e.CombatAnimLock <= 0f && Time.time >= e.SkillAnimLockUntil)
                 {
                     if (hasStall || (e.Id == SelfEntityId && IsSitting))
                     {
@@ -3360,22 +3373,26 @@ namespace Elsaidy.Sro.World
                 {
                     SelfPosition = e.Position;
                     PositionGroundUnder(SelfPosition);
-                    // Detect crossing Jangan Town walls for ornate zone/gate entry banner
-                    bool inWalls = JanganTownWallRect.Contains(new Vector2(SelfPosition.x, SelfPosition.z));
-                    if (!_hasWallState)
+                    // Detect crossing Jangan Town walls for ornate zone/gate entry banner (ONLY inside Jangan!)
+                    bool inJangan = !string.IsNullOrEmpty(ZoneId) && ZoneId.IndexOf("jangan", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (inJangan)
                     {
-                        _hasWallState = true;
-                        _wasInJanganWalls = inWalls;
-                    }
-                    else if (inWalls != _wasInJanganWalls)
-                    {
-                        _wasInJanganWalls = inWalls;
-                        CrossfadeMusic(inWalls ? "music/v36b_jangan_town.ogg" : "music/v36b_jangan_field.ogg");
-                        string gateName = SelfPosition.z < 1400f ? "Jangan South Gate"
-                            : SelfPosition.z > 1750f ? "Jangan North Gate"
-                            : SelfPosition.x < 9480f ? "Jangan West Gate"
-                            : "Jangan East Gate";
-                        OnZoneBannerRequested?.Invoke(inWalls ? "JANGAN" : "JANGAN FIELD", gateName);
+                        bool inWalls = JanganTownWallRect.Contains(new Vector2(SelfPosition.x, SelfPosition.z));
+                        if (!_hasWallState)
+                        {
+                            _hasWallState = true;
+                            _wasInJanganWalls = inWalls;
+                        }
+                        else if (inWalls != _wasInJanganWalls)
+                        {
+                            _wasInJanganWalls = inWalls;
+                            CrossfadeMusic(inWalls ? "music/v36b_jangan_town.ogg" : "music/v36b_jangan_field.ogg");
+                            string gateName = SelfPosition.z < 1400f ? "Jangan South Gate"
+                                : SelfPosition.z > 1750f ? "Jangan North Gate"
+                                : SelfPosition.x < 9480f ? "Jangan West Gate"
+                                : "Jangan East Gate";
+                            OnZoneBannerRequested?.Invoke(inWalls ? "JANGAN" : "JANGAN FIELD", gateName);
+                        }
                     }
                 }
             }
@@ -3416,6 +3433,8 @@ namespace Elsaidy.Sro.World
                     Vector3 dir = (forward * joy.y + right * joy.x).normalized;
 
                     Vector3 targetPos = SelfPosition + dir * MoveLookAheadDist;
+                    if (_janganLoader != null)
+                        targetPos = _janganLoader.ResolveSolidCollision(SelfPosition, targetPos, 0.45f);
                     if (!_wasSteering || Vector3.Distance(targetPos, _lastSentMoveTarget) > 0.5f)
                     {
                         _lastSentMoveTarget = targetPos;
@@ -3433,7 +3452,7 @@ namespace Elsaidy.Sro.World
                 {
                     selfEnt.IsMoving = false;
                     selfEnt.MoveTarget = selfEnt.Position;
-                    if (selfEnt.CombatAnimLock <= 0f)
+                    if (selfEnt.CombatAnimLock <= 0f && Time.time >= selfEnt.SkillAnimLockUntil)
                         PlayEntityAnim(selfEnt, new[] { "idle", "stand01", "stand02" }, true, true);
                 }
             }
@@ -3597,17 +3616,18 @@ namespace Elsaidy.Sro.World
             if (chosen == null) return;
             if (loop && !forceRestart && e.ActiveAnimState == chosen && anim.isPlaying) return;
 
+            bool isSameClip = string.Equals(e.ActiveAnimState, chosen, StringComparison.Ordinal);
             var state = anim[chosen];
             if (state != null)
             {
                 state.wrapMode = loop ? WrapMode.Loop : WrapMode.Once;
-                if (forceRestart) state.time = 0f;
+                if (forceRestart && isSameClip) state.time = 0f;
             }
             e.ActiveAnimState = chosen;
-            if (forceRestart)
+            if (forceRestart && isSameClip)
                 anim.Play(chosen);
             else
-                anim.CrossFade(chosen, 0.10f);
+                anim.CrossFade(chosen, 0.08f);
         }
 
         private static bool TryResolveEntityGlb(WorldEntity e, out string relPath, out float scale)
@@ -4037,6 +4057,7 @@ namespace Elsaidy.Sro.World
 
         private void PlaySelfAttackCombo(WorldEntity selfEnt)
         {
+            if (Time.time < selfEnt.SkillAnimLockUntil) return;
             string wc = GetEquippedWeaponClass();
             int idx = (_attackComboIndex % 4) + 1;
             _attackComboIndex++;
@@ -4059,22 +4080,28 @@ namespace Elsaidy.Sro.World
         {
             if (_vfx != null && _vfx.TryGetSkillAnimProfile(skillOrGroup, out string clip1, out string clip2, out float lockSec))
             {
-                ent.CombatAnimLock = Mathf.Clamp(lockSec, 0.45f, 1.0f);
-                PlayEntityAnim(ent, new[] { clip1, clip2, "skill_smash", "skill_chain", "attack01", "ready" }, false, true);
+                float lockDur = Mathf.Clamp(lockSec, 0.55f, 1.15f);
+                ent.CombatAnimLock = lockDur;
+                ent.SkillAnimLockUntil = Time.time + lockDur;
+                PlayEntityAnim(ent, new[] { clip1, clip2, "attack03", "attack02", "cut", "ready" }, false, true);
                 return;
             }
             string s = (skillOrGroup ?? string.Empty).ToLowerInvariant();
-            ent.CombatAnimLock = 0.78f;
+            float fbDur = 0.78f;
+            ent.CombatAnimLock = fbDur;
+            ent.SkillAnimLockUntil = Time.time + fbDur;
             if (s.Contains("spear") || s.Contains("heuksal"))
                 PlayEntityAnim(ent, new[] { "attack02_spear", "attack03_spear", "attack01_spear", "attack01" }, false, true);
             else if (s.Contains("bow") || s.Contains("pacheon"))
                 PlayEntityAnim(ent, new[] { "attack01_bow", "ready_bow", "attack01" }, false, true);
-            else if (s.Contains("shield") || s.Contains("buff") || s.Contains("heal") || s.Contains("wall") || s.Contains("ganggi") || s.Contains("gongup"))
-                PlayEntityAnim(ent, new[] { "ready", "block", "idle" }, false, true);
-            else if (s.Contains("chain") || s.Contains("combo"))
-                PlayEntityAnim(ent, new[] { "skill_chain", "skill_smash", "attack03", "attack01" }, false, true);
+            else if (s.Contains("shield") || s.Contains("wall") || s.Contains("bingbyeok"))
+                PlayEntityAnim(ent, new[] { "block", "ready", "idle" }, false, true);
+            else if (s.Contains("buff") || s.Contains("heal") || s.Contains("ganggi") || s.Contains("gongup"))
+                PlayEntityAnim(ent, new[] { "sit_stand", "wakeup", "ready" }, false, true);
+            else if (s.Contains("chain") || s.Contains("heaven"))
+                PlayEntityAnim(ent, new[] { "skill_chain", "attack03", "skill_smash", "attack02" }, false, true);
             else
-                PlayEntityAnim(ent, new[] { "skill_smash", "skill_chain", "attack02", "attack01" }, false, true);
+                PlayEntityAnim(ent, new[] { "skill_smash", "attack03", "attack04", "cut" }, false, true);
         }
 
         public void ToggleSit()

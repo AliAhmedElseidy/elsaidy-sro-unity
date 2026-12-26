@@ -1,5 +1,13 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #41 — Final Engine Lock: Distinct Skill Anims, 7 VFX Archetypes, Solid Collisions & Donwhang Complete Fix**
+  - **CDN Pack `vsro_combat_vfx_donwhang_v41.zip`** (`packs.json` v19, `107` files, `731.1 KB`, `required: true`, `CRC=PASS`, `HTTP/2 200 immutable`) + deduplicated `vsro_clean_media_p1/p2_v40b.zip` (`required: false`)
+  - **Distinct Skill Animations (`23` verified clips)**: `skill_vfx_anim_map.json` (`437` groups / `3,256` skill IDs, `0` unverified) + `WorldEntity.SkillAnimLockUntil` (`0.55–1.15s`) + `CrossFade(0.08f)`
+  - **7 3D VFX Archetypes (zero flat white floor ring)**: `SlashArc (68)`, `LightningBolt (39)`, `FirePillar (39)`, `IceShards (31)`, `ShieldDome (122)`, `WindRibbon (60)`, `HitBurst (78)` using verified `particles_full/textures/*.png`
+  - **Solid OBB Collisions & Walkable Bridges**: `jangan_colliders_v41.json` (`740` OBBs) + `donwhang_colliders_v41.json` (`671` OBBs), smooth slide + spawn unstick, non-convex `WalkableSurface` bridges (`_brid`/`_brg`/`ferry`/`enter`/`bld_w_cd`)
+  - **Donwhang 3D Complete Fixes**: Exact 102-tile `donwhang_palette.json` + 102 crisp terrain JPGs, live Donwhang top-right minimap, dynamic loading/zone banners, Guild Manager Ryukang (`npc_wc_guild`) → Guild modal, `gate_npc_wc_*` → Teleport modal
+  - **Anti-Regression Suite**: `/opt/sro-mobile/tools/verify_unity_all.py` passes `100%` (`0` errors)
+
 - [x] **Run #40 — Zero-Filter Media & Particles Copy-Paste Packs v40, 4 `40947.mp4` Fixes & AAA Polish**
   - **CDN Packs (`packs.json` v17, CRC=PASS)**: `vsro_full_particles_v40.zip` (`4,263` files / `47.2 MB`, `required: true`: ALL `4,160` `Particles.pk2` files + `Map.pk2` `skybox/`/`weather/`/`water/` + golden `"E"` joystick + contact shadow + `data/skill_vfx_anim_map.json` binding `437` groups / `3,256` skill IDs); `vsro_full_media_p1/p2/p3_v40.zip` (`38,407` files total, `351.2 + 376.3 + 94.1 MB`, `required: false`: 100% zero-filter `Media.pk2`)
   - **Server + Unity Fixes (`40947.mp4`)**: Working **Jangan Gate & Donwhang Gate** (`tp_` strip + Town/Cave destinations); end-to-end **Reverse Return Scroll** (bag `[USE]` opens World Map Reverse drawer; server bypasses premium/cooldown & consumes 1 scroll); crisp **Alchemy parchment header** (`Image.Type.Simple` + dark `#1E1004` ink + cream fallback); **Login camera** pulled back/right (`r=25.5m`, `+2.8m`) clear of Dragon Statue

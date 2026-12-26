@@ -1,6 +1,11 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #47 (Task 1) — Jangan South Gate Baked Lightmap (`Map/97/168.t`) & South Wall Moat Water Gap** (`2026-12-26`)
+> Last updated: **Run #48 (Task 2) — Authentic Login / Server Select Screen (`pstitle.txt`)** (`2026-12-26`)
+>
+> **Run #48 (Task 2) Summary (`packs.json` v24 — Login / Server Select ONLY; zero changes to CharSelect/CharCreate/HUD/modals/world):**
+> - **CDN Pack `vsro_login_ui_v48.zip`** (`required: true`, `stamp: vsro_login_ui_v48.done`, `17` files, `108,909` B, `CRC=PASS`, `HTTP/2 200 immutable`): `v48_login_window.png` (`288×140`), `v48_text_connect.png` (`164×48`), `v48_login_deco.png` (`320×24`), `v48_outer_btn{,_focus,_press,_disable}.png` (`91×40`), `v48_list_btn{,_focus,_press,_disable}.png` (`48×24`), `v48_server_window.png` (`240×340`), `v48_server_select.png`, `v48_server_rollover.png`, `v48_com_btn_{focus,disable}.png` (`76×24`), and `data/login_skin_manifest_v48.json`.
+> - **`ResInfoSkinLoader.cs`:** Added `EnsureLoadedLoginV48Async()` + `Apply4StateButton()` wiring all 4 states (`Normal`, `Hover/Focus` → `highlightedSprite`/`selectedSprite`, `Pressed`, `Disabled`).
+> - **`RuntimeUI.cs` (`BuildLoginPanel`):** Exact `pstitle.txt` Login layout (`login_window` `288×140` aspect → `499×252px`, `Connect`/`Sign Up`/`Exit` below box at `50px` tall, `GDR_STA_CHANNELMESSAGE` yellow `#FFFF83` status strip w/ `ArabicFixer`, `GDR_STA_TITLE` `text-connect.png`, `GDR_BTN_SERVER` `list_button` toggling `GDR_STA_SERVERWINDOW` Server Select popup, ALL hit-boxes **`>= 48×48` ref px**, `SetLoginButtonsInteractable(false)` during auth requests so `Disabled` sprite activates cleanly).
 >
 > **Run #47 (Task 1) Summary (`packs.json` v23 — Region `(168,97)` Lightmap + Continuous Outer Moat; zero UI/system changes):**
 > - **CDN Pack `vsro_lightmap_sg_v47.zip`** (`required: true`, `stamp: vsro_lightmap_sg_v47.done`, `1` file `lightmaps/97_168.jpg`, `51,176` B, `CRC=PASS`, `HTTP/2 200 immutable`): Extracted `512×512` DXT1 DDS at offset `9236` of `/opt/sro-mobile/extracted_pk2/Map/97/168.t`, flipped vertically (`FLIP_TOP_BOTTOM`) for Unity `uv=(0,0)` → `(W=9504, S=1440)` / `uv=(1,1)` → `(E=9792, N=1728)`. Verified across all 8 dihedral orientations against real `97/168.o2` footprints & `96×96` shadow grid (`g96 r=+0.9291`, `bldg=+0.1736`, `tree=+0.1582`, `pond=+0.2115`, `min=140.7 / max=255.0`).

@@ -185,11 +185,18 @@ namespace Elsaidy.Sro.UI
         private RectTransform _autoConfigBody;
         private readonly List<GameObject> _autoConfigDynamic = new List<GameObject>();
 
-        // 4. Jangan 2-Column Real Parchment Map + Auto-Walk
+        // Exact vSRO world bounds of donwhang_province (verified from heights.bin & npcshops.json!)
+        private const float DwMapMinX = 2016f;
+        private const float DwMapMaxX = 7776f;
+        private const float DwMapMinZ = -1152f;
+        private const float DwMapMaxZ = 4320f;
+
+        // 4. Jangan & Donwhang Real Parchment Map + Auto-Walk
         private GameObject _zoneMapModal;
         private string _mapTab = "monsters";
         private Image _mapTabMobImg;
         private Image _mapTabNpcImg;
+        private Image _mapTabDwImg;
         private Image _mapTabWorldImg;
         private RectTransform _mapSidebarArea;
         private RectTransform _mapSquareFrame;
@@ -198,6 +205,7 @@ namespace Elsaidy.Sro.UI
         private Image _mapBgImage;
         private Image _mapPlayerMarker;
         private Sprite _janganTownMapSprite;
+        private Sprite _donwhangMapSprite;
         private Sprite _worldParchmentSprite;
         private float _mapZoom = 1f;
         private Vector2 _mapCenterUv = new Vector2(0.5f, 0.5f);
@@ -880,8 +888,9 @@ namespace Elsaidy.Sro.UI
             {
                 if (_mapTab == "world") return;
                 Vector2 worldUv = LocalToFullMapUv(localUv);
-                float wx = Mathf.Lerp(TownMapMinX, TownMapMaxX, worldUv.x);
-                float wz = Mathf.Lerp(TownMapMinZ, TownMapMaxZ, worldUv.y);
+                bool isDw = _mapTab == "donwhang";
+                float wx = Mathf.Lerp(isDw ? DwMapMinX : TownMapMinX, isDw ? DwMapMaxX : TownMapMaxX, worldUv.x);
+                float wz = Mathf.Lerp(isDw ? DwMapMinZ : TownMapMinZ, isDw ? DwMapMaxZ : TownMapMaxZ, worldUv.y);
                 _zoneMapModal.SetActive(false);
                 _world.StartAutoWalk(wx, wz, $"({wx:F0}, {wz:F0})");
             };
@@ -911,23 +920,28 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 13)
                 .onClick.AddListener(() => SetMapZoom(_mapZoom + 0.5f, new Vector2(0.5f, 0.5f)));
 
-            // Bottom slim strip: [Mini] [Town map] [World] [Reverse] [Center]
-            var bMini = CreateThemedButton(_zoneMapModal.transform, "Mini", 0.03f, 0.018f, 0.19f, 0.078f,
-                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 10);
+            // Bottom slim strip: [Mini] [Jangan] [Donwhang] [World] [Reverse] [Center]
+            var bMini = CreateThemedButton(_zoneMapModal.transform, "Mini", 0.025f, 0.018f, 0.145f, 0.078f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 9);
             _mapTabMobImg = bMini.GetComponent<Image>();
             bMini.onClick.AddListener(() => { _mapTab = "monsters"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
 
-            var bTown = CreateThemedButton(_zoneMapModal.transform, "Town map", 0.21f, 0.018f, 0.39f, 0.078f,
-                SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 10);
+            var bTown = CreateThemedButton(_zoneMapModal.transform, "Jangan", 0.158f, 0.018f, 0.305f, 0.078f,
+                SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 9);
             _mapTabNpcImg = bTown.GetComponent<Image>();
             bTown.onClick.AddListener(() => { _mapTab = "npcs"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
 
-            var bWorld = CreateThemedButton(_zoneMapModal.transform, "World", 0.41f, 0.018f, 0.57f, 0.078f,
-                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 10);
+            var bDw = CreateThemedButton(_zoneMapModal.transform, "Donwhang", 0.318f, 0.018f, 0.485f, 0.078f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 9);
+            _mapTabDwImg = bDw.GetComponent<Image>();
+            bDw.onClick.AddListener(() => { _mapTab = "donwhang"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
+
+            var bWorld = CreateThemedButton(_zoneMapModal.transform, "World", 0.498f, 0.018f, 0.628f, 0.078f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 9);
             _mapTabWorldImg = bWorld.GetComponent<Image>();
             bWorld.onClick.AddListener(() => { _mapTab = "world"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
 
-            CreateThemedButton(_zoneMapModal.transform, "Reverse", 0.59f, 0.018f, 0.78f, 0.078f,
+            CreateThemedButton(_zoneMapModal.transform, "Reverse", 0.641f, 0.018f, 0.805f, 0.078f,
                 SilkroadTheme.DarkButtonSprite, new Color(0.55f, 0.90f, 1.0f), out _, 10)
                 .onClick.AddListener(ToggleReverseDrawer);
 
@@ -939,10 +953,14 @@ namespace Elsaidy.Sro.UI
                     {
                         float pu = _mapTab == "world"
                             ? Mathf.InverseLerp(ParchMinGx, ParchMaxGx, (_world.SelfPosition.x + 38880f) / 288f)
-                            : Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.SelfPosition.x);
+                            : _mapTab == "donwhang"
+                                ? Mathf.InverseLerp(DwMapMinX, DwMapMaxX, _world.SelfPosition.x)
+                                : Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.SelfPosition.x);
                         float pv = _mapTab == "world"
                             ? Mathf.InverseLerp(ParchMinGz, ParchMaxGz, (_world.SelfPosition.z + 26496f) / 288f)
-                            : Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.SelfPosition.z);
+                            : _mapTab == "donwhang"
+                                ? Mathf.InverseLerp(DwMapMinZ, DwMapMaxZ, _world.SelfPosition.z)
+                                : Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.SelfPosition.z);
                         _mapCenterUv = new Vector2(pu, pv);
                         ClampMapCenter();
                         RefreshZoneMapModal();
@@ -998,6 +1016,8 @@ namespace Elsaidy.Sro.UI
                                     ?? await _cache.LoadSpriteAsync("map_unity/jangan_town.jpg");
             if (_worldParchmentSprite == null)
                 _worldParchmentSprite = await _cache.LoadSpriteAsync("map_unity/world_parchment.jpg");
+            if (_donwhangMapSprite == null)
+                _donwhangMapSprite = await _cache.LoadSpriteAsync("map_unity/donwhang.jpg");
             if (_zoneMapModal != null && _zoneMapModal.activeSelf)
                 ApplyZoneMapTexture();
         }
@@ -1087,6 +1107,8 @@ namespace Elsaidy.Sro.UI
             if (_world != null && _world.HasLastDeath)
                 pts.Add(("Last Death Point", "return_town", _world.LastDeathPos.x, _world.LastDeathPos.z, new Color(1f, 0.45f, 0.45f)));
             pts.Add(("Jangan Town Center", "jangan", 9653f, 1610f, SilkroadTheme.GoldBright));
+            pts.Add(("Donwhang Town", "donwhang", 5330f, 3093f, new Color(1f, 0.84f, 0.42f)));
+            pts.Add(("Tarim Basin (DW)", "tarim_basin", 3485f, 688f, SilkroadTheme.IvoryText));
             pts.Add(("Southern Plains", "southern_plains", 10157f, 878f, SilkroadTheme.IvoryText));
             pts.Add(("Bandit Stronghold", "bandit_stronghold", 7316f, 145f, SilkroadTheme.IvoryText));
             pts.Add(("South Gate", "jangan", 9650f, 1295f, SilkroadTheme.IvoryText));
@@ -1117,6 +1139,11 @@ namespace Elsaidy.Sro.UI
                 _mapAspectFitter.aspectRatio = 3f; // 1024x341 parchment
                 useMap = _worldParchmentSprite;
             }
+            else if (_mapTab == "donwhang")
+            {
+                _mapAspectFitter.aspectRatio = 1024f / 973f;
+                useMap = _donwhangMapSprite ?? _janganTownMapSprite;
+            }
             else
             {
                 _mapAspectFitter.aspectRatio = SilkroadTheme.JanganWorldMapSprite != null ? (1024f / 768f) : 1f;
@@ -1145,6 +1172,7 @@ namespace Elsaidy.Sro.UI
 
             if (_mapTabMobImg != null) _mapTabMobImg.sprite = _mapTab == "monsters" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
             if (_mapTabNpcImg != null) _mapTabNpcImg.sprite = _mapTab == "npcs" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
+            if (_mapTabDwImg != null) _mapTabDwImg.sprite = _mapTab == "donwhang" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
             if (_mapTabWorldImg != null) _mapTabWorldImg.sprite = _mapTab == "world" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
 
             ApplyZoneMapTexture();
@@ -1198,18 +1226,59 @@ namespace Elsaidy.Sro.UI
                     var cp = cityPins[i];
                     float u = Mathf.Clamp(Mathf.InverseLerp(ParchMinGx, ParchMaxGx, cp.gx), 0.04f, 0.96f);
                     float v = Mathf.Clamp(Mathf.InverseLerp(ParchMinGz, ParchMaxGz, cp.gz), 0.08f, 0.92f);
-                    AddSquareMapPin(cp.name, u, v, cp.name == "Jangan" ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, 0.022f, () =>
+                    AddSquareMapPin(cp.name, u, v, cp.name == "Jangan" ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, 0.018f, () =>
                     {
-                        if (cp.name == "Jangan") { _mapTab = "monsters"; RefreshZoneMapModal(); }
+                        if (cp.name == "Jangan") { _mapTab = "monsters"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); }
+                        else if (cp.name == "Donwhang") { _mapTab = "donwhang"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); }
                         else ShowToast($"{cp.name} — use Jangan Gate TP");
                     });
                 }
             }
+            else if (_mapTab == "donwhang")
+            {
+                // Real Donwhang pins (compact crisp dots!)
+                for (int i = 0; i < GameCatalogs.DonwhangMonsterPins.Length; i++)
+                {
+                    var pin = GameCatalogs.DonwhangMonsterPins[i];
+                    float u = Mathf.Clamp(Mathf.InverseLerp(DwMapMinX, DwMapMaxX, pin.X), 0.03f, 0.97f);
+                    float v = Mathf.Clamp(Mathf.InverseLerp(DwMapMinZ, DwMapMaxZ, pin.Z), 0.03f, 0.97f);
+                    var pCopy = pin;
+                    AddSquareMapPin(pin.Id, u, v, new Color(0.96f, 0.22f, 0.20f, 0.98f), 0.012f,
+                        () => OpenReverseConfirm("donwhang", pCopy.Label, pCopy.X, pCopy.Z));
+                }
+                for (int i = 0; i < GameCatalogs.DonwhangNpcPins.Length; i++)
+                {
+                    var pin = GameCatalogs.DonwhangNpcPins[i];
+                    float u = Mathf.Clamp(Mathf.InverseLerp(DwMapMinX, DwMapMaxX, pin.X), 0.03f, 0.97f);
+                    float v = Mathf.Clamp(Mathf.InverseLerp(DwMapMinZ, DwMapMaxZ, pin.Z), 0.03f, 0.97f);
+                    var pCopy = pin;
+                    AddSquareMapPin(pin.Id, u, v, new Color(0.24f, 0.94f, 0.46f, 0.98f), 0.011f,
+                        () => { _zoneMapModal.SetActive(false); _world.StartAutoWalk(pCopy.X, pCopy.Z, pCopy.Label); });
+                }
+                (string label, float x, float z, Color col)[] dwLm =
+                {
+                    ("Donwhang Town", 5330f, 3093f, SilkroadTheme.GoldBright),
+                    ("Tarim Basin", 3485f, 688f, new Color(1f, 0.78f, 0.56f)),
+                    ("Kya-Twee Den", 4082f, -136f, new Color(1f, 0.78f, 0.56f)),
+                    ("Old Land of Huns", 6740f, 3308f, SilkroadTheme.IvoryText),
+                };
+                for (int i = 0; i < dwLm.Length; i++)
+                {
+                    var lm = dwLm[i];
+                    float lu = Mathf.Clamp(Mathf.InverseLerp(DwMapMinX, DwMapMaxX, lm.x), 0.08f, 0.92f);
+                    float lv = Mathf.Clamp(Mathf.InverseLerp(DwMapMinZ, DwMapMaxZ, lm.z), 0.05f, 0.95f);
+                    if (!ProjectFullUvToView(lu, lv, out float vu, out float vv)) continue;
+                    var lbl = CreateNormText(_mapSquareFrame, lm.label, vu - 0.12f, vv - 0.028f, vu + 0.12f, vv + 0.028f,
+                        9, lm.col, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
+                    SilkroadTheme.ApplyHudTextStyle(lbl, true);
+                    _mapDynamic.Add(lbl.gameObject);
+                }
+            }
             else
             {
-                // Exact square Jangan town pins (1:1 aspect ratio -> ALWAYS crisp circles!)
-                AddWorldPinsOnTownMap(GameCatalogs.JanganMonsterPins, new Color(0.96f, 0.22f, 0.20f, 0.98f), 0.022f);
-                AddWorldPinsOnTownMap(GameCatalogs.JanganNpcPins, new Color(0.24f, 0.94f, 0.46f, 0.98f), 0.024f);
+                // Run #39 Bug 9a: Crisp small dots so green NPC markers NEVER blob/overlap over gate names!
+                AddWorldPinsOnTownMap(GameCatalogs.JanganMonsterPins, new Color(0.96f, 0.22f, 0.20f, 0.98f), 0.012f);
+                AddWorldPinsOnTownMap(GameCatalogs.JanganNpcPins, new Color(0.24f, 0.94f, 0.46f, 0.98f), 0.011f);
 
                 // Crisp Jangan landmark labels
                 (string label, float x, float z, Color col)[] landmarks =
@@ -1338,6 +1407,11 @@ namespace Elsaidy.Sro.UI
                 float gz = (_world.SelfPosition.z + 26496f) / 288f;
                 u = Mathf.Clamp(Mathf.InverseLerp(ParchMinGx, ParchMaxGx, gx), 0.03f, 0.97f);
                 v = Mathf.Clamp(Mathf.InverseLerp(ParchMinGz, ParchMaxGz, gz), 0.06f, 0.94f);
+            }
+            else if (_mapTab == "donwhang")
+            {
+                u = Mathf.Clamp(Mathf.InverseLerp(DwMapMinX, DwMapMaxX, _world.SelfPosition.x), 0.03f, 0.97f);
+                v = Mathf.Clamp(Mathf.InverseLerp(DwMapMinZ, DwMapMaxZ, _world.SelfPosition.z), 0.03f, 0.97f);
             }
             else
             {

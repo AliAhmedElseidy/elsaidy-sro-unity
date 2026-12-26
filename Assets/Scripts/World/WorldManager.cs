@@ -293,6 +293,7 @@ namespace Elsaidy.Sro.World
         private Coroutine _bgmFadeCo;
         public event Action<bool, string> OnAlchemyResult;
         public event Action OnSocialStateChanged;
+        public event Action OnEquipmentChanged;
 
         // Run #33: Live Social & Quest State (Guild / Party / Trade / Stall / Quests)
         public GuildInfoDto CurrentGuild { get; private set; }
@@ -2370,6 +2371,7 @@ namespace Elsaidy.Sro.World
                 EquippedSlots = dto.equip;
                 SaveEquippedLoadoutCache(SelfName, EquippedSlots);
                 ApplySelfEquipmentVisuals(false);
+                OnEquipmentChanged?.Invoke();
             }
             SaveCharStatsCache(SelfName, SelfGold, SelfMaxHp, SelfMaxMp);
             OnWorldStateChanged?.Invoke();
@@ -2439,8 +2441,15 @@ namespace Elsaidy.Sro.World
         private void LoadZoneMusicAsync(string zoneId, string zoneKind)
         {
             if (_cache == null || _bgmSource == null) return;
+            bool isSafe = string.Equals(zoneKind, "safe", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(zoneId) && zoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                bool inDwTown = SelfPosition.x >= 5100f && SelfPosition.x <= 5560f && SelfPosition.z >= 2850f && SelfPosition.z <= 3500f;
+                CrossfadeMusic((inDwTown || isSafe) ? "music/donwhang_town.ogg" : "music/donwhang_field.ogg");
+                return;
+            }
             bool inTownWalls = JanganTownWallRect.Contains(new Vector2(SelfPosition.x, SelfPosition.z));
-            string track = (inTownWalls || string.Equals(zoneKind, "safe", StringComparison.OrdinalIgnoreCase))
+            string track = (inTownWalls || isSafe)
                 ? "music/v36b_jangan_town.ogg"
                 : "music/v36b_jangan_field.ogg";
             CrossfadeMusic(track);
@@ -2715,6 +2724,9 @@ namespace Elsaidy.Sro.World
             InWorld = true;
             _controls.InputEnabled = true;
 
+            // Run #39 Bug 3a: Frame hero horizontally on spawn (never looking straight down at the floor!)
+            if (_controls != null && _controls.Mode != CameraMode.Mode2D)
+                _controls.SetCameraAngles(_controls.Yaw, 18f, 13.5f);
             // Snap camera immediately to player so frame 1 looks at the character instead of lerping from (0,0,0)
             SnapCameraToTarget();
 
@@ -2930,7 +2942,35 @@ namespace Elsaidy.Sro.World
                 OnStatusMessage?.Invoke("Too far away — move closer.");
                 return;
             }
-            OnStatusMessage?.Invoke($"Server: {dto.code}");
+            if (dto.code == "ERR_AUTH")
+            {
+                // Run #39 Bug 6: Suppress raw ERR_AUTH spam during silent auto-reconnect (fresh ticket handles recovery!)
+                if (IsReconnecting) return;
+                OnStatusMessage?.Invoke("Session expired — please reconnect.");
+                return;
+            }
+            OnStatusMessage?.Invoke(FormatServerErrorToast(dto.code));
+        }
+
+        private static string FormatServerErrorToast(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return "Action unavailable right now.";
+            switch (code)
+            {
+                case "ERR_VALIDATION": return "Equip required weapon or shield first";
+                case "ERR_NO_GOLD": return "Not enough Gold";
+                case "ERR_NO_JADE": return "Not enough Silk";
+                case "ERR_BAG_FULL": return "Inventory bag is full";
+                case "ERR_LOW_MP": return "Not enough MP";
+                case "ERR_DEAD": return "Cannot do that while dead";
+                case "ERR_LEVEL": return "Level requirement not met";
+                case "ERR_BUSY": return "Please wait a moment and try again";
+                case "ERR_COOLDOWN": return "Still on cooldown";
+                case "ERR_NOT_FOUND": return "Target or item not found";
+                case "ERR_UNKNOWN_SKILL": return "Learn this skill first in Skills (S)";
+                case "ERR_RATE": return "Too fast — slow down slightly";
+                default: return "Action could not be completed";
+            }
         }
 
         private void HandleKick(KickDto dto)

@@ -244,14 +244,19 @@ namespace Elsaidy.Sro.UI
             _alcmRightBgImg.preserveAspect = false;
             _alcmRightBgImg.raycastTarget = false;
 
-            // Cream parchment header: "Item +7 -> +8 / Lucky Powder in use."
+            // Cream parchment header: "Item +7 -> +8 / Lucky Powder in use." (Run #39 Bug 8: crisp dark ink, best-fit, always on top!)
             var parch = CreateNormBox("AlcmParchment", leftBox.transform, 0.04f, 0.72f, 0.96f, 0.94f, Color.white);
             var pImg = parch.GetComponent<Image>();
             pImg.sprite = SilkroadTheme.ParchmentHeaderSprite ?? SilkroadTheme.OrnateSlotSprite;
             pImg.type = Image.Type.Sliced;
-            _alcmParchmentText = CreateNormText(parch.transform, "Select gear & Elixir from BAG.", 0.04f, 0.08f, 0.96f, 0.92f,
-                10, new Color(0.16f, 0.10f, 0.04f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+            pImg.raycastTarget = false;
+            _alcmParchmentText = CreateNormText(parch.transform, "Select gear & Elixir from BAG.", 0.05f, 0.08f, 0.95f, 0.92f,
+                11, new Color(0.12f, 0.07f, 0.02f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, 7, 13);
             _alcmParchmentText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _alcmParchmentText.verticalOverflow = VerticalWrapMode.Truncate;
+            _alcmParchmentText.resizeTextForBestFit = true;
+            _alcmParchmentText.raycastTarget = false;
+            parch.transform.SetAsLastSibling();
 
             // Success/Fail FX flash centered behind sockets
             var fxGo = CreateNormBox("AlcmFx", leftBox.transform, 0.14f, 0.22f, 0.86f, 0.82f, Color.clear);
@@ -290,11 +295,15 @@ namespace Elsaidy.Sro.UI
                     TryAssignBagItemToAlchemy(payload.IntIndex, payload.Item);
                 }
             };
-            _alcmTargetIcon = CreateNormBox("Ico", wheelGo.transform, 0.14f, 0.14f, 0.86f, 0.86f, Color.clear).GetComponent<Image>();
+            // Fit slotted item icon crisply inside the circular wheel frame (Run #39 Bug 8)
+            _alcmTargetIcon = CreateNormBox("Ico", wheelGo.transform, 0.19f, 0.19f, 0.81f, 0.81f, Color.clear).GetComponent<Image>();
             _alcmTargetIcon.preserveAspect = true;
+            _alcmTargetIcon.raycastTarget = false;
             var wRim = CreateNormBox("Rim", wheelGo.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
             wRim.sprite = SilkroadTheme.CircleRingGoldSprite ?? SilkroadTheme.ThinRingSprite;
+            wRim.raycastTarget = false;
             _alcmTargetPlusText = CreateNormText(wheelGo.transform, string.Empty, 0.42f, 0.62f, 0.94f, 0.94f, 10, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 12);
+            _alcmTargetPlusText.raycastTarget = false;
             SilkroadTheme.ApplyHudTextStyle(_alcmTargetPlusText, true);
 
             // Bottom-right 4 square stone material sockets side-by-side: Elixir | Lucky Powder | Steady | Immortal
@@ -513,12 +522,13 @@ namespace Elsaidy.Sro.UI
                 {
                     string tName = GameCatalogs.GetItemDisplayName(tItem.itemId);
                     string line2 = _alcmPowderSlot >= 0 ? "Lucky Powder in use." : (_alcmMode == "attribute" ? "Attribute Stone ready." : "Optional: Add Lucky Powder.");
-                    _alcmParchmentText.text = $"{tName}  +{tItem.plus} → +{tItem.plus + 1}\n{line2}";
+                    _alcmParchmentText.text = $"{tName} +{tItem.plus} → +{tItem.plus + 1}\n{line2}";
                 }
                 else
                 {
-                    _alcmParchmentText.text = "Tap gear, Elixir, or Lucky Powder\nin BAG to begin reinforcement.";
+                    _alcmParchmentText.text = "Tap or drag gear from BAG\nto begin reinforcement.";
                 }
+                _alcmParchmentText.transform.parent.SetAsLastSibling();
             }
 
             // Rebuild right-side 8x5 (40-slot) BAG grid

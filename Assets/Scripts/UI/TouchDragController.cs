@@ -201,13 +201,10 @@ namespace Elsaidy.Sro.UI
 
         public void OnPointerUp(PointerEventData eventData)
         {
+            // CRITICAL (Run #39 Bug 5): Unity EventSystem fires OnPointerUp -> OnDrop -> OnEndDrag!
+            // NEVER clear TouchDragController.ActivePayload in OnPointerUp, or OnDrop sees null and silently drops!
             bool tap = _pointerDown && !_draggingPayload && !_scrolling &&
                        (eventData.position - _downPos).magnitude < DragThresholdPx;
-            if (_draggingPayload)
-            {
-                TouchDragController.EndDrag();
-                _draggingPayload = false;
-            }
             _pointerDown = false;
             _scrolling = false;
             if (tap) OnTap?.Invoke();

@@ -102,6 +102,7 @@ namespace Elsaidy.Sro.World
                 }
             }
 
+            bool wearingWingDress = false;
             if (hasAvatarDress)
             {
                 QueueSkinned(equip.avatarDress);
@@ -109,6 +110,7 @@ namespace Elsaidy.Sro.World
                 if (equip.avatarDress.itemId.IndexOf("devil_wing", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     equip.avatarDress.itemId.IndexOf("angel_wing", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
+                    wearingWingDress = true;
                     // Also check wing.glb companion mesh if present
                     string wingFolder = equip.avatarDress.itemId.IndexOf("devil_wing", StringComparison.OrdinalIgnoreCase) >= 0
                         ? "devil_wing_dress"
@@ -130,7 +132,9 @@ namespace Elsaidy.Sro.World
             else
                 QueueSkinned(equip.head);
 
-            if (equip.avatarAttach != null && !string.IsNullOrEmpty(equip.avatarAttach.itemId))
+            // Run #39 Bug 1: Suppress back pole/flag/broom accessory (e.g. avatar_admiral_attach) when wearing a wing dress
+            // so stray golden poles never clip through Angel/Devil wings!
+            if (equip.avatarAttach != null && !string.IsNullOrEmpty(equip.avatarAttach.itemId) && !wearingWingDress)
                 QueueSkinned(equip.avatarAttach);
 
             // Download & instantiate all skinned parts BEFORE swapping so there is zero naked flicker
@@ -238,6 +242,8 @@ namespace Elsaidy.Sro.World
                 var smrs = tempRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 if (smrs != null && smrs.Length > 0)
                 {
+                    bool isWingCompanion = itemId.EndsWith("_wing", StringComparison.OrdinalIgnoreCase);
+                    int mappedTotal = 0;
                     for (int i = 0; i < smrs.Length; i++)
                     {
                         var smr = smrs[i];
@@ -246,7 +252,10 @@ namespace Elsaidy.Sro.World
                         for (int b = 0; b < origBones.Length; b++)
                         {
                             if (origBones[b] != null && TryFindBone(origBones[b].name, out var mapped))
+                            {
                                 newBones[b] = mapped;
+                                mappedTotal++;
+                            }
                             else
                                 newBones[b] = origBones[b];
                         }
@@ -260,6 +269,19 @@ namespace Elsaidy.Sro.World
                             smr.rootBone = bipRoot;
 
                         smr.updateWhenOffscreen = true;
+
+                        // If a wing companion uses custom Bone23..Bone20 rig (0 Bip01 matches), keep it parented to Bip01 Spine1!
+                        if (isWingCompanion && mappedTotal == 0 && TryFindBone("Bip01 Spine1", out var wingAnchor))
+                        {
+                            tempRoot.name = $"GearWing_{itemId}";
+                            tempRoot.transform.SetParent(wingAnchor, false);
+                            tempRoot.transform.localPosition = Vector3.zero;
+                            tempRoot.transform.localRotation = Quaternion.identity;
+                            var wMot = tempRoot.AddComponent<ProceduralAttachMotion>();
+                            wMot.IsWing = true;
+                            outParts.Add(tempRoot);
+                            return true;
+                        }
 
                         // Reparent skinned mesh directly onto player model root (keeps bindposes intact!)
                         smr.gameObject.transform.SetParent(_charModelRoot.transform, false);

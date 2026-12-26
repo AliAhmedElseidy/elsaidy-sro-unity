@@ -455,7 +455,8 @@ namespace Elsaidy.Sro.World
             {
                 new MallItemDef("hp_potion_05", "HP Pot XL x2000", 1, 2000),
                 new MallItemDef("mp_potion_05", "MP Pot XL x2000", 1, 2000),
-                new MallItemDef("pill_universal_05", "Uni Pill x1000", 1, 1000)
+                new MallItemDef("pill_universal_05", "Uni Pill x1000", 1, 1000),
+                new MallItemDef("reverse_return_scroll", "Reverse Return Scroll x10", 20, 10)
             },
             ["Alchemy"] = Array.Empty<MallItemDef>()
         };
@@ -758,6 +759,26 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        public static readonly MapPinDef[] DonwhangNpcPins =
+        {
+            new MapPinDef("npc_wc_smith", "Blacksmith (DW)", 5364f, 3063f, "npc"),
+            new MapPinDef("npc_wc_armor", "Protector Shop (DW)", 5363f, 3015f, "npc"),
+            new MapPinDef("npc_wc_potion", "Potion Shop (DW)", 5274f, 3050f, "npc"),
+            new MapPinDef("npc_wc_accessory", "Accessory Shop (DW)", 5268f, 2991f, "npc"),
+            new MapPinDef("npc_wc_horse", "Stable Keeper (DW)", 5396f, 3128f, "npc"),
+            new MapPinDef("npc_wc_warehouse", "Storage Keeper (DW)", 5373f, 2985f, "npc"),
+            new MapPinDef("npc_wc_special", "Special Trader (DW)", 5243f, 3114f, "npc")
+        };
+
+        public static readonly MapPinDef[] DonwhangMonsterPins =
+        {
+            new MapPinDef("mob_devilbug", "Devil Bug", 7263f, 3221f, "monster", 22),
+            new MapPinDef("mob_earthghost", "Earth Ghost", 4800f, 3600f, "monster", 26),
+            new MapPinDef("mob_blackrobber", "Black Robber", 4250f, 2650f, "monster", 30),
+            new MapPinDef("mob_demonhorse", "Demon Horse", 3485f, 688f, "monster", 34),
+            new MapPinDef("mob_deserttrunkz", "Desert Trunk", 4082f, -136f, "monster", 36)
+        };
+
         public static bool IsStorageNpcId(string npcId)
         {
             if (string.IsNullOrEmpty(npcId)) return false;
@@ -837,6 +858,8 @@ namespace Elsaidy.Sro.World
             string lo = itemId.ToLowerInvariant();
             if (lo.StartsWith("avatar_"))
             {
+                // Run #39 Bug 1b/5c: Check _dress BEFORE "wing" so avatar_angel/devil_wing_dress_dress maps to slot 8 (avatarDress), NOT slot 10!
+                if (lo.EndsWith("_dress") || lo.Contains("_dress_")) return 8;
                 if (lo.Contains("hat") || lo.Contains("helm") || lo.Contains("cap") || lo.Contains("crown")) return 9;
                 if (lo.Contains("attach") || lo.Contains("wing")) return 10;
                 return 8;

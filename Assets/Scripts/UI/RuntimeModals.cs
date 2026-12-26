@@ -109,6 +109,19 @@ namespace Elsaidy.Sro.UI
             BuildSromPanels();
             BuildSystemsModals();
             TouchDragController.EnsureOverlay(_modalCanvasRoot);
+            if (_world != null)
+                _world.OnEquipmentChanged += HandleEquipmentChangedForPreview;
+        }
+
+        private void HandleEquipmentChangedForPreview()
+        {
+            if (_world == null || _preview3D == null) return;
+            if (_invModal != null && _invModal.activeSelf)
+            {
+                if (_char3dRaw != null && _char3dRaw.texture == null && _preview3D.Texture != null)
+                    _char3dRaw.texture = _preview3D.Texture;
+                _preview3D.RefreshEquipment(_world.SelfStyle, _world.SelfGender, _world.EquippedSlots);
+            }
         }
 
         private void CloseOtherModals(GameObject keep)
@@ -223,6 +236,17 @@ namespace Elsaidy.Sro.UI
             SetAnchors(_char3dRaw.rectTransform, 0.02f, 0.02f, 0.98f, 0.98f);
             var cDrag = rawGo.AddComponent<PreviewDragHandler>();
             cDrag.Preview = _preview3D;
+            // Run #39 Bug 5: Attach TouchDropTarget directly on _char3dRaw because raycastTarget=true covers pBox!
+            var rawDrop = rawGo.AddComponent<TouchDropTarget>();
+            rawDrop.AcceptKinds = new[] { "bag_item" };
+            rawDrop.OnDropPayload = payload =>
+            {
+                if (payload != null && payload.Kind == "bag_item" && payload.IntIndex >= 0 && _world != null)
+                {
+                    if (_world.EquipBagSlot(payload.IntIndex))
+                        ShowToast($"Equipped {GameCatalogs.GetItemDisplayName(payload.StringId)}");
+                }
+            };
 
             var rightEq = CreateNormBox("InvRightEquip", _invModal.transform, 0.872f, 0.165f, 0.978f, 0.895f, Color.clear);
             _invRightEquipArea = rightEq.GetComponent<RectTransform>();

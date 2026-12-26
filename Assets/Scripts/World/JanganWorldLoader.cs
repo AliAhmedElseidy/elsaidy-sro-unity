@@ -386,13 +386,14 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "vsro_master_ui_v38.done";
+        public const string LatestDeltaStampName = "vsro_cap80_assets_v39.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 
         public bool SupportsZone(string zoneId)
         {
-            return string.Equals(zoneId, "jangan_province", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(zoneId, "jangan_province", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(zoneId, "donwhang_province", StringComparison.OrdinalIgnoreCase);
         }
 
         public bool HasAllRequiredPacksLocal()
@@ -573,48 +574,50 @@ namespace Elsaidy.Sro.World
             Unload();
             _isLoading = true;
             _loadedZoneId = zoneId;
-            OnLoadingProgress?.Invoke(true, 0.05f, "Downloading Jangan heightmap...");
+            string zKey = zoneId.ToLowerInvariant();
+            string zLabel = zKey.Contains("donwhang") ? "Donwhang" : "Jangan";
+            OnLoadingProgress?.Invoke(true, 0.05f, $"Downloading {zLabel} heightmap...");
 
             try
             {
                 // 1. Download & parse heights.bin (from .gz cache)
                 byte[] heightsRaw = await _cache.LoadBytesAsync(
-                    "zones/jangan_province/heights.bin",
-                    "zones/jangan_province/heights.bin.gz",
-                    p => OnLoadingProgress?.Invoke(true, 0.05f + p * 0.45f, "Downloading Jangan terrain..."));
+                    $"zones/{zKey}/heights.bin",
+                    $"zones/{zKey}/heights.bin.gz",
+                    p => OnLoadingProgress?.Invoke(true, 0.05f + p * 0.45f, $"Downloading {zLabel} terrain..."));
 
                 if (heightsRaw != null && ParseHeightsBin(heightsRaw))
                 {
-                    Debug.Log($"[JanganWorldLoader] heights.bin loaded: {_cols}x{_rows} cell={_cellSizeU} origin=({_originX},{_originZ})");
+                    Debug.Log($"[JanganWorldLoader] {zKey} heights.bin loaded: {_cols}x{_rows} cell={_cellSizeU} origin=({_originX},{_originZ})");
                 }
                 else
                 {
-                    Debug.LogWarning("[JanganWorldLoader] Failed loading/parsing heights.bin — invalidating cache");
-                    _cache.Invalidate("zones/jangan_province/heights.bin");
+                    Debug.LogWarning($"[JanganWorldLoader] Failed loading/parsing {zKey} heights.bin — invalidating cache");
+                    _cache.Invalidate($"zones/{zKey}/heights.bin");
                     OnLoadingProgress?.Invoke(false, 1f, string.Empty);
                     return;
                 }
 
-                // 2. Download & parse splat/jangan_province.bin (.gz)
-                OnLoadingProgress?.Invoke(true, 0.55f, "Downloading Jangan ground map...");
+                // 2. Download & parse splat/<zone>.bin (.gz)
+                OnLoadingProgress?.Invoke(true, 0.55f, $"Downloading {zLabel} ground map...");
                 byte[] splatRaw = await _cache.LoadBytesAsync(
-                    "ground/splat/jangan_province.bin",
-                    "ground/splat/jangan_province.bin.gz",
-                    p => OnLoadingProgress?.Invoke(true, 0.55f + p * 0.20f, "Downloading Jangan ground map..."));
+                    $"ground/splat/{zKey}.bin",
+                    $"ground/splat/{zKey}.bin.gz",
+                    p => OnLoadingProgress?.Invoke(true, 0.55f + p * 0.20f, $"Downloading {zLabel} ground map..."));
 
                 if (splatRaw != null && splatRaw.Length == (_cols + 1) * (_rows + 1) * 2)
                 {
                     _splatBytes = splatRaw;
                     _splatStride = (_cols + 1) * 2;
-                    Debug.Log($"[JanganWorldLoader] splat loaded ({splatRaw.Length} bytes)");
+                    Debug.Log($"[JanganWorldLoader] {zKey} splat loaded ({splatRaw.Length} bytes)");
                 }
 
                 // 3. Download & parse statics.json (.gz)
-                OnLoadingProgress?.Invoke(true, 0.78f, "Downloading Jangan buildings list...");
+                OnLoadingProgress?.Invoke(true, 0.78f, $"Downloading {zLabel} buildings list...");
                 string staticsJson = await _cache.LoadTextAsync(
-                    "zones/jangan_province/statics.json",
-                    "zones/jangan_province/statics.json.gz",
-                    p => OnLoadingProgress?.Invoke(true, 0.78f + p * 0.14f, "Downloading Jangan buildings list..."));
+                    $"zones/{zKey}/statics.json",
+                    $"zones/{zKey}/statics.json.gz",
+                    p => OnLoadingProgress?.Invoke(true, 0.78f + p * 0.14f, $"Downloading {zLabel} buildings list..."));
 
                 if (!string.IsNullOrEmpty(staticsJson))
                 {
@@ -622,7 +625,7 @@ namespace Elsaidy.Sro.World
                 }
 
                 // 4. Build initial terrain chunks right under the player immediately
-                OnLoadingProgress?.Invoke(true, 0.94f, "Building Jangan terrain...");
+                OnLoadingProgress?.Invoke(true, 0.94f, $"Building {zLabel} terrain...");
                 _isLoaded = true;
                 StreamAround(initialPlayerPos, true);
 

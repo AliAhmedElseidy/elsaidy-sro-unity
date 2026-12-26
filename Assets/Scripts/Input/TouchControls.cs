@@ -23,13 +23,13 @@ namespace Elsaidy.Sro.Controls
         private const string CamModePrefKey = "elsaidy_cam_mode";
 
         public float Yaw { get; private set; } = 0f;
-        public float Pitch { get; private set; } = 28f;
-        public float Distance { get; private set; } = 16f;
+        public float Pitch { get; private set; } = 18f;
+        public float Distance { get; private set; } = 13.5f;
         public CameraMode Mode { get; private set; } = CameraMode.Mode3DPlus;
 
         [Header("Camera Orbit")]
-        public float MinPitch = 12f;
-        public float MaxPitch = 65f;
+        public float MinPitch = 8f;
+        public float MaxPitch = 62f;
         public float MinDistance = 6f;
         public float MaxDistance = 36f;
 
@@ -97,11 +97,11 @@ namespace Elsaidy.Sro.Controls
         {
             if (Mode == CameraMode.Mode2D)
             {
-                Pitch = 42f;
+                Pitch = 28f;
             }
             else if (Mode == CameraMode.Mode3D)
             {
-                Pitch = 32f;
+                Pitch = 20f;
             }
             else
             {
@@ -113,14 +113,14 @@ namespace Elsaidy.Sro.Controls
         {
             if (Mode == CameraMode.Mode2D)
             {
-                Pitch = 42f;
+                Pitch = 28f;
                 return;
             }
 
             Yaw += deltaX * sensitivity;
             if (Mode == CameraMode.Mode3D)
             {
-                Pitch = 32f;
+                Pitch = 20f;
             }
             else
             {

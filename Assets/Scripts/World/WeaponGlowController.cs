@@ -208,38 +208,73 @@ namespace Elsaidy.Sro.World
             startLocal = new Vector3(0f, 0f, 1.5f);
             tipLocal = new Vector3(0f, 0f, 8.5f);
 
+            // 1) Prefer exact Joymax ai_start -> ai_end markers when present & separated cleanly
             Transform aiStart = FindChildRecursive(transform, "ai_start");
             Transform aiEnd = FindChildRecursive(transform, "ai_end");
             if (aiStart != null && aiEnd != null)
             {
-                startLocal = transform.InverseTransformPoint(aiStart.position);
-                tipLocal = transform.InverseTransformPoint(aiEnd.position);
-                return;
+                Vector3 s = transform.InverseTransformPoint(aiStart.position);
+                Vector3 e = transform.InverseTransformPoint(aiEnd.position);
+                if ((e - s).sqrMagnitude >= 0.25f)
+                {
+                    startLocal = s;
+                    tipLocal = e;
+                    return;
+                }
             }
 
-            var rends = GetComponentsInChildren<Renderer>(true);
-            if (rends != null && rends.Length > 0)
+            // 2) Run #39 Bug 7a: Compute TRUE local blade bounds from MeshFilter.sharedMesh.bounds
+            //    (NEVER Renderer.bounds world-space AABB, which skews/shrinks when rotated in hand!)
+            var mfs = GetComponentsInChildren<MeshFilter>(true);
+            if (mfs != null && mfs.Length > 0)
             {
-                Bounds combined = rends[0].bounds;
-                for (int i = 1; i < rends.Length; i++) combined.Encapsulate(rends[i].bounds);
-                Vector3 lMin = transform.InverseTransformPoint(combined.min);
-                Vector3 lMax = transform.InverseTransformPoint(combined.max);
-                Vector3 size = new Vector3(Mathf.Abs(lMax.x - lMin.x), Mathf.Abs(lMax.y - lMin.y), Mathf.Abs(lMax.z - lMin.z));
-                Vector3 center = (lMin + lMax) * 0.5f;
-                if (size.z >= size.y && size.z >= size.x)
+                bool hasAny = false;
+                Vector3 lMin = Vector3.zero, lMax = Vector3.zero;
+                for (int i = 0; i < mfs.Length; i++)
                 {
-                    startLocal = new Vector3(center.x, center.y, Mathf.Min(lMin.z, lMax.z) + size.z * 0.18f);
-                    tipLocal = new Vector3(center.x, center.y, Mathf.Max(lMin.z, lMax.z));
+                    var mf = mfs[i];
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    Bounds b = mf.sharedMesh.bounds;
+                    Vector3 bc = b.center;
+                    Vector3 be = b.extents;
+                    for (int cx = -1; cx <= 1; cx += 2)
+                    {
+                        for (int cy = -1; cy <= 1; cy += 2)
+                        {
+                            for (int cz = -1; cz <= 1; cz += 2)
+                            {
+                                Vector3 cornerWorld = mf.transform.TransformPoint(new Vector3(bc.x + cx * be.x, bc.y + cy * be.y, bc.z + cz * be.z));
+                                Vector3 p = transform.InverseTransformPoint(cornerWorld);
+                                if (!hasAny) { lMin = p; lMax = p; hasAny = true; }
+                                else
+                                {
+                                    lMin = Vector3.Min(lMin, p);
+                                    lMax = Vector3.Max(lMax, p);
+                                }
+                            }
+                        }
+                    }
                 }
-                else if (size.y >= size.x)
+                if (hasAny)
                 {
-                    startLocal = new Vector3(center.x, Mathf.Min(lMin.y, lMax.y) + size.y * 0.18f, center.z);
-                    tipLocal = new Vector3(center.x, Mathf.Max(lMin.y, lMax.y), center.z);
-                }
-                else
-                {
-                    startLocal = new Vector3(Mathf.Min(lMin.x, lMax.x) + size.x * 0.18f, center.y, center.z);
-                    tipLocal = new Vector3(Mathf.Max(lMin.x, lMax.x), center.y, center.z);
+                    Vector3 size = lMax - lMin;
+                    Vector3 center = (lMin + lMax) * 0.5f;
+                    // Skip handle/grip (~first 22% of blade axis) so glow starts on the steel blade, never at the wrist!
+                    if (size.z >= size.y && size.z >= size.x)
+                    {
+                        startLocal = new Vector3(center.x, center.y, lMin.z + size.z * 0.22f);
+                        tipLocal = new Vector3(center.x, center.y, lMax.z);
+                    }
+                    else if (size.y >= size.x)
+                    {
+                        startLocal = new Vector3(center.x, lMin.y + size.y * 0.22f, center.z);
+                        tipLocal = new Vector3(center.x, lMax.y, center.z);
+                    }
+                    else
+                    {
+                        startLocal = new Vector3(lMin.x + size.x * 0.22f, center.y, center.z);
+                        tipLocal = new Vector3(lMax.x, center.y, center.z);
+                    }
                 }
             }
         }

@@ -816,6 +816,13 @@ namespace Elsaidy.Sro.UI
                     LoadMinimapSourceMapsAsync();
                 RefreshHotbarVisuals();
                 RefreshActiveBuffBar(true);
+                if (_quickBuffBarRoot != null)
+                {
+                    // Run #39 Bug 3b: Always keep Quick-Buff bar clamped above skill cluster (never drifting mid-screen!)
+                    var qbRt = _quickBuffBarRoot.GetComponent<RectTransform>();
+                    if (qbRt != null && (qbRt.anchoredPosition.y < -30f || qbRt.anchoredPosition.y > 120f))
+                        qbRt.anchoredPosition = Vector2.zero;
+                }
                 RefreshHud();
             }
         }
@@ -1706,8 +1713,8 @@ namespace Elsaidy.Sro.UI
                 "ui/sro_ui/v38_atk_swords.png", () => _world.AttackCurrentOrNearest(), true, 12, out _atkSwordIcon, out _, true);
             atkBtn.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
 
-            // Run #38B Floating borderless Quick-Buff bar (zero grey box, higher Y ~0.64, collapsible «/» toggle!)
-            _quickBuffBarRoot = CreateNormBox("QuickBuffBar", _staticHudRoot, 0.560f, 0.618f, 0.875f, 0.692f, Color.clear);
+            // Run #39 Bug 3b: Default Quick-Buff bar elevated to Y 0.685..0.750 (never spawns in the middle of the screen!)
+            _quickBuffBarRoot = CreateNormBox("QuickBuffBar", _staticHudRoot, 0.560f, 0.685f, 0.875f, 0.750f, Color.clear);
             _quickBuffBarRoot.GetComponent<Image>().raycastTarget = false;
             var qbHandle = CreateNormBox("DragHandle", _quickBuffBarRoot.transform, 0.0f, 0.12f, 0.072f, 0.88f, new Color(0.08f, 0.10f, 0.14f, 0.45f));
             _quickBuffDragHandle = qbHandle;
@@ -1812,10 +1819,11 @@ namespace Elsaidy.Sro.UI
             var maskBarGo = CreateNormBox("CopyrightMaskBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.165f, new Color(0.03f, 0.025f, 0.02f, 1.0f));
             maskBarGo.GetComponent<Image>().raycastTarget = false;
 
-            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.21f, new Color(0.04f, 0.03f, 0.02f, 1.0f));
+            // Run #39 Bug 2: NEVER use OuterBlackbarDownSprite (contains baked-in Joymax/VDC-Net2E copyright text!).
+            // Load clean cropped v39_clean_bottom_bar.png asynchronously (zero copyright text!).
+            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.19f, new Color(0.03f, 0.025f, 0.02f, 1.0f));
             _enteringBotBar = botBarGo.GetComponent<Image>();
             _enteringBotBar.raycastTarget = false;
-            if (SilkroadTheme.OuterBlackbarDownSprite != null) { _enteringBotBar.sprite = SilkroadTheme.OuterBlackbarDownSprite; _enteringBotBar.color = Color.white; }
 
             var emblemGo = CreateNormBox("ElsaidyTitleEmblem", _enteringFadeOverlay.transform, 0.24f, 0.855f, 0.76f, 0.985f, Color.clear);
             _enteringEmblemImg = emblemGo.GetComponent<Image>();
@@ -2525,10 +2533,9 @@ namespace Elsaidy.Sro.UI
                 _enteringTopBar.sprite = SilkroadTheme.OuterBlackbarUpSprite;
                 _enteringTopBar.color = Color.white;
             }
-            if (_enteringBotBar != null && SilkroadTheme.OuterBlackbarDownSprite != null)
+            if (_enteringBotBar != null)
             {
-                _enteringBotBar.sprite = SilkroadTheme.OuterBlackbarDownSprite;
-                _enteringBotBar.color = Color.white;
+                _enteringBotBar.color = new Color(0.03f, 0.025f, 0.02f, 1.0f);
             }
             if (_csArrowLeftImg != null && SilkroadTheme.OuterArrowLeftSprite != null)
             {
@@ -2956,8 +2963,16 @@ namespace Elsaidy.Sro.UI
         private async void LoadEnteringArtAsync()
         {
             if (_cache == null || _enteringArtImg == null) return;
-            var sp = await _cache.LoadSpriteAsync("ui/sro_art/loading_jangan.jpg");
+            bool isDw = _world != null && !string.IsNullOrEmpty(_world.ZoneId) &&
+                        _world.ZoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
+            var sp = await _cache.LoadSpriteAsync(isDw ? "ui/sro_art/loading_donwhang_clean.jpg" : "ui/sro_art/loading_jangan_clean.jpg");
+            if (sp == null) sp = await _cache.LoadSpriteAsync("ui/sro_art/loading_jangan.jpg");
             if (sp != null && _enteringArtImg != null) { _enteringArtImg.sprite = sp; _enteringArtImg.color = Color.white; }
+            if (_enteringBotBar != null)
+            {
+                var barSp = await _cache.LoadSpriteAsync("ui/sro_ui/v39_clean_bottom_bar.png");
+                if (barSp != null && _enteringBotBar != null) { _enteringBotBar.sprite = barSp; _enteringBotBar.color = Color.white; }
+            }
             if (_enteringEmblemImg != null && _enteringEmblemImg.sprite == null)
             {
                 var tSp = SilkroadTheme.ElsaidyTitleSprite ?? await _cache.LoadSpriteAsync("ui/sro_ui/v36b_elsaidy_title.png");
@@ -3320,7 +3335,27 @@ namespace Elsaidy.Sro.UI
             if (_reconnectBanner != null) _reconnectBanner.SetActive(true);
             if (_reconnectBannerText != null) _reconnectBannerText.text = $"Reconnecting ({_reconnectAttempts}/{ReconnectBackoffs.Length})...";
             if (_pingText != null) _pingText.text = "<color=#ff5252>●</color> ...";
-            _ws.ReconnectWithResumeToken(_ws.LastWsUrl, _ws.LastResumeToken);
+            // Run #39 Bug 6: Server resumeToken is single-use (deletes on use -> ERR_AUTH on retry!).
+            // Re-authenticate cleanly via fresh REST enter ticket using the active session token!
+            if (_api != null && !string.IsNullOrEmpty(_selectedCharId))
+            {
+                _api.EnterCharacter(_selectedCharId, (ok, enter, err) =>
+                {
+                    if (!_reconnectPending) return;
+                    if (ok && enter != null && !string.IsNullOrEmpty(enter.ticket))
+                    {
+                        _ws.ConnectWithTicket(enter.wsUrl, enter.ticket);
+                    }
+                    else if (!string.IsNullOrEmpty(_ws.LastResumeToken) && _reconnectAttempts == 1)
+                    {
+                        _ws.ReconnectWithResumeToken(_ws.LastWsUrl, _ws.LastResumeToken);
+                    }
+                });
+            }
+            else if (!string.IsNullOrEmpty(_ws.LastResumeToken))
+            {
+                _ws.ReconnectWithResumeToken(_ws.LastWsUrl, _ws.LastResumeToken);
+            }
             int nextIdx = Mathf.Min(_reconnectAttempts, ReconnectBackoffs.Length - 1);
             _reconnectTimer = ReconnectBackoffs[nextIdx];
         }

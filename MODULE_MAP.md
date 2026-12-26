@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #38B** (`2026-12-26`)
+> Last updated: **Run #39** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -33,10 +33,10 @@
 
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
-| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v15 (`jangan_full_v5` + deltas `v31..v38`, stamp `vsro_master_ui_v38.done`) | **LOCKED** |
-| **Jangan World Streaming, Preload & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | `heights.bin`, `splat/jangan_province.bin`, `terrain_tiles/*.jpg` (`Map.pk2`), 120m `PreloadPriorityStaticsAsync`, unified `SnapToGroundSurface(pos, fallbackY)` + `OnWalkableStaticsSpawned` | **LOCKED** |
-| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `LobbyPlazaAnchor` Dragon Gate, `ResnapAllEntitiesToGround()`, `HasLastRecall`/`HasLastDeath`, `TryReverseTeleport`, `MoveBagSlot`/`BankMoveItem`, `JanganTownWallRect` BGM switch, `KnownSkills`, `ModelMap` | **LOCKED** |
-| **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | 43-joint `Bip01` fuzzy bone retargeting, `ProceduralAttachMotion` wing-flutter/cape-sway, weapon/shield attach, `IsOutfitReady` zero naked flash | **LOCKED** |
+| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v16 (`jangan_full_v5` + deltas `v31..v39`, **`vsro_cap80_assets_v39.zip`**, `101.2 MB`, `338` files, stamp `vsro_cap80_assets_v39.done`) | **LOCKED** |
+| **World Streaming, Preload & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Supports **Jangan & Donwhang** (`jangan_province` + `donwhang_province`), `heights.bin`, `splat/*.bin`, `statics.json`, unified `SnapToGroundSurface` | **LOCKED** |
+| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | Horizontal spawn camera (`18°`), human-readable `FormatServerErrorToast`, `OnEquipmentChanged`, Donwhang BGM switch, `ResnapAllEntitiesToGround()`, `TryReverseTeleport` | **LOCKED** |
+| **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | Suppresses back pole/flag clip on wing dresses, custom-rig `wing.glb` → `Bip01 Spine1`, `RefreshEquipment()` live preview update | **LOCKED** |
 | **Catalogs & English Names** | `Assets/Scripts/World/GameCatalogs.cs` *(zero `UnityEngine`!)* | `data/items_tooltip_catalog.json` (2,860 items), `data/skill_names_en.json` (3,703 skills), `data/quests_catalog_all.json` (81 quests / 16 dailies), deduplicated Pirate Hat | **LOCKED** |
 | **SFX & BGM Engine** | `Assets/Scripts/World/SfxManager.cs` | 57 combat/skill/UI `.ogg` SFX, `Music.pk2` `maintheme_cut.ogg`, `v36b_jangan_town.ogg`, `v36b_jangan_field.ogg` | **LOCKED** |
 | **Particles & Authentic Weapon +Glow** | `Assets/Scripts/World/VfxManager.cs`, `Assets/Scripts/World/WeaponGlowController.cs` | 61 `Particles.pk2` PNGs (`vfx/sro_particles/`), `Mobile/Particles/Additive` `+3..+12` & `SOS/SOM/SUN` tiered blade aura + sparks + trail (world & preview), SOX drop pillar | **LOCKED** |

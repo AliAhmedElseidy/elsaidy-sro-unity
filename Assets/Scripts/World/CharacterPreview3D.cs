@@ -178,12 +178,32 @@ namespace Elsaidy.Sro.World
             _ = LoadPreviewAsync(style, _currentGender, _currentEquip, version);
         }
 
-        private async Task ApplyEquipmentAndNotifyAsync(string gender, EquipSlotsDto equip, int version)
+        /// <summary>
+        /// Immediately refreshes equipped gear, weapons, shield, and avatars in the live 3D Preview
+        /// without forcing the player to close and reopen Inventory (Run #39 Bug 7b).
+        /// </summary>
+        public void RefreshEquipment(string style, string gender, EquipSlotsDto equip)
+        {
+            if (_cache == null || string.IsNullOrEmpty(style)) return;
+            _currentGender = string.IsNullOrEmpty(gender) ? "male" : gender;
+            _currentEquip = equip ?? new EquipSlotsDto();
+            if (_charModel != null && _composer != null && style == _currentStyle)
+            {
+                int v = ++_loadVersion;
+                IsOutfitReady = false;
+                OnOutfitReadyChanged?.Invoke(false);
+                _ = ApplyEquipmentAndNotifyAsync(_currentGender, _currentEquip, v, true);
+                return;
+            }
+            ShowEquipped(style, _currentGender, _currentEquip);
+        }
+
+        private async Task ApplyEquipmentAndNotifyAsync(string gender, EquipSlotsDto equip, int version, bool force = false)
         {
             try
             {
                 if (_composer != null)
-                    await _composer.ApplyEquipmentAsync(gender, equip, false);
+                    await _composer.ApplyEquipmentAsync(gender, equip, force);
             }
             catch (Exception ex)
             {

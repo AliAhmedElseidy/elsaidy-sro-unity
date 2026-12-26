@@ -67,7 +67,7 @@ class Pk2Lookup:
         self.tile2d: Dict[int, str] = {}
         self.objects: Dict[int, str] = {}
         self._bms_bbox_cache: Dict[str, Optional[Tuple[float, float, float, float, float, float]]] = {}
-        self._centroid_cache: Dict[int, Tuple[float, float, float]] = {}
+        self._bounds_cache: Dict[int, Tuple[float, float, float, float]] = {}
         self._m_height_cache: Dict[Tuple[int, int], Optional[List[List[float]]]] = {}
         self._load_ifos()
 
@@ -119,17 +119,18 @@ class Pk2Lookup:
         self._bms_bbox_cache[key] = res
         return res
 
-    def get_object_bms_centroid(self, oid: int) -> Tuple[float, float, float]:
-        if oid in self._centroid_cache:
-            return self._centroid_cache[oid]
+    def get_object_bms_bounds(self, oid: int) -> Tuple[float, float, float, float]:
+        """Returns (center_x, center_y, center_z, min_y) across all referenced .bms bboxes."""
+        if oid in self._bounds_cache:
+            return self._bounds_cache[oid]
         bsr_rel = self.objects.get(oid)
         if not bsr_rel:
-            self._centroid_cache[oid] = (0.0, 0.0, 0.0)
-            return (0.0, 0.0, 0.0)
+            self._bounds_cache[oid] = (0.0, 0.0, 0.0, 0.0)
+            return (0.0, 0.0, 0.0, 0.0)
         fp = self.resolve_ci(self.data_dir, bsr_rel)
         if not fp:
-            self._centroid_cache[oid] = (0.0, 0.0, 0.0)
-            return (0.0, 0.0, 0.0)
+            self._bounds_cache[oid] = (0.0, 0.0, 0.0, 0.0)
+            return (0.0, 0.0, 0.0, 0.0)
 
         with open(fp, "rb") as f:
             bsr_bytes = f.read()
@@ -159,9 +160,17 @@ class Pk2Lookup:
                 if bb[i + 3] > mx[i]:
                     mx[i] = bb[i + 3]
 
-        cen = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5) if found_any else (0.0, 0.0, 0.0)
-        self._centroid_cache[oid] = cen
-        return cen
+        bounds = (
+            ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5, mn[1])
+            if found_any
+            else (0.0, 0.0, 0.0, 0.0)
+        )
+        self._bounds_cache[oid] = bounds
+        return bounds
+
+    def get_object_bms_centroid(self, oid: int) -> Tuple[float, float, float]:
+        cx, cy, cz, _ = self.get_object_bms_bounds(oid)
+        return (cx, cy, cz)
 
     def get_region_heights_game(self, xsec: int, zsec: int) -> Optional[List[List[float]]]:
         key = (xsec, zsec)
@@ -320,12 +329,14 @@ def parse_o2_objects(lookup: Pk2Lookup, xsec: int, zsec: int) -> Tuple[List[dict
         raw_game_z = ((reg_z - ZSEC0) * REGION_UNITS + oz_sro) * UNIT_SCALE
         raw_game_y = oy_sro * UNIT_SCALE
 
-        cx, _, cz = lookup.get_object_bms_centroid(oid)
+        cx, _, cz, bms_min_y = lookup.get_object_bms_bounds(oid)
         dx = (cx * math.cos(yaw) - cz * math.sin(yaw)) * UNIT_SCALE
         dz = (cx * math.sin(yaw) + cz * math.cos(yaw)) * UNIT_SCALE
         sx = raw_game_x + dx
         sz = raw_game_z + dz
         rot_y = wrap_pi(math.pi - yaw)
+        # Existing converted .glb files with positive .bms minY were grounded to Y=0; negative minY meshes keep original pivot.
+        y_pivot_comp = max(0.0, bms_min_y) * UNIT_SCALE
 
         terrain_y = lookup.sample_world_height(sx, sz)
         entry = {
@@ -340,6 +351,8 @@ def parse_o2_objects(lookup: Pk2Lookup, xsec: int, zsec: int) -> Tuple[List[dict
             "rawO2": [round(ox_sro, 3), round(oy_sro, 3), round(oz_sro, 3)],
             "rawYawRad": round(yaw, 5),
             "bmsCentroidGame": [round(cx * UNIT_SCALE, 3), round(cz * UNIT_SCALE, 3)],
+            "bmsMinYGame": round(bms_min_y * UNIT_SCALE, 3),
+            "yPivotCompGame": round(y_pivot_comp, 3),
             "x": round(sx, 3),
             "z": round(sz, 3),
             "rotY": round(rot_y, 3),
@@ -347,7 +360,7 @@ def parse_o2_objects(lookup: Pk2Lookup, xsec: int, zsec: int) -> Tuple[List[dict
             "rawGameY": round(raw_game_y, 3),
         }
         if terrain_y is not None:
-            y_off = raw_game_y - terrain_y
+            y_off = (raw_game_y - terrain_y) + y_pivot_comp
             entry["terrainY"] = round(terrain_y, 3)
             if abs(y_off) >= Y_OFFSET_OMIT_THRESHOLD:
                 entry["yOffset"] = round(y_off, 3)
@@ -540,6 +553,7 @@ def verify_against_live(m_data: dict, objects: List[dict], lm_jpg: str) -> None:
 
         used_live = set()
         dxs, dzs, drots, dyoffs = [], [], [], []
+        yoff_outliers = []
         omitted_yoff = 0
         key_prefix_diffs = 0
         unmatched_gen = []
@@ -572,7 +586,21 @@ def verify_against_live(m_data: dict, objects: List[dict], lm_jpg: str) -> None:
             ly = lv.get("yOffset", 0.0)
             if "yOffset" in g and "yOffset" not in lv:
                 omitted_yoff += 1
-            dyoffs.append(abs(ly - gy))
+            dy = abs(ly - gy)
+            dyoffs.append(dy)
+            if dy > 0.05:
+                yoff_outliers.append((
+                    dy,
+                    g["modelStem"],
+                    lv["modelKey"],
+                    round(gy, 3),
+                    round(ly, 3),
+                    "yOffset" in lv,
+                    g.get("bmsMinYGame", 0.0),
+                    g.get("yPivotCompGame", 0.0),
+                    round(g["x"], 2),
+                    round(g["z"], 2),
+                ))
 
         unmatched_live = len(live_in_reg) - len(used_live)
         print(
@@ -589,6 +617,16 @@ def verify_against_live(m_data: dict, objects: List[dict], lm_jpg: str) -> None:
                 f"          med|dX|={sorted(dxs)[len(dxs)//2]:.4f}  med|dZ|={sorted(dzs)[len(dzs)//2]:.4f}  "
                 f"med|dYOff|={sorted(dyoffs)[len(dyoffs)//2]:.4f}m"
             )
+            if yoff_outliers:
+                yoff_outliers.sort(key=lambda t: -t[0])
+                print(f"          yOff outliers (|dYOff|>0.05m): {len(yoff_outliers)}")
+                for row in yoff_outliers[:15]:
+                    dy, gs, lk, gy, ly, in_lv, bmin, comp, gx, gz = row
+                    print(
+                        f"            |d|={dy:.3f}m  {gs} (live={lk})  "
+                        f"gen={gy:+.3f}  live={ly:+.3f} (hasLive={in_lv})  "
+                        f"bmsMinY*0.15={bmin:+.3f} comp={comp:+.3f} @ ({gx},{gz})"
+                    )
             if unmatched_gen:
                 print(f"          sample unmatched_gen: {[(u['modelStem'], u['x'], u['z'], u['oid']) for u in unmatched_gen[:5]]}")
 

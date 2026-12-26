@@ -1,5 +1,10 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #43 — Complete Authentic Silkroad `Media/resinfo` & `Media/interface` UI Engine (`packs.json` v21)**
+  - **CDN Pack `vsro_resinfo_ui_v43_r2.zip`** (`required: true`, `110` files, `645.6 KB`, `CRC=PASS`, `HTTP/2 200 immutable`): parsed all `247` `Media/resinfo/*.txt` files (`407` unique `.ddj` refs, `397` PNGs), packed `109` crisp zero-copyright 9-sliced PNGs + `data/resinfo_skin_manifest_v43.json` across `23` screens
+  - **Unity Engine (`ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`)**: Entry-to-endgame 9-slice skinning (Login, Char Select, Char Create, Loading bar, Minimap bezel, Player/Target HUD, Action Bar, Chat, all in-game modals) with Dark Obsidian fallback & zero `Mask`/`LayoutGroup`/`ScrollRect`
+  - **Docs & Verifier**: Added [`RESINFO_BINDING_MAP.md`](RESINFO_BINDING_MAP.md) & extended `verify_unity_all.py` to validate manifest + 100% PNG presence in zip
+
 - [x] **Run #42 — `SRO_VT_SHARD` Data Bridge, Camera/Lighting/60 FPS, Regen/Auto-Pot, Player Actions, Exchange, Party, Inspect, PvP Cape & 1v1 Duel**
   - **CDN Pack `vsro_core_systems_v42.zip`** (`packs.json` v20, `7` files, `14.7 KB`, `required: true`, `CRC=PASS`, `HTTP/2 200 immutable`): `data/vsro_runtime_data_v42.json` (`542` skill groups / `22` potions from live `SRO_VT_SHARD`) + 6 authentic `Media/interface/frpvp/` PNGs
   - **Server (`sistem_pvp.js`, `gameloop.js`, `sistem_envanter.js`, `world.js`, `server.js`)**: `pvp.cape`, `duel.*` (3s countdown, KO stops at `1 HP` + full HP/MP restore, 0 loss), `char.inspect`, `2.5s` natural HP/MP regen (`2.5%` / `6%`), and independent `0.8s` potion cooldown (zero `ERR_BUSY` in combat/walking)

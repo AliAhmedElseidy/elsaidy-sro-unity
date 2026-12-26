@@ -1,6 +1,15 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #42** (`2026-12-26`)
+> Last updated: **Run #43** (`2026-12-26`)
+>
+> **Run #43 Summary (`packs.json` v21 — Complete Authentic Silkroad `Media/resinfo` & `Media/interface` UI Engine + `RESINFO_BINDING_MAP.md`):**
+> - **Exhaustive Parse & CDN Pack `vsro_resinfo_ui_v43_r2.zip`** (`required: true`, `stamp: vsro_resinfo_ui_v43.done`, `110` files, **`661,120` B / `645.6 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v43_resinfo_ui.py`):
+>   - Parsed ALL **`247`** `/opt/sro-mobile/extracted_pk2/Media/resinfo/*.txt` files (`407` unique `.ddj` refs, `397` PNGs matched on disk).
+>   - Pre-stitched **`11`** crisp 1:1 native-pixel 9-slice composite window frames (`game_window`, `frame_sub`, `frameg01_wnd`, `mall_wnd`, `int_window`, `frame_tooltip`, `frame_msg`, `opt_inner_box`, `frame_g_action`, `ub_new_wnd`, `chat_bg` — skipping pitch-black `com_bg_tile_m.png`), **`3`** horizontal bars, **`1`** anti-aliased bronze/gold circular minimap bezel (`v43_mm_bezel.png`), and **`94`** verified direct authentic Joymax PNGs (`109` total, ZERO Joymax copyright/logo assets).
+>   - Manifest: `data/resinfo_skin_manifest_v43.json` (`109` sprites w/ exact `[L, B, R, T]` borders, `23` mapped screens).
+> - **Unity Skin Engine:** New [`Assets/Scripts/UI/ResInfoSkinLoader.cs`](Assets/Scripts/UI/ResInfoSkinLoader.cs) + wired into `SilkroadTheme.cs`, `JanganWorldLoader.cs`, `RuntimeUI.cs` (`ApplyResInfoSkins()`), and `RuntimePvpModals.cs` (`PlayerActionBar` `~51px` touch-safe height) covering Login, Char Select, Char Create, Loading Bar (`loading_form`/`loading_gauge`), Minimap bezel, Player/Target HUD, Action Bar, Chat, and all 18+ in-game modals with seamless Dark Obsidian fallback & zero `Mask`/`LayoutGroup`/`ScrollRect`.
+> - **Documentation:** Created [`RESINFO_BINDING_MAP.md`](RESINFO_BINDING_MAP.md) (all 23 screens + 109 sprites + Run #42 DB/`server_dep` bindings).
+> - **Anti-Regression Verifier:** `/opt/sro-mobile/tools/verify_unity_all.py` extended to validate `resinfo_skin_manifest_v43.json` & 100% PNG presence inside `vsro_resinfo_ui_v43_r2.zip`.
 >
 > **Run #42 Summary (`packs.json` v20 — `SRO_VT_SHARD` Data Bridge, Camera/Lighting/60 FPS, Regen/Auto-Pot, Player Actions, Exchange, Party, Inspect, PvP Cape & 1v1 Duel):**
 > - **CDN Pack `vsro_core_systems_v42.zip`** (`required: true`, `stamp: vsro_core_systems_v42.done`, `7` files, **`15,006` B / `14.7 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v42_core_systems.py`):
@@ -41,6 +50,7 @@
 > | Solid OBB Collisions + Walkable Bridges + Donwhang Suite | `JanganWorldLoader.cs`, `RuntimeUI.cs`, `RuntimeModals.cs` | **LOCKED** |
 > | Anti-Regression Verifier (`verify_unity_all.py`) | `/opt/sro-mobile/tools/verify_unity_all.py` | **LOCKED** |
 > | `SRO_VT_SHARD` Bridge, 60 FPS, Regen/Auto-Pot, Player Actions, Cape & Duel | `RuntimePvpModals.cs`, `WorldManager.cs`, `VfxManager.cs`, `SroWsClient.cs`, server `sistem_pvp.js` | **LOCKED** |
+> | Complete ResInfo & Entry-to-Endgame UI Engine + `RESINFO_BINDING_MAP.md` | `ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`, `vsro_resinfo_ui_v43_r2.zip` | **LOCKED** |
 >
 >
 > **Run #40 Summary (`packs.json` v17 — Zero-Filter Media + Particles Copy-Paste, 4 Live `40947.mp4` Fixes & AAA Polish):**

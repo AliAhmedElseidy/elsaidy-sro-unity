@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #42** (`2026-12-26`)
+> Last updated: **Run #43** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -33,7 +33,7 @@
 
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
-| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v20 (`jangan_full_v5` + deltas `v31..v42`, **`vsro_core_systems_v42.zip`** `14.7 KB` / `7` files `required:true` stamp `vsro_core_systems_v42.done`, `vsro_combat_vfx_donwhang_v41.zip` `731.1 KB`, `vsro_full_particles_v40.zip`, clean `vsro_clean_media_p1/p2_v40b.zip` `required:false`) | **LOCKED** |
+| **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v21 (`jangan_full_v5` + deltas `v31..v43`, **`vsro_resinfo_ui_v43_r2.zip`** `645.6 KB` / `110` files `required:true` stamp `vsro_resinfo_ui_v43.done`, `vsro_core_systems_v42.zip` `14.7 KB`, `vsro_combat_vfx_donwhang_v41.zip` `731.1 KB`, `vsro_full_particles_v40.zip`, clean `vsro_clean_media_p1/p2_v40b.zip` `required:false`) | **LOCKED** |
 | **World Streaming, Collisions & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Exact JG+DW 102-tile palettes (`donwhang_palette.json`), solid 2D OBB spatial grid (`jangan/donwhang_colliders_v41.json`, `740 + 671` boxes, `ResolveSolidCollision` slide + `PushOutIfInsideObstacle`), non-convex `WalkableSurface` bridges (`_brid`/`_brg`/`ferry`/`enter`) | **LOCKED** |
 | **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `SkillAnimLockUntil` lock (prevents hit-echo/idle/run clobbering skill anims), `CrossFade(0.08f)`, collision-slide movement, dynamic zone banners/music, golden sunlight (`#FFE8BA`) + fog (`75–195m`), Login camera pullback (`r=25.5m`, `+2.8m`), `ContactShadow` quads | **LOCKED** |
 | **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | Suppresses back pole/flag clip on wing dresses, custom-rig `wing.glb` → `Bip01 Spine1`, `RefreshEquipment()` live preview update | **LOCKED** |
@@ -47,7 +47,7 @@
 
 | Module | File(s) | PK2 / v38 Assets Used | Hooks Used | Status |
 | --- | --- | --- | --- | --- |
-| **Theme Engine + Circular Mask** | `Assets/Scripts/UI/SilkroadTheme.cs` | Unified Dark Obsidian + silver/gold hairline (`OrnatePanelSprite`, `OrnateSlotSprite`, `BuildObsidianHeader`), golden `"E"` joystick (`v40_joystick_ring/e.png`), cached `MakeCircularSprite()` | Global sprite registry | **LOCKED** |
+| **Theme Engine + Circular Mask** | `Assets/Scripts/UI/SilkroadTheme.cs`, `ResInfoSkinLoader.cs` | Unified Dark Obsidian fallback + Run #43 authentic 9-sliced `Media/resinfo` & `Media/interface` UI Engine (`109` PNGs across `23` screens, see [`RESINFO_BINDING_MAP.md`](RESINFO_BINDING_MAP.md)), golden `"E"` joystick (`v40_joystick_ring/e.png`), cached `MakeCircularSprite()` | Global sprite registry | **LOCKED** |
 | **Universal Touch Drag & Drop** | `Assets/Scripts/UI/TouchDragController.cs` | Floating semi-transparent ghost icon (`raycastTarget=false`), green drop-target borders, scroll-safe `SKILLS` drag | SKILLS↔HUD, HUD swap, Bag, Equip, 2-side Storage, Alchemy | **LOCKED** |
 | **Arabic RTL Shaping** | `Assets/Scripts/UI/ArabicFixer.cs` | Pure C# Presentation Forms-B + Lam-Alef + mixed RTL reversal | Called by chat renderers | **LOCKED** |
 | **Login, Patcher, CharSelect, Loading** | `Assets/Scripts/UI/RuntimeUI.cs` | `v36b_elsaidy_title.png` on Loading & Login, opaque Joymax copyright mask, `v36_outer_btn*`, live 3D Jangan Gate | `SelfHeroReady` + `6.0s` fade gate | **LOCKED** |

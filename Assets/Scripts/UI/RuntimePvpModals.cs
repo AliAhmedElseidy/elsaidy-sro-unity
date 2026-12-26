@@ -76,7 +76,7 @@ namespace Elsaidy.Sro.UI
 
         private void BuildPlayerActionBar()
         {
-            _playerActionBar = CreateNormBox("PlayerActionBar", _staticHudRoot, 0.255f, 0.658f, 0.745f, 0.716f, new Color(0.05f, 0.06f, 0.09f, 0.88f));
+            _playerActionBar = CreateNormBox("PlayerActionBar", _staticHudRoot, 0.245f, 0.650f, 0.755f, 0.718f, new Color(0.05f, 0.06f, 0.09f, 0.88f));
             var bg = _playerActionBar.GetComponent<Image>();
             bg.sprite = SilkroadTheme.BlackSilverFrameSprite ?? SilkroadTheme.OrnatePanelSprite;
             bg.type = Image.Type.Sliced;

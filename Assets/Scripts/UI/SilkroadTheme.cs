@@ -185,6 +185,25 @@ namespace Elsaidy.Sro.UI
         public static Sprite JoystickRingV40Sprite { get; private set; }
         public static Sprite JoystickEV40Sprite { get; private set; }
         public static bool UsingMediaV38Skins { get; private set; }
+
+        // Run #43 Authentic ResInfo & Media/interface Engine sprites (vsro_resinfo_ui_v43_r2.zip)
+        public static Sprite ResInfoWinMainSprite { get; private set; }
+        public static Sprite ResInfoWinSubSprite { get; private set; }
+        public static Sprite ResInfoWinCompactSprite { get; private set; }
+        public static Sprite ResInfoWinMallSprite { get; private set; }
+        public static Sprite ResInfoWinInvSprite { get; private set; }
+        public static Sprite ResInfoWinTooltipSprite { get; private set; }
+        public static Sprite ResInfoWinMsgboxSprite { get; private set; }
+        public static Sprite ResInfoOptInnerSprite { get; private set; }
+        public static Sprite ResInfoActionBarSprite { get; private set; }
+        public static Sprite ResInfoQuickbarFrameSprite { get; private set; }
+        public static Sprite ResInfoBarGoldSprite { get; private set; }
+        public static Sprite ResInfoChatBgSprite { get; private set; }
+        public static Sprite ResInfoLoadingFrameSprite { get; private set; }
+        public static Sprite ResInfoLoadingFillSprite { get; private set; }
+        public static Sprite ResInfoMinimapBezelSprite { get; private set; }
+        public static Sprite ResInfoCsInfoCardSprite { get; private set; }
+        public static bool UsingResInfoV43Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -245,7 +264,7 @@ namespace Elsaidy.Sro.UI
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
             if (cache == null) return;
-            if (!forceReload && _mediaLoadStarted && UsingMediaV38Skins) return;
+            if (!forceReload && _mediaLoadStarted && UsingResInfoV43Skins) return;
             _mediaLoadStarted = true;
             try
             {
@@ -557,6 +576,59 @@ namespace Elsaidy.Sro.UI
                 if (SlotSilverSelSprite != null) OrnateSlotSelectedSprite = SlotSilverSelSprite;
                 OrnateHeaderSprite = BuildObsidianHeader(64, 48);
                 if (CircleRingSprite != null) UsingMediaV38Skins = true;
+
+                // Run #43 Authentic ResInfo & Media/interface UI Skin Engine (9-sliced from manifest!)
+                bool riOk = await ResInfoSkinLoader.EnsureLoadedAsync(cache, forceReload);
+                if (riOk)
+                {
+                    ResInfoWinMainSprite = ResInfoSkinLoader.TryGet("win_main") ?? ResInfoWinMainSprite;
+                    ResInfoWinSubSprite = ResInfoSkinLoader.TryGet("win_sub") ?? ResInfoWinSubSprite;
+                    ResInfoWinCompactSprite = ResInfoSkinLoader.TryGet("win_compact") ?? ResInfoWinCompactSprite;
+                    ResInfoWinMallSprite = ResInfoSkinLoader.TryGet("win_mall") ?? ResInfoWinMallSprite;
+                    ResInfoWinInvSprite = ResInfoSkinLoader.TryGet("win_inv") ?? ResInfoWinInvSprite;
+                    ResInfoWinTooltipSprite = ResInfoSkinLoader.TryGet("win_tooltip") ?? ResInfoWinTooltipSprite;
+                    ResInfoWinMsgboxSprite = ResInfoSkinLoader.TryGet("win_msgbox") ?? ResInfoWinMsgboxSprite;
+                    ResInfoOptInnerSprite = ResInfoSkinLoader.TryGet("opt_inner") ?? ResInfoOptInnerSprite;
+                    ResInfoActionBarSprite = ResInfoSkinLoader.TryGet("action_bar") ?? ResInfoActionBarSprite;
+                    ResInfoQuickbarFrameSprite = ResInfoSkinLoader.TryGet("quickbar_frame") ?? ResInfoQuickbarFrameSprite;
+                    ResInfoBarGoldSprite = ResInfoSkinLoader.TryGet("bar_gold") ?? ResInfoBarGoldSprite;
+                    ResInfoChatBgSprite = ResInfoSkinLoader.TryGet("chat_bg") ?? ResInfoChatBgSprite;
+                    ResInfoLoadingFrameSprite = ResInfoSkinLoader.TryGet("loading_form") ?? ResInfoLoadingFrameSprite;
+                    ResInfoLoadingFillSprite = ResInfoSkinLoader.TryGet("loading_gauge") ?? ResInfoLoadingFillSprite;
+                    ResInfoMinimapBezelSprite = ResInfoSkinLoader.TryGet("mm_bezel") ?? ResInfoMinimapBezelSprite;
+                    ResInfoCsInfoCardSprite = ResInfoSkinLoader.TryGet("cs_info_card") ?? ResInfoCsInfoCardSprite;
+
+                    if (ResInfoWinMainSprite != null) { OrnatePanelSprite = ResInfoWinMainSprite; LoginCardSprite = ResInfoWinMainSprite; }
+                    if (ResInfoWinTooltipSprite != null) TooltipBgSprite = ResInfoWinTooltipSprite;
+                    if (ResInfoBarGoldSprite != null) { InvGoldBarSprite = ResInfoBarGoldSprite; GoldBadgeSprite = ResInfoBarGoldSprite; }
+                    if (ResInfoChatBgSprite != null) { ChatDarkBgSprite = ResInfoChatBgSprite; ChatBgSprite = ResInfoChatBgSprite; }
+                    OuterBtnSprite = ResInfoSkinLoader.Get("outer_btn", OuterBtnSprite);
+                    OuterBtnPressSprite = ResInfoSkinLoader.Get("outer_btn_press", OuterBtnPressSprite);
+                    OuterArrowLeftSprite = ResInfoSkinLoader.Get("cs_arrow_l", OuterArrowLeftSprite);
+                    OuterArrowRightSprite = ResInfoSkinLoader.Get("cs_arrow_r", OuterArrowRightSprite);
+                    DarkButtonSprite = ResInfoSkinLoader.Get("com_btn", DarkButtonSprite);
+                    DarkButtonPressSprite = ResInfoSkinLoader.Get("com_btn_press", DarkButtonPressSprite);
+                    TabActiveSprite = ResInfoSkinLoader.Get("com_tab_on", TabActiveSprite);
+                    TabIdleSprite = ResInfoSkinLoader.Get("com_tab_off", TabIdleSprite);
+                    CloseButtonSprite = ResInfoSkinLoader.Get("com_close", CloseButtonSprite);
+                    CloseButtonPressSprite = ResInfoSkinLoader.Get("com_close_press", CloseButtonPressSprite);
+                    MediaPlayerHpSprite = ResInfoSkinLoader.Get("pmi_hp", MediaPlayerHpSprite);
+                    MediaPlayerMpSprite = ResInfoSkinLoader.Get("pmi_mp", MediaPlayerMpSprite);
+                    MediaTargetFrameSprite = ResInfoSkinLoader.Get("tw_type1", MediaTargetFrameSprite);
+                    MediaTargetHpSprite = ResInfoSkinLoader.Get("tw_hp", MediaTargetHpSprite);
+                    MediaTargetHpNpcSprite = ResInfoSkinLoader.Get("tw_hp_npc", MediaTargetHpNpcSprite);
+                    TargetIcoNormal = ResInfoSkinLoader.Get("tw_ico_normal", TargetIcoNormal);
+                    TargetIcoChampion = ResInfoSkinLoader.Get("tw_ico_champ", TargetIcoChampion);
+                    TargetIcoGiant = ResInfoSkinLoader.Get("tw_ico_giant", TargetIcoGiant);
+                    TargetIcoElite = ResInfoSkinLoader.Get("tw_ico_elite", TargetIcoElite);
+                    TargetIcoUnique = ResInfoSkinLoader.Get("tw_ico_unique", TargetIcoUnique);
+                    ExpFillSprite = ResInfoSkinLoader.Get("ub_exp", ExpFillSprite);
+                    PartyHpSprite = ResInfoSkinLoader.Get("pt_hp", PartyHpSprite);
+                    PartyMpSprite = ResInfoSkinLoader.Get("pt_mp", PartyMpSprite);
+                    AlcmBtnV38Sprite = ResInfoSkinLoader.Get("alcm_btn", AlcmBtnV38Sprite);
+                    MallBtnSprite = ResInfoSkinLoader.Get("mall_btn", MallBtnSprite);
+                    UsingResInfoV43Skins = true;
+                }
 
                 onLoaded?.Invoke();
             }

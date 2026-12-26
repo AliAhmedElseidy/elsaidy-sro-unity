@@ -125,8 +125,14 @@ namespace Elsaidy.Sro.UI
         private GameObject _enteringFadeOverlay;
         private CanvasGroup _enteringFadeGroup;
         private Image _enteringBarFill;
+        private Image _enteringBarBgImg;
         private Image _enteringTopBar;
         private Image _enteringBotBar;
+        private Image _csInfoCardImg;
+        private Image _ccCardImg;
+        private Button _csStartBtn;
+        private Button _csCreateBtn;
+        private Image _minimapRingImg;
         private bool _waitingForCenterChunk;
         private bool _enteringFadingOut;
         private float _enteringFadeHold;
@@ -1210,7 +1216,8 @@ namespace Elsaidy.Sro.UI
 
             // Top-right compact semi-transparent Character Info Card
             var infoCard = CreateOrnatePanel("CharInfoCard", _charPanel.transform, 0.785f, 0.665f, 0.975f, 0.885f, true);
-            infoCard.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.88f);
+            _csInfoCardImg = infoCard.GetComponent<Image>();
+            _csInfoCardImg.color = new Color(1f, 1f, 1f, 0.90f);
             _csInfoName = CreateNormText(infoCard.transform, "—", 0.07f, 0.74f, 0.76f, 0.94f,
                 15, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 11, 18);
             _csInfoIdx = CreateNormText(infoCard.transform, "0/0", 0.76f, 0.74f, 0.93f, 0.94f,
@@ -1224,12 +1231,12 @@ namespace Elsaidy.Sro.UI
             CreateThemedButton(_charPanel.transform, "DELETE", 0.625f, 0.052f, 0.725f, 0.112f,
                 SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
                 .onClick.AddListener(OnDeleteCharClicked);
-            CreateThemedButton(_charPanel.transform, "START", 0.735f, 0.048f, 0.855f, 0.118f,
-                SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 13)
-                .onClick.AddListener(OnEnterWorldClicked);
-            CreateThemedButton(_charPanel.transform, "CREATE", 0.865f, 0.052f, 0.970f, 0.112f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
-                .onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
+            _csStartBtn = CreateThemedButton(_charPanel.transform, "START", 0.735f, 0.048f, 0.855f, 0.118f,
+                SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _, 13);
+            _csStartBtn.onClick.AddListener(OnEnterWorldClicked);
+            _csCreateBtn = CreateThemedButton(_charPanel.transform, "CREATE", 0.865f, 0.052f, 0.970f, 0.112f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11);
+            _csCreateBtn.onClick.AddListener(() => ShowScreen(ScreenMode.CreateChar));
 
             _charStatusText = CreateNormText(_charPanel.transform, string.Empty, 0.58f, 0.010f, 0.98f, 0.044f,
                 10, SilkroadTheme.GoldBright, TextAnchor.MiddleRight, FontStyle.Normal, 8, 13);
@@ -1266,6 +1273,7 @@ namespace Elsaidy.Sro.UI
 
             // Right-side compact Media.pk2-skinned customization panel
             var card = CreateOrnatePanel("Card", _createCharPanel.transform, 0.48f, 0.09f, 0.96f, 0.91f, true);
+            _ccCardImg = card.GetComponent<Image>();
             CreateOrnateHeader(card.transform, "CREATE CHARACTER", 0.03f, 0.875f, 0.97f, 0.972f);
 
             _ccNameInput = CreateNormInputField(card.transform, "Character Name", false, 0.06f, 0.72f, 0.94f, 0.84f);
@@ -1508,7 +1516,8 @@ namespace Elsaidy.Sro.UI
             _minimapSelfArrow = arrowGo.GetComponent<RectTransform>();
 
             var mapRing = CreateNormBox("Bezel", mapDynCircle.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
-            mapRing.sprite = SilkroadTheme.CircleRingSprite ?? SilkroadTheme.OrnateCircleMedallionSprite;
+            mapRing.sprite = SilkroadTheme.ResInfoMinimapBezelSprite ?? SilkroadTheme.CircleRingSprite ?? SilkroadTheme.OrnateCircleMedallionSprite;
+            _minimapRingImg = mapRing;
             _vividRimImgs.Add(mapRing);
 
             var nLbl = CreateNormText(mapDynCircle.transform, "N", 0.42f, 0.84f, 0.58f, 0.98f, 8, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 10);
@@ -1866,6 +1875,9 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_enteringSubText, true);
 
             (_enteringBarFill, _) = CreateNormBar(_enteringFadeOverlay.transform, SilkroadTheme.GoldMain, string.Empty, 0.15f, 0.042f, 0.85f, 0.086f);
+            _enteringBarBgImg = _enteringBarFill != null && _enteringBarFill.transform.parent != null
+                ? _enteringBarFill.transform.parent.GetComponent<Image>()
+                : null;
             SetBarFill(_enteringBarFill, 0.08f);
             _enteringFadeOverlay.SetActive(false);
         }
@@ -2762,8 +2774,111 @@ namespace Elsaidy.Sro.UI
                 ApplyRoleSkin(entry.img, entry.role, entry.txt, entry.btn);
             }
             RefreshMenuGridIcons();
+            ApplyResInfoSkins();
             RefreshHud();
             RefreshOpenModals();
+        }
+
+        private static void ApplyResInfoFrame(GameObject go, Sprite sp, float alpha = 0.95f)
+        {
+            if (go == null || sp == null) return;
+            var img = go.GetComponent<Image>();
+            if (img == null) return;
+            img.sprite = sp;
+            img.type = Image.Type.Sliced;
+            img.color = new Color(1f, 1f, 1f, alpha);
+        }
+
+        private void ApplyResInfoSkins()
+        {
+            if (!SilkroadTheme.UsingResInfoV43Skins) return;
+
+            // Entry Flow ("الداخلة"): Login, Char Select, Char Create & Loading Screen
+            if (_loginCardBg != null && SilkroadTheme.ResInfoWinMainSprite != null)
+            {
+                _loginCardBg.sprite = SilkroadTheme.ResInfoWinMainSprite;
+                _loginCardBg.type = Image.Type.Sliced;
+                _loginCardBg.color = new Color(1f, 1f, 1f, 0.92f);
+            }
+            if (_csInfoCardImg != null && (SilkroadTheme.ResInfoCsInfoCardSprite != null || SilkroadTheme.ResInfoWinCompactSprite != null))
+            {
+                _csInfoCardImg.sprite = SilkroadTheme.ResInfoCsInfoCardSprite ?? SilkroadTheme.ResInfoWinCompactSprite;
+                _csInfoCardImg.type = Image.Type.Sliced;
+                _csInfoCardImg.color = new Color(1f, 1f, 1f, 0.92f);
+            }
+            if (_ccCardImg != null && SilkroadTheme.ResInfoWinSubSprite != null)
+            {
+                _ccCardImg.sprite = SilkroadTheme.ResInfoWinSubSprite;
+                _ccCardImg.type = Image.Type.Sliced;
+                _ccCardImg.color = new Color(1f, 1f, 1f, 0.94f);
+            }
+            if (SilkroadTheme.OuterBtnSprite != null)
+            {
+                foreach (var b in new[] { _csStartBtn, _csCreateBtn })
+                {
+                    if (b == null) continue;
+                    var bi = b.GetComponent<Image>();
+                    if (bi != null) { bi.sprite = SilkroadTheme.OuterBtnSprite; bi.type = Image.Type.Sliced; bi.color = Color.white; }
+                    if (SilkroadTheme.OuterBtnPressSprite != null)
+                    {
+                        var st = b.spriteState; st.pressedSprite = SilkroadTheme.OuterBtnPressSprite;
+                        b.transition = Selectable.Transition.SpriteSwap; b.spriteState = st;
+                    }
+                }
+            }
+            if (_enteringBarBgImg != null && SilkroadTheme.ResInfoLoadingFrameSprite != null)
+            {
+                _enteringBarBgImg.sprite = SilkroadTheme.ResInfoLoadingFrameSprite;
+                _enteringBarBgImg.type = Image.Type.Sliced;
+                _enteringBarBgImg.color = Color.white;
+            }
+            if (_enteringBarFill != null && SilkroadTheme.ResInfoLoadingFillSprite != null)
+            {
+                _enteringBarFill.sprite = SilkroadTheme.ResInfoLoadingFillSprite;
+                _enteringBarFill.type = Image.Type.Sliced;
+                _enteringBarFill.color = Color.white;
+            }
+
+            // Core HUD: Ornate Minimap Bezel, Player Action Bar & Translucent Chat Frame
+            if (_minimapRingImg != null && SilkroadTheme.ResInfoMinimapBezelSprite != null)
+            {
+                _minimapRingImg.sprite = SilkroadTheme.ResInfoMinimapBezelSprite;
+                _minimapRingImg.type = Image.Type.Simple;
+                _minimapRingImg.preserveAspect = true;
+                _minimapRingImg.color = Color.white;
+            }
+            ApplyResInfoFrame(_playerActionBar, SilkroadTheme.ResInfoActionBarSprite, 0.94f);
+            if (_chatBgImg != null && SilkroadTheme.ResInfoChatBgSprite != null)
+            {
+                _chatBgImg.sprite = SilkroadTheme.ResInfoChatBgSprite;
+                _chatBgImg.type = Image.Type.Sliced;
+                _chatBgImg.color = new Color(1f, 1f, 1f, 0.72f);
+            }
+
+            // In-Game Windows (exact Media/resinfo/*.txt frame pairing — keeps Alchemy parchment header dark ink!)
+            ApplyResInfoFrame(_invModal, SilkroadTheme.ResInfoWinInvSprite, 0.95f);
+            ApplyResInfoFrame(_storageModal, SilkroadTheme.ResInfoWinInvSprite, 0.95f);
+            ApplyResInfoFrame(_mallModal, SilkroadTheme.ResInfoWinMallSprite, 0.96f);
+            ApplyResInfoFrame(_sklModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
+            ApplyResInfoFrame(_guildModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
+            ApplyResInfoFrame(_questsModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
+            ApplyResInfoFrame(_char3dModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
+            ApplyResInfoFrame(_zoneMapModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
+            ApplyResInfoFrame(_settingsModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
+            ApplyResInfoFrame(_tradeModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
+            ApplyResInfoFrame(_alchemyModal, SilkroadTheme.ResInfoWinSubSprite, 0.96f);
+            ApplyResInfoFrame(_stallModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
+            ApplyResInfoFrame(_npcModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
+            ApplyResInfoFrame(_autoConfigModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
+            ApplyResInfoFrame(_partyModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
+            ApplyResInfoFrame(_petsModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
+            ApplyResInfoFrame(_uniquesModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
+            ApplyResInfoFrame(_inspectModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
+            ApplyResInfoFrame(_capeModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
+            ApplyResInfoFrame(_duelInvitePopup, SilkroadTheme.ResInfoWinMsgboxSprite, 0.96f);
+            ApplyResInfoFrame(_socialInvitePopup, SilkroadTheme.ResInfoWinMsgboxSprite, 0.96f);
+            ApplyResInfoFrame(_deathModal, SilkroadTheme.ResInfoWinMsgboxSprite, 0.96f);
+            ApplyResInfoFrame(_itemTooltipModal, SilkroadTheme.ResInfoWinTooltipSprite, 0.95f);
         }
 
         private static void ApplyRoleSkin(Image img, string role, Text txt, Button btn)

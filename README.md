@@ -1,5 +1,10 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #45 — Bold Authentic Silkroad Client UI Rendering (`ppuMult=0.40f`) & Azure Skybox (`packs.json` v22)**
+  - **CDN Pack `vsro_resinfo_ui_v45.zip`** (`required: true`, `30` files, `237.2 KB`, `CRC=PASS`, `HTTP/2 200 immutable`): `29` bold carved bronze/gold/granite 9-sliced Silkroad UI sprites (`game_window` scrollwork, `sframe_wnd` slate-gold header, `com_close_icon_box` bronze slots, `com_mid_button03`/`com_button` riveted buttons, teal-cyan `com_tab_on`, gold `X`) calibrated for `Image.pixelsPerUnitMultiplier = 0.40f`
+  - **Login Padding & Char Select Dragon Camera**: `+18px` inner Login margin (`0.105..0.895`); Char Select pulled back (`z=-6.4f`, `lookAt.y=2.35f`) so the Dragon Statue head is unclipped
+  - **Azure Daytime Skybox**: `#3B74B8` → `#87B8E0` → `#D6E6F2` gradient sphere + balanced `Map.pk2` clouds (`alpha 0.28f`) active in Lobby & gameplay, horizon-matched fog (`#B8C9D8` JG / `#D8C7A8` DW)
+
 - [x] **Run #44 — Open Beta v1.0 Launch Ready**
   - **5 Live Fixes (`41197.mp4` & `41194.jpg`)**: Sky-blue `#5E7EA3` clear in `GameBootstrap.Awake()`, hollow `0.35` alpha PvP Cape ring + `[COLOR CAPE]` badge, `30m` XZ Target Assist, Bicheon sword/blade guard + accurate `err.skill.requires_downed` toast, quiet `ERR_COOLDOWN`/`ERR_BUSY` suppression
   - **Open Beta Server (`routes_auth.js`, `sistem_beceri.js`, `sistem_dirilis-unique.js`)**: New characters spawn in Jangan w/ Starter Pack (`50,000 Gold`, `200 HP/MP pots`, `10 Reverse Return Scrolls`, starter gear); Tiger Girl & Uruchi live w/ server-wide notices + Gold/Silk killer rewards

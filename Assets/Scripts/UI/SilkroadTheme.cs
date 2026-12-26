@@ -204,6 +204,7 @@ namespace Elsaidy.Sro.UI
         public static Sprite ResInfoMinimapBezelSprite { get; private set; }
         public static Sprite ResInfoCsInfoCardSprite { get; private set; }
         public static bool UsingResInfoV43Skins { get; private set; }
+        public static bool UsingResInfoV45Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -264,7 +265,7 @@ namespace Elsaidy.Sro.UI
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
             if (cache == null) return;
-            if (!forceReload && _mediaLoadStarted && UsingResInfoV43Skins) return;
+            if (!forceReload && _mediaLoadStarted && UsingResInfoV45Skins) return;
             _mediaLoadStarted = true;
             try
             {
@@ -628,6 +629,50 @@ namespace Elsaidy.Sro.UI
                     AlcmBtnV38Sprite = ResInfoSkinLoader.Get("alcm_btn", AlcmBtnV38Sprite);
                     MallBtnSprite = ResInfoSkinLoader.Get("mall_btn", MallBtnSprite);
                     UsingResInfoV43Skins = true;
+                }
+
+                // Run #45 Bold Authentic Silkroad Client UI (calibrated for Image.pixelsPerUnitMultiplier = 0.40f!)
+                bool v45Ok = await ResInfoSkinLoader.EnsureLoadedV45Async(cache, forceReload);
+                if (v45Ok)
+                {
+                    ResInfoWinMainSprite = ResInfoSkinLoader.Get("win_main", ResInfoWinMainSprite);
+                    ResInfoWinSubSprite = ResInfoSkinLoader.Get("win_sub", ResInfoWinSubSprite);
+                    ResInfoWinCompactSprite = ResInfoSkinLoader.Get("win_compact", ResInfoWinCompactSprite);
+                    ResInfoWinMallSprite = ResInfoSkinLoader.Get("win_mall", ResInfoWinMallSprite);
+                    ResInfoWinInvSprite = ResInfoSkinLoader.Get("win_inv", ResInfoWinInvSprite);
+                    ResInfoWinTooltipSprite = ResInfoSkinLoader.Get("win_tooltip", ResInfoWinTooltipSprite);
+                    ResInfoWinMsgboxSprite = ResInfoSkinLoader.Get("win_msgbox", ResInfoWinMsgboxSprite);
+                    ResInfoOptInnerSprite = ResInfoSkinLoader.Get("opt_inner", ResInfoOptInnerSprite);
+                    ResInfoActionBarSprite = ResInfoSkinLoader.Get("action_bar", ResInfoActionBarSprite);
+                    ResInfoBarGoldSprite = ResInfoSkinLoader.Get("gold_bar", ResInfoBarGoldSprite);
+                    ResInfoChatBgSprite = ResInfoSkinLoader.Get("chat_bg", ResInfoChatBgSprite);
+                    ResInfoCsInfoCardSprite = ResInfoSkinLoader.Get("cs_info_card", ResInfoCsInfoCardSprite);
+
+                    OrnatePanelSprite = ResInfoWinMainSprite ?? OrnatePanelSprite;
+                    LoginCardSprite = ResInfoWinMainSprite ?? LoginCardSprite;
+                    OrnateHeaderSprite = ResInfoSkinLoader.Get("header_slate", ResInfoSkinLoader.Get("header_bronze", OrnateHeaderSprite));
+                    OrnateSlotSprite = ResInfoSkinLoader.Get("slot_frame", OrnateSlotSprite);
+                    OrnateSlotSelectedSprite = ResInfoSkinLoader.Get("slot_selected", OrnateSlotSelectedSprite);
+                    InputBoxSprite = ResInfoSkinLoader.Get("input_bar", InputBoxSprite);
+                    InvGoldBarSprite = ResInfoBarGoldSprite ?? InvGoldBarSprite;
+                    GoldBadgeSprite = ResInfoBarGoldSprite ?? GoldBadgeSprite;
+                    TooltipBgSprite = ResInfoWinTooltipSprite ?? TooltipBgSprite;
+                    ChatDarkBgSprite = ResInfoChatBgSprite ?? ChatDarkBgSprite;
+                    ChatBgSprite = ResInfoChatBgSprite ?? ChatBgSprite;
+
+                    GoldButtonSprite = ResInfoSkinLoader.Get("btn_gold", GoldButtonSprite);
+                    GoldButtonPressSprite = ResInfoSkinLoader.Get("btn_gold_press", GoldButtonPressSprite);
+                    DarkButtonSprite = ResInfoSkinLoader.Get("btn_dark", DarkButtonSprite);
+                    DarkButtonPressSprite = ResInfoSkinLoader.Get("btn_dark_press", DarkButtonPressSprite);
+                    RedButtonSprite = ResInfoSkinLoader.Get("btn_red", RedButtonSprite);
+                    RedButtonPressSprite = ResInfoSkinLoader.Get("btn_red_press", RedButtonPressSprite);
+                    OuterBtnSprite = ResInfoSkinLoader.Get("outer_btn", OuterBtnSprite);
+                    OuterBtnPressSprite = ResInfoSkinLoader.Get("outer_btn_press", OuterBtnPressSprite);
+                    TabActiveSprite = ResInfoSkinLoader.Get("tab_on", TabActiveSprite);
+                    TabIdleSprite = ResInfoSkinLoader.Get("tab_off", TabIdleSprite);
+                    CloseButtonSprite = ResInfoSkinLoader.Get("btn_close", CloseButtonSprite);
+                    CloseButtonPressSprite = ResInfoSkinLoader.Get("btn_close_press", CloseButtonPressSprite);
+                    UsingResInfoV45Skins = true;
                 }
 
                 onLoaded?.Invoke();

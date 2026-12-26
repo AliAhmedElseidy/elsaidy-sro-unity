@@ -169,3 +169,11 @@
 - **Zero stretched small tile blur**: all 11 composite window frames are pre-stitched 1:1 from Joymax 8-piece borders + `com_bg_tile_{a,b,c}.png` (skipped pure-black `com_bg_tile_m.png`, `com_bar01`, `com_bar04`).
 - **Zero `LayoutGroup`, `ContentSizeFitter`, `ScrollRect`, `Mask`, or `RectMask2D`** components added anywhere.
 - **Seamless fallback**: Dark Obsidian + silver/gold frames stay active automatically until `ResInfoSkinLoader` finishes loading local cache.
+
+---
+
+## 5. Run #45 Bold Mobile Override Pack (`vsro_resinfo_ui_v45.zip`, `packs.json` v22)
+- Calibrated **`29`** carved bronze/gold/stone 9-slice sprites specifically for **`Image.type = Sliced` + `Image.pixelsPerUnitMultiplier = 0.40f`** (`2.5×` thicker ornamental borders on high-DPI phones!):
+  - **Frames**: `win_main` (`game_window` filigree gold scrollwork + `com_bg_tile_k`), `win_sub` (`sframe_wnd`), `win_inv` (`int_window`), `win_compact` (`frameg_wnd`), `win_mall` (`mall_wnd`), `win_tooltip` (`frame_tooltip`), `win_msgbox` (`frame_msg`), `cs_info_card` (`frame_sub`), `chat_bg` (`frameg01_wnd`), `action_bar` (`frame_g_action`), `opt_inner` (`opt_inner_box`).
+  - **Controls**: `header_slate` (`sframe_wnd_mid_up`), `header_bronze` (`mgame_wnd_mid_up`), `slot_frame` / `slot_selected` (`com_close_icon_box`), `input_bar` / `gold_bar` (`com_bar02`), `btn_gold`/`btn_gold_press` (`com_mid_button03`), `btn_dark`/`btn_dark_press`/`btn_red`/`btn_red_press` (`com_button`), `tab_on`/`tab_off` (`com_tab_on/off` teal-cyan & slate), `btn_close`/`btn_close_press` (`com_windowclose`).
+- **Bound Entry**: `ResInfoSkinLoader.EnsureLoadedV45Async()` → `SilkroadTheme.LoadMediaPk2SpritesAsync()` → `RuntimeUI.ApplyResInfoSkins()` & `ApplyRoleSkin()`.

@@ -825,11 +825,12 @@ namespace Elsaidy.Sro.World
             }
             else if (LobbyStage == LobbyStageMode.CharHero || LobbyStage == LobbyStageMode.CreateHero)
             {
+                // Run #45 (41208.mp4): Pull camera slightly back and raise lookAt so Golden Dragon Statue head clears the top!
                 float gy = ResolveGroundY(LobbyPlazaAnchor.x, LobbyPlazaAnchor.z, LobbyPlazaAnchor.y);
                 Vector3 heroBase = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
                 bool shiftRight = LobbyStage == LobbyStageMode.CreateHero;
-                Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.55f, 2.0f);
-                Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.85f, -4.9f);
+                Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 2.35f, 1.5f);
+                Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.55f, -6.4f);
                 _mainCam.transform.position = camPos;
                 _mainCam.transform.LookAt(pivot);
             }
@@ -4355,15 +4356,16 @@ namespace Elsaidy.Sro.World
                 RenderSettings.ambientSkyColor = new Color(0.541f, 0.588f, 0.659f);     // #8A96A8
                 RenderSettings.ambientEquatorColor = new Color(0.690f, 0.580f, 0.408f); // #B09468
                 RenderSettings.ambientGroundColor = new Color(0.431f, 0.337f, 0.220f);  // #6E5638
-                RenderSettings.fogColor = new Color(0.78f, 0.69f, 0.53f);
+                RenderSettings.fogColor = new Color(0.847f, 0.780f, 0.659f);            // #D8C7A8 matched to DW horizon
             }
             else
             {
                 RenderSettings.ambientSkyColor = new Color(0.72f, 0.78f, 0.88f);
                 RenderSettings.ambientEquatorColor = new Color(0.68f, 0.66f, 0.60f);
                 RenderSettings.ambientGroundColor = new Color(0.50f, 0.46f, 0.39f);
-                RenderSettings.fogColor = new Color(0.84f, 0.80f, 0.68f);
+                RenderSettings.fogColor = new Color(0.722f, 0.788f, 0.847f);            // #B8C9D8 matched to JG azure horizon
             }
+            _vfx?.EnsureSilkroadSkyDome(_mainCam);
         }
 
         private void EnsureAudioAndVfx()
@@ -4733,8 +4735,8 @@ namespace Elsaidy.Sro.World
                     if (_lobbyHeroRoot != null)
                         _lobbyHeroRoot.transform.position = Vector3.Lerp(_lobbyHeroRoot.transform.position, heroBase, Mathf.Clamp01(dt * 12f));
                     bool shiftRight = LobbyStage == LobbyStageMode.CreateHero;
-                    Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.38f, 0f);
-                    Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.72f, -4.9f);
+                    Vector3 pivot = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 2.35f, 1.5f);
+                    Vector3 camPos = heroBase + new Vector3(shiftRight ? 1.15f : 0f, 1.55f, -6.4f);
                     _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, camPos, Mathf.Clamp01(dt * 5f));
                     _mainCam.transform.LookAt(pivot);
                     return;

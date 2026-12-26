@@ -201,13 +201,38 @@ namespace Elsaidy.Sro.World
         private async Task ApplySkyTextureAsync()
         {
             if (_skyDomeTexMat == null || _cache == null) return;
-            var tex = await LoadTextureAsync(TexSkyDay) ?? await LoadTextureAsync(TexSkyFallback);
-            if (tex != null && _skyDomeTexMat != null)
+            // Run #45 (41208.mp4): Keep authentic Silkroad azure daytime gradient on the sphere (#3B74B8 -> #87B8E0 -> #D6E6F2)
+            // and blend the real Map.pk2 cloud texture on CloudLayer with balanced contrast so horizon never blows out white!
+            _skyDomeTexMat.mainTexture = GetAzureSkyGradientTexture();
+        }
+
+        private static Texture2D _azureSkyTex;
+        private static Texture2D GetAzureSkyGradientTexture()
+        {
+            if (_azureSkyTex != null) return _azureSkyTex;
+            const int w = 16, h = 256;
+            _azureSkyTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
-                tex.wrapModeU = TextureWrapMode.Repeat;
-                tex.wrapModeV = TextureWrapMode.Clamp;
-                _skyDomeTexMat.mainTexture = tex;
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            Color zenith = new Color(0.231f, 0.455f, 0.722f, 1f);  // #3B74B8
+            Color midSky = new Color(0.529f, 0.722f, 0.878f, 1f);  // #87B8E0
+            Color horizon = new Color(0.839f, 0.902f, 0.949f, 1f); // #D6E6F2
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                // Sphere UV: v=0.5 is horizon, v=1.0 is zenith
+                float t = Mathf.Clamp01((v - 0.44f) / 0.52f);
+                Color col = t < 0.52f
+                    ? Color.Lerp(horizon, midSky, t / 0.52f)
+                    : Color.Lerp(midSky, zenith, (t - 0.52f) / 0.48f);
+                for (int x = 0; x < w; x++) px[y * w + x] = col;
             }
+            _azureSkyTex.SetPixels(px);
+            _azureSkyTex.Apply(false, false);
+            return _azureSkyTex;
         }
 
         private bool TryLookupSkillAnimMap(string skillOrGroup, out SkillAnimMapEntryDto entry)
@@ -413,7 +438,7 @@ namespace Elsaidy.Sro.World
             gradGo.AddComponent<MeshFilter>().sharedMesh = BuildInvertedSkySphere(220f, 24, 14);
             var mr = gradGo.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
-            _skyDomeTexMat = new Material(_unlitTexShader);
+            _skyDomeTexMat = new Material(_unlitTexShader) { mainTexture = GetAzureSkyGradientTexture() };
             mr.material = _skyDomeTexMat;
             _ = ApplySkyTextureAsync();
 
@@ -423,7 +448,7 @@ namespace Elsaidy.Sro.World
             cloudGo.AddComponent<MeshFilter>().sharedMesh = BuildInvertedCloudCap(185f, 16);
             var cmr = cloudGo.AddComponent<MeshRenderer>();
             cmr.shadowCastingMode = ShadowCastingMode.Off; cmr.receiveShadows = false;
-            cmr.material = GetParticleMaterial(TexCloudRing, false, new Color(1f, 0.96f, 0.90f, 0.42f));
+            cmr.material = GetParticleMaterial(TexSkyDay, false, new Color(0.95f, 0.96f, 0.98f, 0.28f));
             _cloudLayer = cloudGo.transform;
 
             var sunGo = new GameObject("SunHalo");

@@ -1,6 +1,15 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #44 — Open Beta v1.0 Launch Ready** (`2026-12-26`)
+> Last updated: **Run #45 — Authentic Silkroad UI Rendering & Azure Skybox** (`2026-12-26`)
+>
+> **Run #45 Summary (`packs.json` v22 — Bold Carved Bronze/Gold Silkroad Client Art, `pixelsPerUnitMultiplier = 0.40f`, Login Padding, Dragon Framing & Azure Skybox):**
+> - **CDN Pack `vsro_resinfo_ui_v45.zip`** (`required: true`, `stamp: vsro_resinfo_ui_v45.done`, `30` files, **`242,863` B / `237.2 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v45_authentic_ui.py`):
+>   - Fixed `41205.mp4`/`41208.mp4` flat-black hairline root cause: `29` crisp carved bronze/gold/granite 9-slice sprites (`game_window` filigree corners, `sframe_wnd` slate-gold header, `mgame_wnd` bronze header, `com_bg_tile_k` stone granite, `com_close_icon_box` bronze slots, `com_mid_button03`/`com_button` riveted buttons, iconic teal-cyan `com_tab_on`, `com_windowclose` gold `X`) calibrated specifically for **`Image.pixelsPerUnitMultiplier = 0.40f`**!
+> - **Unity UI & Skybox Upgrades (`ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`, `JanganWorldLoader.cs`, `VfxManager.cs`, `WorldManager.cs`):**
+>   - Enforced `Image.type = Sliced` + `pixelsPerUnitMultiplier = 0.40f` across ALL window frames, sub-panels, headers, slots, inputs, tabs, buttons, tooltips, gold badge, chat frame, and action bar.
+>   - **Login Card Padding**: Widened (`0.325..0.675`) with `+18px` inner horizontal margin (`0.105..0.895`) so `"ID"`, `"PW"`, `"Server"`, and `"Remember me"` clear the carved gold border cleanly.
+>   - **Char Select Camera Framing**: Pulled back to `z=-6.4f`, lifted `lookAt.y=2.35f` so the Golden Dragon Statue head clears the top cleanly.
+>   - **Authentic Azure Silkroad Skybox**: Procedural vertical gradient sphere (`#3B74B8` zenith → `#87B8E0` mid → `#D6E6F2` horizon) + balanced `Map.pk2` `cloud1.png` (`alpha 0.28f`) active on Login/CharSelect & JG/DW gameplay, fog matched cleanly (`#B8C9D8` JG / `#D8C7A8` DW).
 >
 > **Run #44 Summary (Open Beta v1.0 Launch Ready — 5 Live-Video Fixes, Starter Pack, Unique Rewards & Official `/download` Page):**
 > - **5 Live Polish Fixes (`41197.mp4` & `41194.jpg`):**
@@ -64,6 +73,7 @@
 > | `SRO_VT_SHARD` Bridge, 60 FPS, Regen/Auto-Pot, Player Actions, Cape & Duel | `RuntimePvpModals.cs`, `WorldManager.cs`, `VfxManager.cs`, `SroWsClient.cs`, server `sistem_pvp.js` | **LOCKED** |
 > | Complete ResInfo & Entry-to-Endgame UI Engine + `RESINFO_BINDING_MAP.md` | `ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`, `vsro_resinfo_ui_v43_r2.zip` | **LOCKED** |
 > | Open Beta v1.0 Launch Ready (5 Fixes, Starter Pack, Unique Rewards, `/download`) | `GameBootstrap.cs`, `WorldManager.cs`, `RuntimeUI.cs`, `SroWsClient.cs`, server `routes_auth.js`, `sistem_beceri.js`, `sistem_dirilis-unique.js` | **LOCKED** |
+> | Bold Carved Silkroad UI (`ppuMult=0.40f`) + Azure Skybox + Dragon Framing (Run #45) | `ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`, `VfxManager.cs`, `WorldManager.cs`, `vsro_resinfo_ui_v45.zip` | **LOCKED** |
 >
 >
 > **Run #40 Summary (`packs.json` v17 — Zero-Filter Media + Particles Copy-Paste, 4 Live `40947.mp4` Fixes & AAA Polish):**

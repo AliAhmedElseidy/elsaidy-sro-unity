@@ -1041,47 +1041,47 @@ namespace Elsaidy.Sro.UI
             _loginTitleBannerImg.preserveAspect = true;
             if (SilkroadTheme.ElsaidyTitleSprite != null) { _loginTitleBannerImg.sprite = SilkroadTheme.ElsaidyTitleSprite; _loginTitleBannerImg.color = Color.white; }
 
-            // Compact PC vSRO Login Box (~30% x ~42%, leaves Jangan Dragon Gate wide open!)
-            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.35f, 0.14f, 0.65f, 0.56f, true);
+            // Run #45: Slightly wider ornate Login Box with generous inner padding so ID/PW/Server/Remember NEVER touch the carved gold border!
+            var card = CreateOrnatePanel("Card", _loginPanel.transform, 0.325f, 0.130f, 0.675f, 0.565f, true);
             _loginCardBg = card.GetComponent<Image>();
-            _loginCardBg.color = new Color(1f, 1f, 1f, 0.90f);
-            _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY  •  LOGIN", 0.025f, 0.845f, 0.975f, 0.968f);
+            _loginCardBg.color = Color.white;
+            _loginTitle = CreateOrnateHeader(card.transform, "ELSAIDY  •  LOGIN", 0.068f, 0.835f, 0.932f, 0.955f);
 
-            // Row labels for classic Silkroad ID / PW / Server alignment
-            _loginIdLbl = CreateNormText(card.transform, "ID", 0.06f, 0.675f, 0.20f, 0.795f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 14);
-            _loginPwLbl = CreateNormText(card.transform, "PW", 0.06f, 0.515f, 0.20f, 0.635f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 14);
+            // Row labels for classic Silkroad ID / PW / Server alignment (+18px inner horizontal clearance)
+            _loginIdLbl = CreateNormText(card.transform, "ID", 0.105f, 0.675f, 0.235f, 0.795f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 14);
+            _loginPwLbl = CreateNormText(card.transform, "PW", 0.105f, 0.515f, 0.235f, 0.635f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 14);
 
-            _userInput = CreateNormInputField(card.transform, "User ID", false, 0.21f, 0.675f, 0.94f, 0.795f);
-            _passInput = CreateNormInputField(card.transform, "Password", true, 0.21f, 0.515f, 0.94f, 0.635f);
+            _userInput = CreateNormInputField(card.transform, "User ID", false, 0.245f, 0.675f, 0.895f, 0.795f);
+            _passInput = CreateNormInputField(card.transform, "Password", true, 0.245f, 0.515f, 0.895f, 0.635f);
             _passInput.onEndEdit.AddListener(HandlePasswordEndEdit);
-            _emailInput = CreateNormInputField(card.transform, "Email", false, 0.06f, 0.37f, 0.94f, 0.49f);
-            _answerInput = CreateNormInputField(card.transform, "Security Answer", false, 0.06f, 0.23f, 0.94f, 0.35f);
+            _emailInput = CreateNormInputField(card.transform, "Email", false, 0.105f, 0.37f, 0.895f, 0.49f);
+            _answerInput = CreateNormInputField(card.transform, "Security Answer", false, 0.105f, 0.23f, 0.895f, 0.35f);
 
-            _loginServerBadge = CreateOrnateSlot("ServerBadge", card.transform, 0.06f, 0.365f, 0.94f, 0.475f, false);
-            CreateNormText(_loginServerBadge.transform, "Server", 0.04f, 0.10f, 0.26f, 0.90f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-            _serverStatusText = CreateNormText(_loginServerBadge.transform, "ELSAIDY  (ONLINE)", 0.27f, 0.10f, 0.96f, 0.90f,
+            _loginServerBadge = CreateOrnateSlot("ServerBadge", card.transform, 0.105f, 0.365f, 0.895f, 0.475f, false);
+            CreateNormText(_loginServerBadge.transform, "Server", 0.06f, 0.10f, 0.28f, 0.90f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
+            _serverStatusText = CreateNormText(_loginServerBadge.transform, "ELSAIDY  (ONLINE)", 0.29f, 0.10f, 0.94f, 0.90f,
                 11, SilkroadTheme.NpcGreen, TextAnchor.MiddleRight, FontStyle.Bold, 8, 13);
             SilkroadTheme.ApplyHudTextStyle(_serverStatusText, false);
 
             // Slim Joymax buttons row: [Connect] (gold) | [Sign Up] | [Exit]
-            _submitBtn = CreateThemedButton(card.transform, "Connect", 0.06f, 0.195f, 0.42f, 0.310f,
-                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _submitText, 11);
+            _submitBtn = CreateThemedButton(card.transform, "Connect", 0.105f, 0.195f, 0.435f, 0.312f,
+                SilkroadTheme.GoldButtonSprite, SilkroadTheme.IvoryText, out _submitText, 11);
             _submitBtn.onClick.AddListener(OnSubmitAuthClicked);
-            _modeToggleBtn = CreateThemedButton(card.transform, "Sign Up", 0.445f, 0.195f, 0.72f, 0.310f,
+            _modeToggleBtn = CreateThemedButton(card.transform, "Sign Up", 0.455f, 0.195f, 0.705f, 0.312f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _modeToggleText, 11);
             _modeToggleBtn.onClick.AddListener(ToggleAuthMode);
-            _loginExitBtn = CreateThemedButton(card.transform, "Exit", 0.745f, 0.195f, 0.94f, 0.310f,
+            _loginExitBtn = CreateThemedButton(card.transform, "Exit", 0.725f, 0.195f, 0.895f, 0.312f,
                 SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11);
             _loginExitBtn.onClick.AddListener(() => Application.Quit());
 
-            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.06f, 0.095f, 0.56f, 0.168f);
+            _rememberToggle = CreateNormToggle(card.transform, "Remember me", true, 0.105f, 0.095f, 0.62f, 0.172f);
             // Cleanly hide misaligned RESUME button (Connect already authenticates saved credentials in 1 tap)
-            _resumeBtn = CreateThemedButton(card.transform, "RESUME", 0.66f, 0.095f, 0.94f, 0.168f,
+            _resumeBtn = CreateThemedButton(card.transform, "RESUME", 0.64f, 0.095f, 0.895f, 0.172f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10);
             _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
             _resumeBtn.gameObject.SetActive(false);
 
-            _loginStatusText = CreateNormText(card.transform, string.Empty, 0.06f, 0.015f, 0.94f, 0.085f,
+            _loginStatusText = CreateNormText(card.transform, string.Empty, 0.105f, 0.025f, 0.895f, 0.090f,
                 12, ColGoldBright, TextAnchor.MiddleCenter, FontStyle.Normal, 9, 15);
             ApplyLoginModeLayout();
         }
@@ -1095,14 +1095,14 @@ namespace Elsaidy.Sro.UI
                 _loginPwLbl.gameObject.SetActive(true);
                 _loginServerBadge.SetActive(true);
                 _loginExitBtn.gameObject.SetActive(true);
-                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.21f, 0.67f, 0.94f, 0.79f);
-                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.21f, 0.51f, 0.94f, 0.63f);
+                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.245f, 0.675f, 0.895f, 0.795f);
+                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.245f, 0.515f, 0.895f, 0.635f);
                 _emailInput.gameObject.SetActive(false);
                 _answerInput.gameObject.SetActive(false);
                 _rememberToggle.gameObject.SetActive(true);
                 UpdateResumeButtonVisibility();
-                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.195f, 0.42f, 0.310f);
-                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.445f, 0.195f, 0.72f, 0.310f);
+                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.105f, 0.195f, 0.435f, 0.312f);
+                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.455f, 0.195f, 0.705f, 0.312f);
                 _submitText.text = "Connect";
                 _modeToggleText.text = "Sign Up";
             }
@@ -1113,16 +1113,16 @@ namespace Elsaidy.Sro.UI
                 _loginPwLbl.gameObject.SetActive(false);
                 _loginServerBadge.SetActive(false);
                 _loginExitBtn.gameObject.SetActive(false);
-                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.06f, 0.67f, 0.94f, 0.79f);
-                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.06f, 0.53f, 0.94f, 0.65f);
-                SetAnchors(_emailInput.GetComponent<RectTransform>(), 0.06f, 0.39f, 0.94f, 0.51f);
-                SetAnchors(_answerInput.GetComponent<RectTransform>(), 0.06f, 0.25f, 0.94f, 0.37f);
+                SetAnchors(_userInput.GetComponent<RectTransform>(), 0.105f, 0.675f, 0.895f, 0.795f);
+                SetAnchors(_passInput.GetComponent<RectTransform>(), 0.105f, 0.535f, 0.895f, 0.655f);
+                SetAnchors(_emailInput.GetComponent<RectTransform>(), 0.105f, 0.395f, 0.895f, 0.515f);
+                SetAnchors(_answerInput.GetComponent<RectTransform>(), 0.105f, 0.255f, 0.895f, 0.375f);
                 _emailInput.gameObject.SetActive(true);
                 _answerInput.gameObject.SetActive(true);
                 _rememberToggle.gameObject.SetActive(false);
                 _resumeBtn.gameObject.SetActive(false);
-                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.06f, 0.10f, 0.48f, 0.22f);
-                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.52f, 0.10f, 0.94f, 0.22f);
+                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.105f, 0.105f, 0.485f, 0.225f);
+                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.515f, 0.105f, 0.895f, 0.225f);
                 _submitText.text = "Create";
                 _modeToggleText.text = "Back";
             }
@@ -2779,50 +2779,64 @@ namespace Elsaidy.Sro.UI
             RefreshOpenModals();
         }
 
-        private static void ApplyResInfoFrame(GameObject go, Sprite sp, float alpha = 0.95f)
+        private const float SilkroadSlicePpuMult = 0.40f;
+
+        private static void ApplyResInfoFrame(GameObject go, Sprite sp, float alpha = 0.96f)
         {
             if (go == null || sp == null) return;
             var img = go.GetComponent<Image>();
             if (img == null) return;
             img.sprite = sp;
             img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
             img.color = new Color(1f, 1f, 1f, alpha);
         }
 
         private void ApplyResInfoSkins()
         {
-            if (!SilkroadTheme.UsingResInfoV43Skins) return;
+            if (!SilkroadTheme.UsingResInfoV43Skins && !SilkroadTheme.UsingResInfoV45Skins) return;
 
             // Entry Flow ("الداخلة"): Login, Char Select, Char Create & Loading Screen
             if (_loginCardBg != null && SilkroadTheme.ResInfoWinMainSprite != null)
             {
                 _loginCardBg.sprite = SilkroadTheme.ResInfoWinMainSprite;
                 _loginCardBg.type = Image.Type.Sliced;
-                _loginCardBg.color = new Color(1f, 1f, 1f, 0.92f);
+                _loginCardBg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                _loginCardBg.color = new Color(1f, 1f, 1f, 0.96f);
             }
             if (_csInfoCardImg != null && (SilkroadTheme.ResInfoCsInfoCardSprite != null || SilkroadTheme.ResInfoWinCompactSprite != null))
             {
                 _csInfoCardImg.sprite = SilkroadTheme.ResInfoCsInfoCardSprite ?? SilkroadTheme.ResInfoWinCompactSprite;
                 _csInfoCardImg.type = Image.Type.Sliced;
-                _csInfoCardImg.color = new Color(1f, 1f, 1f, 0.92f);
+                _csInfoCardImg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                _csInfoCardImg.color = new Color(1f, 1f, 1f, 0.96f);
             }
             if (_ccCardImg != null && SilkroadTheme.ResInfoWinSubSprite != null)
             {
                 _ccCardImg.sprite = SilkroadTheme.ResInfoWinSubSprite;
                 _ccCardImg.type = Image.Type.Sliced;
-                _ccCardImg.color = new Color(1f, 1f, 1f, 0.94f);
+                _ccCardImg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                _ccCardImg.color = new Color(1f, 1f, 1f, 0.96f);
             }
             if (SilkroadTheme.OuterBtnSprite != null)
             {
-                foreach (var b in new[] { _csStartBtn, _csCreateBtn })
+                foreach (var b in new[] { _csStartBtn, _csCreateBtn, _submitBtn, _modeToggleBtn })
                 {
                     if (b == null) continue;
                     var bi = b.GetComponent<Image>();
-                    if (bi != null) { bi.sprite = SilkroadTheme.OuterBtnSprite; bi.type = Image.Type.Sliced; bi.color = Color.white; }
+                    if (bi != null)
+                    {
+                        bi.sprite = (b == _modeToggleBtn) ? (SilkroadTheme.DarkButtonSprite ?? SilkroadTheme.OuterBtnSprite) : SilkroadTheme.OuterBtnSprite;
+                        bi.type = Image.Type.Sliced;
+                        bi.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                        bi.color = Color.white;
+                    }
                     if (SilkroadTheme.OuterBtnPressSprite != null)
                     {
-                        var st = b.spriteState; st.pressedSprite = SilkroadTheme.OuterBtnPressSprite;
-                        b.transition = Selectable.Transition.SpriteSwap; b.spriteState = st;
+                        var st = b.spriteState;
+                        st.pressedSprite = (b == _modeToggleBtn) ? (SilkroadTheme.DarkButtonPressSprite ?? SilkroadTheme.OuterBtnPressSprite) : SilkroadTheme.OuterBtnPressSprite;
+                        b.transition = Selectable.Transition.SpriteSwap;
+                        b.spriteState = st;
                     }
                 }
             }
@@ -2830,16 +2844,18 @@ namespace Elsaidy.Sro.UI
             {
                 _enteringBarBgImg.sprite = SilkroadTheme.ResInfoLoadingFrameSprite;
                 _enteringBarBgImg.type = Image.Type.Sliced;
+                _enteringBarBgImg.pixelsPerUnitMultiplier = 0.65f;
                 _enteringBarBgImg.color = Color.white;
             }
             if (_enteringBarFill != null && SilkroadTheme.ResInfoLoadingFillSprite != null)
             {
                 _enteringBarFill.sprite = SilkroadTheme.ResInfoLoadingFillSprite;
                 _enteringBarFill.type = Image.Type.Sliced;
+                _enteringBarFill.pixelsPerUnitMultiplier = 0.65f;
                 _enteringBarFill.color = Color.white;
             }
 
-            // Core HUD: Ornate Minimap Bezel, Player Action Bar & Translucent Chat Frame
+            // Core HUD: Ornate Minimap Bezel, Player Action Bar, Gold Badge, Tooltip & Translucent Chat Frame
             if (_minimapRingImg != null && SilkroadTheme.ResInfoMinimapBezelSprite != null)
             {
                 _minimapRingImg.sprite = SilkroadTheme.ResInfoMinimapBezelSprite;
@@ -2847,38 +2863,53 @@ namespace Elsaidy.Sro.UI
                 _minimapRingImg.preserveAspect = true;
                 _minimapRingImg.color = Color.white;
             }
-            ApplyResInfoFrame(_playerActionBar, SilkroadTheme.ResInfoActionBarSprite, 0.94f);
+            if (_goldBadgeImg != null && SilkroadTheme.GoldBadgeSprite != null)
+            {
+                _goldBadgeImg.sprite = SilkroadTheme.GoldBadgeSprite;
+                _goldBadgeImg.type = Image.Type.Sliced;
+                _goldBadgeImg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                _goldBadgeImg.color = Color.white;
+            }
+            if (_tipBgImg != null && SilkroadTheme.ResInfoWinTooltipSprite != null)
+            {
+                _tipBgImg.sprite = SilkroadTheme.ResInfoWinTooltipSprite;
+                _tipBgImg.type = Image.Type.Sliced;
+                _tipBgImg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                _tipBgImg.color = new Color(1f, 1f, 1f, 0.96f);
+            }
+            ApplyResInfoFrame(_playerActionBar, SilkroadTheme.ResInfoActionBarSprite, 0.95f);
             if (_chatBgImg != null && SilkroadTheme.ResInfoChatBgSprite != null)
             {
                 _chatBgImg.sprite = SilkroadTheme.ResInfoChatBgSprite;
                 _chatBgImg.type = Image.Type.Sliced;
-                _chatBgImg.color = new Color(1f, 1f, 1f, 0.72f);
+                _chatBgImg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                _chatBgImg.color = new Color(1f, 1f, 1f, 0.78f);
             }
 
-            // In-Game Windows (exact Media/resinfo/*.txt frame pairing — keeps Alchemy parchment header dark ink!)
-            ApplyResInfoFrame(_invModal, SilkroadTheme.ResInfoWinInvSprite, 0.95f);
-            ApplyResInfoFrame(_storageModal, SilkroadTheme.ResInfoWinInvSprite, 0.95f);
-            ApplyResInfoFrame(_mallModal, SilkroadTheme.ResInfoWinMallSprite, 0.96f);
-            ApplyResInfoFrame(_sklModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
-            ApplyResInfoFrame(_guildModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
-            ApplyResInfoFrame(_questsModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
-            ApplyResInfoFrame(_char3dModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
-            ApplyResInfoFrame(_zoneMapModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
-            ApplyResInfoFrame(_settingsModal, SilkroadTheme.ResInfoWinMainSprite, 0.95f);
-            ApplyResInfoFrame(_tradeModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
-            ApplyResInfoFrame(_alchemyModal, SilkroadTheme.ResInfoWinSubSprite, 0.96f);
-            ApplyResInfoFrame(_stallModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
-            ApplyResInfoFrame(_npcModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
-            ApplyResInfoFrame(_autoConfigModal, SilkroadTheme.ResInfoWinSubSprite, 0.95f);
-            ApplyResInfoFrame(_partyModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
-            ApplyResInfoFrame(_petsModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
-            ApplyResInfoFrame(_uniquesModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
-            ApplyResInfoFrame(_inspectModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
-            ApplyResInfoFrame(_capeModal, SilkroadTheme.ResInfoWinCompactSprite, 0.95f);
-            ApplyResInfoFrame(_duelInvitePopup, SilkroadTheme.ResInfoWinMsgboxSprite, 0.96f);
-            ApplyResInfoFrame(_socialInvitePopup, SilkroadTheme.ResInfoWinMsgboxSprite, 0.96f);
-            ApplyResInfoFrame(_deathModal, SilkroadTheme.ResInfoWinMsgboxSprite, 0.96f);
-            ApplyResInfoFrame(_itemTooltipModal, SilkroadTheme.ResInfoWinTooltipSprite, 0.95f);
+            // In-Game Windows (bold 0.40f 9-sliced Silkroad bronze/gold frames — keeps Alchemy parchment header dark ink!)
+            ApplyResInfoFrame(_invModal, SilkroadTheme.ResInfoWinInvSprite, 0.96f);
+            ApplyResInfoFrame(_storageModal, SilkroadTheme.ResInfoWinInvSprite, 0.96f);
+            ApplyResInfoFrame(_mallModal, SilkroadTheme.ResInfoWinMallSprite, 0.97f);
+            ApplyResInfoFrame(_sklModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
+            ApplyResInfoFrame(_guildModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
+            ApplyResInfoFrame(_questsModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
+            ApplyResInfoFrame(_char3dModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
+            ApplyResInfoFrame(_zoneMapModal, SilkroadTheme.ResInfoWinMainSprite, 0.97f);
+            ApplyResInfoFrame(_settingsModal, SilkroadTheme.ResInfoWinMainSprite, 0.96f);
+            ApplyResInfoFrame(_tradeModal, SilkroadTheme.ResInfoWinSubSprite, 0.96f);
+            ApplyResInfoFrame(_alchemyModal, SilkroadTheme.ResInfoWinSubSprite, 0.97f);
+            ApplyResInfoFrame(_stallModal, SilkroadTheme.ResInfoWinSubSprite, 0.96f);
+            ApplyResInfoFrame(_npcModal, SilkroadTheme.ResInfoWinSubSprite, 0.96f);
+            ApplyResInfoFrame(_autoConfigModal, SilkroadTheme.ResInfoWinSubSprite, 0.96f);
+            ApplyResInfoFrame(_partyModal, SilkroadTheme.ResInfoWinCompactSprite, 0.96f);
+            ApplyResInfoFrame(_petsModal, SilkroadTheme.ResInfoWinCompactSprite, 0.96f);
+            ApplyResInfoFrame(_uniquesModal, SilkroadTheme.ResInfoWinCompactSprite, 0.96f);
+            ApplyResInfoFrame(_inspectModal, SilkroadTheme.ResInfoWinCompactSprite, 0.96f);
+            ApplyResInfoFrame(_capeModal, SilkroadTheme.ResInfoWinCompactSprite, 0.96f);
+            ApplyResInfoFrame(_duelInvitePopup, SilkroadTheme.ResInfoWinMsgboxSprite, 0.97f);
+            ApplyResInfoFrame(_socialInvitePopup, SilkroadTheme.ResInfoWinMsgboxSprite, 0.97f);
+            ApplyResInfoFrame(_deathModal, SilkroadTheme.ResInfoWinMsgboxSprite, 0.97f);
+            ApplyResInfoFrame(_itemTooltipModal, SilkroadTheme.ResInfoWinTooltipSprite, 0.96f);
         }
 
         private static void ApplyRoleSkin(Image img, string role, Text txt, Button btn)
@@ -2889,39 +2920,44 @@ namespace Elsaidy.Sro.UI
                 case "panel":
                     img.sprite = SilkroadTheme.OrnatePanelSprite;
                     img.type = Image.Type.Sliced;
-                    img.color = new Color(1f, 1f, 1f, 0.92f);
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                    img.color = new Color(1f, 1f, 1f, 0.96f);
                     break;
                 case "header":
                     img.sprite = SilkroadTheme.OrnateHeaderSprite;
                     img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                     img.color = Color.white;
                     break;
                 case "slot":
                     img.sprite = SilkroadTheme.OrnateSlotSprite;
                     img.type = Image.Type.Sliced;
-                    img.color = new Color(1f, 1f, 1f, 0.88f);
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                    img.color = new Color(1f, 1f, 1f, 0.94f);
                     break;
                 case "slot_sel":
                     img.sprite = SilkroadTheme.OrnateSlotSelectedSprite;
                     img.type = Image.Type.Sliced;
-                    img.color = new Color(1f, 1f, 1f, 0.92f);
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                    img.color = new Color(1f, 1f, 1f, 0.96f);
                     break;
                 case "input":
                     if (SilkroadTheme.InputBoxSprite != null)
                     {
                         img.sprite = SilkroadTheme.InputBoxSprite;
                         img.type = Image.Type.Sliced;
-                        img.color = new Color(1f, 1f, 1f, 0.90f);
+                        img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
+                        img.color = Color.white;
                     }
                     break;
                 case "btn_gold":
                     img.sprite = SilkroadTheme.GoldButtonSprite;
                     img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                     img.color = Color.white;
                     if (txt != null)
                     {
-                        if (SilkroadTheme.UsingMediaV30Skins || SilkroadTheme.UsingMediaV34Skins || SilkroadTheme.UsingMediaV35Skins)
-                            txt.color = SilkroadTheme.IvoryText;
+                        txt.color = SilkroadTheme.IvoryText;
                         SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     }
                     if (btn != null && SilkroadTheme.GoldButtonPressSprite != null)
@@ -2933,6 +2969,7 @@ namespace Elsaidy.Sro.UI
                 case "btn_dark":
                     img.sprite = SilkroadTheme.DarkButtonSprite;
                     img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                     img.color = Color.white;
                     if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     if (btn != null && SilkroadTheme.DarkButtonPressSprite != null)
@@ -2944,6 +2981,7 @@ namespace Elsaidy.Sro.UI
                 case "btn_red":
                     img.sprite = SilkroadTheme.RedButtonSprite;
                     img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                     img.color = Color.white;
                     if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     if (btn != null && SilkroadTheme.RedButtonPressSprite != null)
@@ -2955,12 +2993,14 @@ namespace Elsaidy.Sro.UI
                 case "tab_on":
                     img.sprite = SilkroadTheme.TabActiveSprite;
                     img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                     img.color = Color.white;
                     if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, true);
                     break;
                 case "tab_off":
                     img.sprite = SilkroadTheme.TabIdleSprite;
                     img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                     img.color = Color.white;
                     if (txt != null) SilkroadTheme.ApplyPcTextCrisp(txt, false);
                     break;
@@ -3968,6 +4008,7 @@ namespace Elsaidy.Sro.UI
             var img = go.GetComponent<Image>();
             img.sprite = SilkroadTheme.OrnatePanelSprite;
             img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
             img.raycastTarget = raycastTarget;
             _skinnedUi.Add((img, "panel", null, null));
             return go;
@@ -3979,6 +4020,7 @@ namespace Elsaidy.Sro.UI
             var img = go.GetComponent<Image>();
             img.sprite = SilkroadTheme.OrnateHeaderSprite;
             img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
             _skinnedUi.Add((img, "header", null, null));
             var txt = CreateNormText(go.transform, title, 0.04f, 0.06f, 0.96f, 0.94f, 13, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 9, 16);
             SilkroadTheme.ApplyHudTextStyle(txt, true);
@@ -4002,6 +4044,7 @@ namespace Elsaidy.Sro.UI
             var img = go.GetComponent<Image>();
             img.sprite = selected ? SilkroadTheme.OrnateSlotSelectedSprite : SilkroadTheme.OrnateSlotSprite;
             img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
             _skinnedUi.Add((img, selected ? "slot_sel" : "slot", null, null));
             return go;
         }
@@ -4013,6 +4056,7 @@ namespace Elsaidy.Sro.UI
             var img = go.GetComponent<Image>();
             img.sprite = sprite;
             img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
             img.raycastTarget = true;
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = img;

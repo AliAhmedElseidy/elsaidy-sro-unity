@@ -57,8 +57,11 @@ namespace Elsaidy.Sro.UI
     public static class ResInfoSkinLoader
     {
         public const string ManifestAssetPath = "data/resinfo_skin_manifest_v43.json";
+        public const string ManifestV45AssetPath = "data/resinfo_skin_manifest_v45.json";
+        public const float DefaultSlicePpuMult = 0.40f;
 
         public static bool IsLoaded { get; private set; }
+        public static bool IsV45Loaded { get; private set; }
         public static int SpriteCount => _sprites.Count;
         public static int ScreenCount => Manifest?.screens != null ? Manifest.screens.Length : 0;
         public static int MinTouchPx => Manifest != null && Manifest.touchMinPx > 0 ? Manifest.touchMinPx : 48;
@@ -85,6 +88,63 @@ namespace Elsaidy.Sro.UI
             if (!string.IsNullOrEmpty(id) && _entries.TryGetValue(id, out var e) && e.touchMinPx > 0)
                 return e.touchMinPx;
             return MinTouchPx;
+        }
+
+        public static async Task<bool> EnsureLoadedV45Async(AssetCacheManager cache, bool forceReload = false)
+        {
+            if (cache == null) return false;
+            if (IsV45Loaded && !forceReload) return true;
+            try
+            {
+                string json = await cache.LoadTextAsync(ManifestV45AssetPath);
+                if (string.IsNullOrEmpty(json)) return false;
+                var dto = JsonUtility.FromJson<ResInfoSkinManifestDto>(json);
+                if (dto == null || dto.sprites == null || dto.sprites.Length == 0) return false;
+
+                int loaded = 0;
+                for (int i = 0; i < dto.sprites.Length; i++)
+                {
+                    var entry = dto.sprites[i];
+                    if (entry == null || string.IsNullOrEmpty(entry.id) || string.IsNullOrEmpty(entry.path)) continue;
+                    string localPath = await cache.EnsureFileAsync(entry.path);
+                    if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath)) continue;
+                    byte[] bytes = await Task.Run(() => File.ReadAllBytes(localPath));
+                    if (bytes == null || bytes.Length == 0) continue;
+
+                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+                    {
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Bilinear
+                    };
+                    if (!tex.LoadImage(bytes, false)) { UnityEngine.Object.Destroy(tex); continue; }
+
+                    Vector4 border = Vector4.zero;
+                    if (entry.border != null && entry.border.Length >= 4)
+                    {
+                        float maxX = Mathf.Max(0f, tex.width * 0.5f - 1f);
+                        float maxY = Mathf.Max(0f, tex.height * 0.5f - 1f);
+                        border = new Vector4(
+                            Mathf.Clamp(entry.border[0], 0f, maxX),
+                            Mathf.Clamp(entry.border[1], 0f, maxY),
+                            Mathf.Clamp(entry.border[2], 0f, maxX),
+                            Mathf.Clamp(entry.border[3], 0f, maxY));
+                    }
+                    var sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0u, SpriteMeshType.FullRect, border);
+                    sp.name = "ResInfoV45_" + entry.id;
+                    _sprites[entry.id] = sp;
+                    _entries[entry.id] = entry;
+                    loaded++;
+                }
+                IsV45Loaded = loaded > 0;
+                if (IsV45Loaded) IsLoaded = true;
+                Debug.Log($"[ResInfoSkinLoader] Loaded {loaded}/{dto.sprites.Length} bold v45 Silkroad UI sprites (ppuMult={DefaultSlicePpuMult:0.00}).");
+                return IsV45Loaded;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ResInfoSkinLoader] v45 load warning: {ex.Message}");
+                return false;
+            }
         }
 
         public static async Task<bool> EnsureLoadedAsync(AssetCacheManager cache, bool forceReload = false)

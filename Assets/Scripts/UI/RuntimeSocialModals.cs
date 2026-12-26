@@ -657,7 +657,8 @@ namespace Elsaidy.Sro.UI
             {
                 var box = CreateOrnateSlot("TradeReq", _tradeBody, 0.16f, 0.28f, 0.84f, 0.72f, true);
                 var tgt = _world.SelectedTarget;
-                string tLbl = (tgt != null && tgt.Kind == "player") ? $"Selected Player: <color=#f5d67a>{tgt.Name}</color>" : "Target a nearby player in Jangan first.";
+                string zn = (_world != null && !string.IsNullOrEmpty(_world.ZoneName) && _world.ZoneName != "Disconnected") ? _world.ZoneName : "this zone";
+                string tLbl = (tgt != null && tgt.Kind == "player") ? $"Selected Player: <color=#f5d67a>{tgt.Name}</color>" : $"Target a nearby player in {zn} first.";
                 CreateNormText(box.transform, $"<b>PLAYER-TO-PLAYER TRADE</b>\n\n{tLbl}", 0.06f, 0.40f, 0.94f, 0.90f, 13, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter).supportRichText = true;
                 CreateThemedButton(box.transform, "REQUEST TRADE", 0.20f, 0.10f, 0.80f, 0.32f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 13)
                     .onClick.AddListener(() =>
@@ -861,7 +862,7 @@ namespace Elsaidy.Sro.UI
                     return;
                 }
 
-                // Nearby player stalls in Jangan
+                // Nearby player stalls
                 var boards = new List<(int id, string name, string title)>();
                 foreach (var kv in _world.StallBoards)
                 {
@@ -870,7 +871,8 @@ namespace Elsaidy.Sro.UI
                 }
                 if (boards.Count == 0)
                 {
-                    var emp = CreateNormText(_stallBody, "No player stalls nearby in Jangan.\nOpen your own stall in MY STALL (must be in town safe zone).",
+                    string znStall = (_world != null && !string.IsNullOrEmpty(_world.ZoneName) && _world.ZoneName != "Disconnected") ? _world.ZoneName : "this zone";
+                    var emp = CreateNormText(_stallBody, $"No player stalls nearby in {znStall}.\nOpen your own stall in MY STALL (must be in town safe zone).",
                         0.08f, 0.35f, 0.92f, 0.65f, 12, SilkroadTheme.MutedText, TextAnchor.MiddleCenter);
                     _stallDynamic.Add(emp.gameObject);
                     return;

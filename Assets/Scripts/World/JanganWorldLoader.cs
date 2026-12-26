@@ -1740,7 +1740,10 @@ namespace Elsaidy.Sro.World
         {
             if (string.IsNullOrEmpty(modelKey)) return false;
             string low = modelKey.ToLowerInvariant();
-            if (low.Contains("tree") || low.Contains("bush") || low.Contains("grass") || low.Contains("flower") ||
+            // Run #46 Part 3: Exclude props/crates BEFORE walkable keywords so players cannot climb on crates near Storage-Keeper Paedo
+            if (low.Contains("crate") || low.Contains("box") || low.Contains("barrel") || low.Contains("cart") ||
+                low.Contains("jar") || low.Contains("pot") || low.Contains("sack") || low.Contains("chest") ||
+                low.Contains("tree") || low.Contains("bush") || low.Contains("grass") || low.Contains("flower") ||
                 low.Contains("lantern") || low.Contains("banner") || low.Contains("flag") || low.Contains("weed"))
                 return false;
             return low.Contains("stair") || low.Contains("step") || low.Contains("bridge") || low.Contains("_brid") ||

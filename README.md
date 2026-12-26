@@ -1,5 +1,10 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #46 (FINAL MERGED) — Seamless Terrain, `Elsaidy/SroTerrainDetail` Shader, `Map.pk2` Water, Overhead Nameplates & Live-Test Fixes** *(3 commits, pure C# + 1 shader, `packs.json` v22 untouched)*
+  - **Extended Overhead Nameplates (`RuntimeUI.cs`, `WorldManager.cs`, `RuntimeSromPanels.cs`)**: Self + remote players w/ gold `<GuildName>`, white Name, color-coded `⚔ [PvP RED/BLUE/YELLOW/BLACK]` badge, clamped distance scaling & `"Show My Name (Overhead)"` Settings toggle (default ON)
+  - **PC-Grade 3D Visuals (`SroTerrainDetail.shader`, `BuildScript.cs`, `JanganWorldLoader.cs`, `WorldManager.cs`)**: Fixed 3m terrain seam (`wx * 32f`, `wz * 32f`), exact **9** lightweight shaders (`8` built-in + `Elsaidy/SroTerrainDetail`, `Standard`/`StandardSpecular` forbidden), VRAM-safe near-`1024`/far-`512` chunks w/ `Apply(true, true)` + explicit `Destroy()`, animated `Map.pk2` (`.m`) water planes (`server/world.json`, `oaho_water_01.png`), lit cutout foliage, fog-to-cull sync (`0.52f`/`0.94f`), High-only major building soft shadows, `FOV 48°`
+  - **Live-Test Fixes (`RuntimeSocialModals.cs`, `JanganWorldLoader.cs`)**: Zone-aware Trade/Stall empty copy + excluded `crate`/`box`/`barrel`/`cart`/`jar`/`pot`/`sack`/`chest` before walkable keywords in `IsWalkableStaticKey`
+
 - [x] **Run #45 — Bold Authentic Silkroad Client UI Rendering (`ppuMult=0.40f`) & Azure Skybox (`packs.json` v22)**
   - **CDN Pack `vsro_resinfo_ui_v45.zip`** (`required: true`, `30` files, `237.2 KB`, `CRC=PASS`, `HTTP/2 200 immutable`): `29` bold carved bronze/gold/granite 9-sliced Silkroad UI sprites (`game_window` scrollwork, `sframe_wnd` slate-gold header, `com_close_icon_box` bronze slots, `com_mid_button03`/`com_button` riveted buttons, teal-cyan `com_tab_on`, gold `X`) calibrated for `Image.pixelsPerUnitMultiplier = 0.40f`
   - **Login Padding & Char Select Dragon Camera**: `+18px` inner Login margin (`0.105..0.895`); Char Select pulled back (`z=-6.4f`, `lookAt.y=2.35f`) so the Dragon Statue head is unclipped

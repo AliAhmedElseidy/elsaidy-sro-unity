@@ -1,6 +1,16 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #45 — Authentic Silkroad UI Rendering & Azure Skybox** (`2026-12-26`)
+> Last updated: **Run #46 (FINAL MERGED) — Seamless Terrain, `Elsaidy/SroTerrainDetail` Shader, `Map.pk2` Water, Overhead Nameplates & Live-Test Fixes** (`2026-12-26`)
+>
+> **Run #46 Summary (3 local commits → 1 push; pure C# + 1 lightweight shader; `packs.json` v22 untouched):**
+> - **Part 1 (`78a3fe3`) — Extended Overhead Nameplates (`RuntimeUI.cs`, `WorldManager.cs`, `RuntimeSromPanels.cs`):** Extended existing `MaxNameplates = 14` system (no second system) for **local + remote** players: gold `<GuildName>`, bright white Name, color-coded `⚔ [PvP RED/BLUE/YELLOW/BLACK]` badge, clamped distance scaling (`0.74..1.04`) & head-clear vertical offset + **`"Show My Name (Overhead)"`** toggle in Settings → Graphics (`PlayerPrefs "elsaidy_show_my_name"`, default ON).
+> - **Part 2 (`50469d7`) — PC-Grade 3D World Visuals (`SroTerrainDetail.shader`, `BuildScript.cs`, `JanganWorldLoader.cs`, `WorldManager.cs`):**
+>   - **Fixed 3m Terrain Seam Bug**: Removed `+ gx*32` / `+ gz*32` cell jump in `SampleTilePixel`; switched to continuous world-space UV `wx * 32f`, `wz * 32f` (zero seams across 3m cells & 96m chunks).
+>   - **Exact `9` Shaders Total**: Added lightweight single-variant Built-in RP shader `Assets/Shaders/SroTerrainDetail.shader` (`"Elsaidy/SroTerrainDetail"`, directional wrap + ambient + `#pragma multi_compile_fog` + optional `_Cutoff` for lit cutout foliage, `Cull Off`); `BuildScript.cs` & `verify_unity_all.py` strictly enforce **9** shaders and forbid `Standard` / `StandardSpecular` / `Legacy Shaders/Diffuse` / `Particles/Standard Surface`.
+>   - **VRAM-Safe High-Res Terrain**: `1024×1024` ONLY on immediate `3×3` near chunks, `512×512` distant chunks, `tex.Apply(true, true)` freeing CPU copy immediately, and explicit `DestroyChunkObject()` freeing mesh/texture/material on unload/clear (also fixed `WarmPaletteColorsNearAsync` 5-arg `BuildChunkTexture` call).
+>   - **Animated Water Planes (Exact `Map.pk2` `.m` Heights)**: `13` JG + `3` DW rects from `/opt/sro-mobile/app/server/world.json` (`y = -3.0/-4.95/-4.5/-0.45` JG, `-18.0/-25.5` DW) using cached `ground/tiles/oaho_water_01.png` on `Mobile/Particles/Alpha Blended` with smooth UV scroll.
+>   - **Fog-to-Cull Sync, High-Only Building Shadows & FOV 48°**: `SyncFogToCull(cullDist)` (`start = 0.52f`, `end = 0.94f`) across Low `65m` / Med `105m` / High `150m`; `LightShadows.Soft` (`0.48f`) on `_sunLight` + major buildings ONLY on High; `Camera.main.fieldOfView = 48f`.
+> - **Part 3 — Live-Test Fixes (`RuntimeSocialModals.cs`, `JanganWorldLoader.cs`) & Docs:** Replaced hardcoded `"in Jangan"` Trade/Stall empty copy with live `_world.ZoneName`; excluded `crate`/`box`/`barrel`/`cart`/`jar`/`pot`/`sack`/`chest` **before** walkable keywords in `IsWalkableStaticKey` so players slide around crates near Storage-Keeper Paedo instead of climbing on top.
 >
 > **Run #45 Summary (`packs.json` v22 — Bold Carved Bronze/Gold Silkroad Client Art, `pixelsPerUnitMultiplier = 0.40f`, Login Padding, Dragon Framing & Azure Skybox):**
 > - **CDN Pack `vsro_resinfo_ui_v45.zip`** (`required: true`, `stamp: vsro_resinfo_ui_v45.done`, `30` files, **`242,863` B / `237.2 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v45_authentic_ui.py`):

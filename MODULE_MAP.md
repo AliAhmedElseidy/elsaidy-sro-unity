@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #45 — Authentic Silkroad UI Rendering & Azure Skybox** (`2026-12-26`)
+> Last updated: **Run #46 (FINAL MERGED) — Seamless Terrain, SroTerrainDetail Shader, Map.pk2 Water, Overhead Nameplates & Live-Test Fixes** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -25,7 +25,7 @@
 | **REST Auth & Characters** | `Assets/Scripts/Net/SroApiClient.cs` | Register, login, session refresh, character CRUD, enter ticket | **LOCKED** |
 | **WebSocket + Real Ping RTT** | `Assets/Scripts/Net/SroWsClient.cs` | `{t,d,q}` framing, `Stopwatch.GetTimestamp()` RTT inside `OnMessage` + `volatile int LatestPingMs` + EMA smoothing | **LOCKED** |
 | **Touch & Camera Controls** | `Assets/Scripts/Input/TouchControls.cs` | Virtual joystick, camera orbit/pinch zoom, `SphereCastNonAlloc` collision, `2D/3D/3D+` | **LOCKED** |
-| **Build Pipeline & Shaders** | `Assets/Editor/BuildScript.cs`, `Assets/link.xml`, `Packages/manifest.json`, `.github/workflows/build-unity-apk.yml` | Exact **8** lightweight shaders, `com.unity.modules.particlesystem`, CI `libxml2` step, keystore signing | **LOCKED** |
+| **Build Pipeline & Shaders** | `Assets/Editor/BuildScript.cs`, `Assets/Shaders/SroTerrainDetail.shader`, `Assets/link.xml`, `Packages/manifest.json`, `.github/workflows/build-unity-apk.yml` | Exact **9** lightweight shaders (`8` built-in + `Elsaidy/SroTerrainDetail`, excludes `Standard`/`StandardSpecular`/`Legacy`/`Particles/Standard Surface`), `com.unity.modules.particlesystem`, CI `libxml2` step, keystore signing | **LOCKED** |
 
 ---
 
@@ -34,8 +34,8 @@
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
 | **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v22 (`jangan_full_v5` + deltas `v31..v45`, **`vsro_resinfo_ui_v45.zip`** `237.2 KB` / `30` files `required:true` stamp `vsro_resinfo_ui_v45.done`, `vsro_resinfo_ui_v43_r2.zip`, `vsro_core_systems_v42.zip`, `vsro_combat_vfx_donwhang_v41.zip`, `vsro_full_particles_v40.zip`, clean `vsro_clean_media_p1/p2_v40b.zip` `required:false`) | **LOCKED** |
-| **World Streaming, Collisions & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Exact JG+DW 102-tile palettes (`donwhang_palette.json`), solid 2D OBB spatial grid (`jangan/donwhang_colliders_v41.json`, `740 + 671` boxes, `ResolveSolidCollision` slide + `PushOutIfInsideObstacle`), non-convex `WalkableSurface` bridges (`_brid`/`_brg`/`ferry`/`enter`) | **LOCKED** |
-| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `SkillAnimLockUntil` lock (prevents hit-echo/idle/run clobbering skill anims), `CrossFade(0.08f)`, collision-slide movement, dynamic zone banners/music, golden sunlight (`#FFE8BA`) + fog (`75–195m`), Login camera pullback (`r=25.5m`, `+2.8m`), `ContactShadow` quads | **LOCKED** |
+| **World Streaming, Collisions & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | Seamless world-space `SampleTilePixel` (zero 3m seam), VRAM-safe near-`1024` (`3×3`)/far-`512` chunks + `Apply(true, true)` + `DestroyChunkObject()`, `Elsaidy/SroTerrainDetail` terrain & lit cutout foliage, animated `Map.pk2` (`.m`) water planes (`server/world.json`: `13` JG + `3` DW rects w/ `oaho_water_01.png`), High-only major building soft shadows, exact JG+DW 102-tile palettes, `740 + 671` OBB colliders, crate/barrel/cart/jar excluded before walkable keywords | **LOCKED** |
+| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `ShowMyName` (`PlayerPrefs`, default ON), `SyncFogToCull` (`0.52f`/`0.94f`), `Camera.main.fieldOfView = 48f`, `SkillAnimLockUntil` lock, `CrossFade(0.08f)`, collision-slide movement, dynamic zone banners/music, Login camera pullback (`r=25.5m`, `+2.8m`), `ContactShadow` quads | **LOCKED** |
 | **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | Suppresses back pole/flag clip on wing dresses, custom-rig `wing.glb` → `Bip01 Spine1`, `RefreshEquipment()` live preview update | **LOCKED** |
 | **Catalogs & English Names** | `Assets/Scripts/World/GameCatalogs.cs` *(zero `UnityEngine`!)* | `data/items_tooltip_catalog.json` (2,860 items), `data/skill_names_en.json` (3,703 skills), `data/quests_catalog_all.json` (81 quests / 16 dailies), deduplicated Pirate Hat | **LOCKED** |
 | **SFX & BGM Engine** | `Assets/Scripts/World/SfxManager.cs` | 57 combat/skill/UI `.ogg` SFX, `Music.pk2` `maintheme_cut.ogg`, `v36b_jangan_town.ogg`, `v36b_jangan_field.ogg` | **LOCKED** |
@@ -51,7 +51,7 @@
 | **Universal Touch Drag & Drop** | `Assets/Scripts/UI/TouchDragController.cs` | Floating semi-transparent ghost icon (`raycastTarget=false`), green drop-target borders, scroll-safe `SKILLS` drag | SKILLS↔HUD, HUD swap, Bag, Equip, 2-side Storage, Alchemy | **LOCKED** |
 | **Arabic RTL Shaping** | `Assets/Scripts/UI/ArabicFixer.cs` | Pure C# Presentation Forms-B + Lam-Alef + mixed RTL reversal | Called by chat renderers | **LOCKED** |
 | **Login, Patcher, CharSelect, Loading** | `Assets/Scripts/UI/RuntimeUI.cs` | `v36b_elsaidy_title.png` on Loading & Login, opaque Joymax copyright mask, `v36_outer_btn*`, live 3D Jangan Gate | `SelfHeroReady` + `6.0s` fade gate | **LOCKED** |
-| **Main HUD (JOB SRO Mobile)** | `Assets/Scripts/UI/RuntimeUI.cs` | Circular masked icons, `sro_item_pill_universal_01.png`, compacted ~15% skill cluster, borderless collapsible Quick-Buffs, no floating Gold box, `alpha 0.58` chat, `alpha 0.40` status pill | Exposes `RightOverlayAnchor`, `ActionBarHookRoot` | **LOCKED** |
+| **Main HUD (JOB SRO Mobile)** | `Assets/Scripts/UI/RuntimeUI.cs` | Extended existing overhead nameplates (`MaxNameplates=14`) for self+remote w/ gold `<GuildName>`, white Name, color-coded `⚔ [PvP RED/BLUE/YELLOW/BLACK]` badge & clamped distance scaling; circular masked icons, `sro_item_pill_universal_01.png`, compacted ~15% skill cluster, borderless collapsible Quick-Buffs, no floating Gold box, `alpha 0.58` chat, `alpha 0.40` status pill | Exposes `RightOverlayAnchor`, `ActionBarHookRoot` | **LOCKED** |
 | **Split Inventory + 3D Character** | `Assets/Scripts/UI/RuntimeModals.cs`, `RuntimeSromPanels.cs` | `v38_black_silver_frame`, bright cyan/gold active Page tab, unclipped bottom stats, drag-to-equip/unequip/reorder | Consumes `RegisterInventoryActionHook` & `TouchDragController` | **LOCKED** |
 | **Navy-Glass Item Tooltip** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v38_navy_tooltip_bg`, `v38_btn_gold_slim`, `v38_slot_silver` | `[Equip/Use]` `[Alchemy]` `[Sell]` + dynamic height | **LOCKED** |
 | **Parchment Alchemy + 8×5 Bag** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v38_alcm_window`, `v38_parchment_header`, drag-drop target wheel & 4 material sockets | Registers `"alchemy"` via `RegisterInventoryActionHook` | **LOCKED** |

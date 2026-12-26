@@ -5,6 +5,9 @@ Shader "Elsaidy/SroTerrainDetail"
         _MainTex ("Base (RGB) Alpha (A)", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         _Cutoff ("Alpha Cutoff (0 = opaque)", Range(0,1)) = 0
+        _LightmapTex ("Region Baked Lightmap (RGB)", 2D) = "white" {}
+        _LightmapRect ("Lightmap World Rect (x0,z0,invW,invH)", Vector) = (9504,1440,0.00347222,0.00347222)
+        _UseLightmap ("Use Lightmap (0/1)", Float) = 0
     }
     SubShader
     {
@@ -26,6 +29,9 @@ Shader "Elsaidy/SroTerrainDetail"
             float4 _MainTex_ST;
             fixed4 _Color;
             fixed _Cutoff;
+            sampler2D _LightmapTex;
+            float4 _LightmapRect;
+            fixed _UseLightmap;
 
             struct appdata
             {
@@ -40,6 +46,7 @@ Shader "Elsaidy/SroTerrainDetail"
                 float2 uv : TEXCOORD0;
                 float3 worldNormal : TEXCOORD1;
                 UNITY_FOG_COORDS(2)
+                float3 worldPos : TEXCOORD3;
             };
 
             v2f vert(appdata v)
@@ -48,6 +55,7 @@ Shader "Elsaidy/SroTerrainDetail"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.worldNormal = UnityObjectToWorldNormal(v.normal);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -65,6 +73,16 @@ Shader "Elsaidy/SroTerrainDetail"
                 float ndotl = saturate(dot(n, l));
                 float wrap = ndotl * 0.72 + 0.28;
                 fixed3 lit = col.rgb * (UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * wrap);
+
+                if (_UseLightmap > 0.5)
+                {
+                    float2 lmUv = (i.worldPos.xz - _LightmapRect.xy) * _LightmapRect.zw;
+                    if (lmUv.x >= 0.0 && lmUv.x <= 1.0 && lmUv.y >= 0.0 && lmUv.y <= 1.0)
+                    {
+                        fixed3 lm = tex2D(_LightmapTex, lmUv).rgb;
+                        lit *= lm;
+                    }
+                }
 
                 fixed4 outCol = fixed4(lit, 1.0);
                 UNITY_APPLY_FOG(i.fogCoord, outCol);

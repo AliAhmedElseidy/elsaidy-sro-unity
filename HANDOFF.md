@@ -1,8 +1,13 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #46 (FINAL MERGED) — Seamless Terrain, `Elsaidy/SroTerrainDetail` Shader, `Map.pk2` Water, Overhead Nameplates & Live-Test Fixes** (`2026-12-26`)
+> Last updated: **Run #47 (Task 1) — Jangan South Gate Baked Lightmap (`Map/97/168.t`) & South Wall Moat Water Gap** (`2026-12-26`)
 >
-> **Run #46 Summary (3 local commits → 1 push; pure C# + 1 lightweight shader; `packs.json` v22 untouched):**
+> **Run #47 (Task 1) Summary (`packs.json` v23 — Region `(168,97)` Lightmap + Continuous Outer Moat; zero UI/system changes):**
+> - **CDN Pack `vsro_lightmap_sg_v47.zip`** (`required: true`, `stamp: vsro_lightmap_sg_v47.done`, `1` file `lightmaps/97_168.jpg`, `51,176` B, `CRC=PASS`, `HTTP/2 200 immutable`): Extracted `512×512` DXT1 DDS at offset `9236` of `/opt/sro-mobile/extracted_pk2/Map/97/168.t`, flipped vertically (`FLIP_TOP_BOTTOM`) for Unity `uv=(0,0)` → `(W=9504, S=1440)` / `uv=(1,1)` → `(E=9792, N=1728)`. Verified across all 8 dihedral orientations against real `97/168.o2` footprints & `96×96` shadow grid (`g96 r=+0.9291`, `bldg=+0.1736`, `tree=+0.1582`, `pond=+0.2115`, `min=140.7 / max=255.0`).
+> - **Shader & Loader (`SroTerrainDetail.shader`, `JanganWorldLoader.cs`):** Added optional `_LightmapTex` / `_LightmapRect` / `_UseLightmap` (still exact **9** shaders, no `.m` vertex brightness double-darkening); applied strictly to terrain chunks overlapping region `(168, 97)` (`X=9504..9792`, `Z=1440..1728`, chunks `cx=39..41, cz=24..26`), foliage untouched (`_UseLightmap=0`), explicit `Destroy()` in `Unload()`.
+> - **South Wall Outer Moat Water Fix (`JanganWorldLoader.cs`, `world.json` w/ `.bak_v47`):** Merged `(9168..9600)` + missing `(9600..9696)` + `(9696..10080)` → continuous `(9168..10080, 1344..1392, -3.0)`.
+>
+> **Run #46 (FINAL MERGED) Summary (3 local commits → 1 push; pure C# + 1 lightweight shader; `packs.json` v22 untouched):**
 > - **Part 1 (`78a3fe3`) — Extended Overhead Nameplates (`RuntimeUI.cs`, `WorldManager.cs`, `RuntimeSromPanels.cs`):** Extended existing `MaxNameplates = 14` system (no second system) for **local + remote** players: gold `<GuildName>`, bright white Name, color-coded `⚔ [PvP RED/BLUE/YELLOW/BLACK]` badge, clamped distance scaling (`0.74..1.04`) & head-clear vertical offset + **`"Show My Name (Overhead)"`** toggle in Settings → Graphics (`PlayerPrefs "elsaidy_show_my_name"`, default ON).
 > - **Part 2 (`50469d7`) — PC-Grade 3D World Visuals (`SroTerrainDetail.shader`, `BuildScript.cs`, `JanganWorldLoader.cs`, `WorldManager.cs`):**
 >   - **Fixed 3m Terrain Seam Bug**: Removed `+ gx*32` / `+ gz*32` cell jump in `SampleTilePixel`; switched to continuous world-space UV `wx * 32f`, `wz * 32f` (zero seams across 3m cells & 96m chunks).

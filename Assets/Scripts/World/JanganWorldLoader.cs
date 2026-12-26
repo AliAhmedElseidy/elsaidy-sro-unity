@@ -173,6 +173,11 @@ namespace Elsaidy.Sro.World
         private Transform _waterRoot;
         private Material _waterMat;
         private Texture2D _waterTex;
+        private Texture2D _southGateLightmapTex; // Run #47: Map/97/168.t 512x512 DXT1 baked lightmap (region 168,97 ONLY)
+        private const float SgLmX0 = 9504f, SgLmZ0 = 1440f, SgLmSize = 288f;
+        private static readonly int PropLightmapTex = Shader.PropertyToID("_LightmapTex");
+        private static readonly int PropLightmapRect = Shader.PropertyToID("_LightmapRect");
+        private static readonly int PropUseLightmap = Shader.PropertyToID("_UseLightmap");
         private float _waterScrollU;
         private float _waterScrollV;
         private readonly HashSet<int> _majorBuildingIndices = new HashSet<int>();
@@ -442,7 +447,7 @@ namespace Elsaidy.Sro.World
         }
 
         public const string PatchStampName = "jangan_full_v5.done";
-        public const string LatestDeltaStampName = "vsro_resinfo_ui_v45.done";
+        public const string LatestDeltaStampName = "vsro_lightmap_sg_v47.done";
         private const string CorePackId = "jangan_full_v5";
         private const float EstimatedTotalPackMb = 350.0f;
 
@@ -693,6 +698,10 @@ namespace Elsaidy.Sro.World
                 // 3c. Load solid rotated 2D OBB obstacle colliders for walls, buildings, fences & statues
                 await LoadZoneCollidersAsync(zKey);
 
+                // 3d. Run #47: Load original Map/97/168.t 512x512 baked lightmap ONLY for Jangan region (168, 97)
+                if (!zKey.Contains("donwhang"))
+                    await LoadSouthGateLightmapAsync();
+
                 // 4. Build initial terrain chunks right under the player immediately
                 OnLoadingProgress?.Invoke(true, 0.94f, $"Building {zLabel} terrain...");
                 _isLoaded = true;
@@ -738,6 +747,7 @@ namespace Elsaidy.Sro.World
             _chunks.Clear();
 
             DestroyWaterPlanes();
+            if (_southGateLightmapTex != null) { Destroy(_southGateLightmapTex); _southGateLightmapTex = null; }
             _majorBuildingIndices.Clear();
 
             foreach (var kv in _activeStatics)
@@ -798,7 +808,7 @@ namespace Elsaidy.Sro.World
         // Exact Map.pk2 (.m) water rects extracted from /opt/sro-mobile/app/server/world.json (ZERO guessed Y heights!)
         private static readonly (float x0, float z0, float x1, float z1, float y)[] JanganWaterRects =
         {
-            (9168f, 1344f, 9600f, 1392f, -3.0f), (9696f, 1344f, 10080f, 1392f, -3.0f),
+            (9168f, 1344f, 10080f, 1392f, -3.0f), // Run #47: merged (9168..9600)+(9600..9696)+(9696..10080) South Wall outer moat
             (9168f, 1392f, 9216f, 1680f, -3.0f), (10032f, 1392f, 10080f, 1680f, -3.0f),
             (9600f, 1536f, 9696f, 1584f, -4.95f), (9936f, 1536f, 9984f, 1584f, -3.0f),
             (9264f, 1632f, 9504f, 1680f, -3.0f), (9504f, 1728f, 9600f, 1824f, -0.45f),
@@ -1116,6 +1126,7 @@ namespace Elsaidy.Sro.World
             var mr = go.AddComponent<MeshRenderer>();
             int texSz = isNearChunk ? ChunkTexSizeNear : ChunkTexSizeFar;
             var mat = CreateTerrainMaterial(BuildChunkTexture(startX, startZ, cellsX, cellsZ, texSz));
+            ApplySouthGateLightmap(mat, startX, startZ, cellsX, cellsZ);
             mr.sharedMaterial = mat;
 
             var mc = go.AddComponent<MeshCollider>();
@@ -1758,6 +1769,56 @@ namespace Elsaidy.Sro.World
         #endregion
 
         #region Safe Built-in RP Material Helpers
+
+        private async Task LoadSouthGateLightmapAsync()
+        {
+            if (_cache == null) return;
+            if (_southGateLightmapTex != null) { Destroy(_southGateLightmapTex); _southGateLightmapTex = null; }
+            try
+            {
+                byte[] lmBytes = await _cache.LoadBytesAsync("lightmaps/97_168.jpg");
+                if (lmBytes == null || lmBytes.Length == 0) return;
+                var tex = new Texture2D(2, 2, TextureFormat.RGB24, true)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                    anisoLevel = 4
+                };
+                if (tex.LoadImage(lmBytes, false))
+                {
+                    tex.Apply(true, true);
+                    _southGateLightmapTex = tex;
+                }
+                else Destroy(tex);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[JanganWorldLoader] South Gate lightmap load error: {ex.Message}");
+            }
+        }
+
+        private void ApplySouthGateLightmap(Material mat, int startX, int startZ, int cellsX, int cellsZ)
+        {
+            if (mat == null) return;
+            if (_southGateLightmapTex == null)
+            {
+                if (mat.HasProperty(PropUseLightmap)) mat.SetFloat(PropUseLightmap, 0f);
+                return;
+            }
+            float x0 = _originX + startX * _cellSizeU;
+            float z0 = _originZ + startZ * _cellSizeU;
+            float x1 = x0 + cellsX * _cellSizeU;
+            float z1 = z0 + cellsZ * _cellSizeU;
+            bool overlaps = x1 > SgLmX0 && x0 < (SgLmX0 + SgLmSize) && z1 > SgLmZ0 && z0 < (SgLmZ0 + SgLmSize);
+            if (!overlaps)
+            {
+                if (mat.HasProperty(PropUseLightmap)) mat.SetFloat(PropUseLightmap, 0f);
+                return;
+            }
+            if (mat.HasProperty(PropLightmapTex)) mat.SetTexture(PropLightmapTex, _southGateLightmapTex);
+            if (mat.HasProperty(PropLightmapRect)) mat.SetVector(PropLightmapRect, new Vector4(SgLmX0, SgLmZ0, 1f / SgLmSize, 1f / SgLmSize));
+            if (mat.HasProperty(PropUseLightmap)) mat.SetFloat(PropUseLightmap, 1f);
+        }
 
         private static Material CreateTerrainMaterial(Texture2D mainTex)
         {

@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "note": "Values hardcoded inside sro_client.exe or omitted (0,0) in Media/resinfo/*.txt. Every entry is explicitly marked 'our estimate' until measured directly from a running PC client.",
+  "fontIndexSizes": {
+    "0": { "px": 12, "source": "our estimate" },
+    "1": { "px": 11, "source": "our estimate" },
+    "2": { "px": 13, "source": "our estimate" }
+  },
+  "fontLicenseNote": {
+    "shippedCommercialFont": false,
+    "reason": "Do NOT ship commercial 영문서체.ttf (Arial Rounded MT Bold). Use Unity free LegacyRuntime.ttf + OS Roboto fallback for ArabicFixer.",
+    "source": "project override"
+  },
+  "skipCopyrightSprites": [
+    "interface\\outer\\blackbar_down_copyright.ddj",
+    "interface\\outer\\blackbar_down_copyright_europe.ddj",
+    "interface\\outer\\blackbar_down.ddj",
+    "interface\\outer\\blackbar_down_europe.ddj",
+    "interface\\outer\\blackbar_up_18.ddj",
+    "interface\\outer\\blackbar_up_18_europe.ddj",
+    "interface\\outer\\blackbar_up.ddj",
+    "interface\\outer\\blackbar_up_europe.ddj"
+  ],
+  "vietnameseTextSpriteOverrides": {
+    "interface\\outer\\text-connect.ddj": {
+      "skipSprite": true,
+      "replaceText": "CONNECT",
+      "source": "project override (baked VN 'KẾT NỐI')"
+    },
+    "interface\\outer\\logo.ddj": {
+      "skipSprite": true,
+      "replaceText": "ELSAIDY",
+      "source": "project override (baked VN 'Con Đường Tơ Lụa')"
+    },
+    "interface\\outer\\logo-big.ddj": {
+      "skipSprite": true,
+      "replaceText": "ELSAIDY",
+      "source": "project override (baked VN logo)"
+    },
+    "interface\\outer\\list_button.ddj": {
+      "skipSprite": true,
+      "useCleanSprite": "v48_outer_btn",
+      "replaceText": "▼",
+      "source": "project override (baked VN 'CHỌN')"
+    },
+    "interface\\outer\\server_window.ddj": {
+      "skipSprite": true,
+      "useCleanSprite": "resinfo_win_main",
+      "replaceText": "SELECT SERVER",
+      "source": "project override (baked VN 'DANH SÁCH MÁY CHỦ')"
+    }
+  },
+  "screens": {
+    "pstitle": {
+      "baseWidth": 1600,
+      "baseHeight": 1200,
+      "source": "pstitle.txt GDR_FADE",
+      "hiddenControls": [
+        "GDR_STATIC4",
+        "GDR_STA_CHANNEL",
+        "GDR_BTN_CHANNEL",
+        "GDR_STA_CHANNELWINDOW",
+        "GDR_STA_UNITY_SERVERWINDOW",
+        "GDR_STA_BIGLOGO",
+        "GDR_STA_BSCREENUP",
+        "GDR_STA_BSCREENDOWN",
+        "GDR_FADE"
+      ],
+      "controls": {
+        "GDR_STA_LOGINWINDOW": { "rect": [656, 620, 288, 140], "source": "our estimate" },
+        "GDR_BTN_OK": { "rect": [656, 774, 91, 41], "source": "our estimate" },
+        "GDR_BTN_CANCEL": { "rect": [853, 774, 91, 41], "source": "our estimate" },
+        "GDR_STA_SERVERWINDOW": { "rect": [1010, 460, 240, 340], "source": "our estimate" },
+        "GDR_BTN_SACCEPT": { "rect": [1034, 750, 91, 40], "source": "our estimate" },
+        "GDR_BTN_SCANCEL": { "rect": [1135, 750, 91, 40], "source": "our estimate" }
+      },
+      "loginCamera": {
+        "focusWorld": [9651.0, 1567.7],
+        "anchorY": -4.85,
+        "orbitRadius": 46.0,
+        "camHeightAboveAnchor": 13.5,
+        "pivotHeightAboveAnchor": 10.5,
+        "maxYawDeg": 16.0,
+        "yawSpeed": 0.14,
+        "rightShift": 0.0,
+        "minClearanceAboveGround": 2.6,
+        "source": "our estimate (measured wall_cj_jang_gate_dragon top Y=26.2*0.15+yOff -> ~24.3m; FOV 48° @ 46m gives ~41m vertical span)"
+      },
+      "mobileLandscape1280x720": {
+        "topBarFrac": [0.0, 0.90, 1.0, 1.0],
+        "botBarFrac": [0.0, 0.0, 1.0, 0.095],
+        "loginCardFrac": [0.305, 0.245, 0.695, 0.595],
+        "registerCardFrac": [0.305, 0.145, 0.695, 0.600],
+        "btnConnectFrac": [0.305, 0.155, 0.447, 0.225],
+        "btnSignUpFrac": [0.457, 0.155, 0.583, 0.225],
+        "btnExitFrac": [0.593, 0.155, 0.695, 0.225],
+        "regBtnCreateFrac": [0.305, 0.062, 0.495, 0.132],
+        "regBtnBackFrac": [0.505, 0.062, 0.695, 0.132],
+        "statusStripFrac": [0.275, 0.088, 0.725, 0.144],
+        "regStatusStripFrac": [0.275, 0.008, 0.725, 0.056],
+        "serverPopupFrac": [0.710, 0.165, 0.910, 0.635],
+        "titleConnectFrac": [0.028, 0.904, 0.340, 0.972],
+        "elsaidyLogoFrac": [0.290, 0.615, 0.710, 0.865],
+        "touchMinPx": 48,
+        "source": "our estimate (pstitle.txt aspect + >=48x48 mobile touch clamp)"
+      }
+    }
+  }
+}

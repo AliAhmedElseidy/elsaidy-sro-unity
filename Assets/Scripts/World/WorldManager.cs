@@ -397,7 +397,46 @@ namespace Elsaidy.Sro.World
         private string _lobbyHeroStyle;
         private string _lobbyHeroGender = "male";
         private float _lobbyHeroYawDeg = 162f;
-        private float _lobbyOrbitYawDeg = 18f;
+        private float _lobbyOrbitYawDeg = 0f;
+        // Phase 1 Login camera overrides ("our estimate" — loaded from data/resinfo_layouts_v49.json via RuntimeUI)
+        private float _loginCamFocusX = 9651.0f;
+        private float _loginCamFocusZ = 1567.7f;
+        private float _loginCamAnchorY = -4.85f;
+        private float _loginCamRadius = 46.0f;
+        private float _loginCamHeight = 13.5f;
+        private float _loginCamPivotHeight = 10.5f;
+        private float _loginCamMaxYawDeg = 16.0f;
+        private float _loginCamYawSpeed = 0.14f;
+        private float _loginCamMinGroundClear = 2.6f;
+
+        public void SetLoginCameraOverride(
+            float focusX, float focusZ, float anchorY,
+            float orbitRadius, float camHeightAboveAnchor, float pivotHeightAboveAnchor,
+            float maxYawDeg, float yawSpeed, float minClearanceAboveGround)
+        {
+            _loginCamFocusX = focusX;
+            _loginCamFocusZ = focusZ;
+            _loginCamAnchorY = anchorY;
+            if (orbitRadius > 5f) _loginCamRadius = orbitRadius;
+            _loginCamHeight = camHeightAboveAnchor;
+            _loginCamPivotHeight = pivotHeightAboveAnchor;
+            _loginCamMaxYawDeg = Mathf.Clamp(maxYawDeg, 0f, 35f);
+            _loginCamYawSpeed = Mathf.Max(0.01f, yawSpeed);
+            _loginCamMinGroundClear = Mathf.Max(1.0f, minClearanceAboveGround);
+        }
+
+        private void ComputeLoginOrbitCamera(out Vector3 camPos, out Vector3 pivot)
+        {
+            // Wide non-clipping south-side framing of Jangan South Gate & Golden Dragon Statue (top ~24.3m @ 46m, FOV 48°)
+            float yawDeg = Mathf.Sin(Time.unscaledTime * _loginCamYawSpeed) * _loginCamMaxYawDeg;
+            _lobbyOrbitYawDeg = yawDeg;
+            float rad = yawDeg * Mathf.Deg2Rad;
+            Vector3 focus = new Vector3(_loginCamFocusX, _loginCamAnchorY, _loginCamFocusZ);
+            pivot = focus + Vector3.up * _loginCamPivotHeight;
+            camPos = focus + new Vector3(Mathf.Sin(rad) * _loginCamRadius, _loginCamHeight, -Mathf.Cos(rad) * _loginCamRadius);
+            float gy = _janganLoader != null && _janganLoader.HasHeights ? _janganLoader.SampleHeight(camPos.x, camPos.z) : _loginCamAnchorY;
+            camPos.y = Mathf.Max(camPos.y, gy + _loginCamMinGroundClear);
+        }
         private int _lobbyHeroLoadVersion;
 
         private Shader _cachedShader;
@@ -656,8 +695,6 @@ namespace Elsaidy.Sro.World
             {
                 if (LobbyStage != LobbyStageMode.Off)
                 {
-                    if (LobbyStage == LobbyStageMode.LoginOrbit)
-                        _lobbyOrbitYawDeg = (_lobbyOrbitYawDeg + 6.0f * Time.unscaledDeltaTime) % 360f;
                     _janganLoader?.UpdateStreaming(LobbyPlazaAnchor);
                 }
                 return;
@@ -817,12 +854,7 @@ namespace Elsaidy.Sro.World
             if (_mainCam == null) return;
             if (LobbyStage == LobbyStageMode.LoginOrbit)
             {
-                // Gentle cinematic ±12° pan framing the iconic Jangan Dragon Gate monument (NEVER empty dirt!)
-                float sway = Mathf.Sin(Time.unscaledTime * 0.18f) * 12f;
-                float rad = sway * Mathf.Deg2Rad;
-                float gy = ResolveGroundY(9650.9f, 1542f, LobbyPlazaAnchor.y);
-                Vector3 gatePivot = new Vector3(9651.0f, gy + 5.2f, 1574.0f);
-                Vector3 camPos = new Vector3(9651.0f + Mathf.Sin(rad) * 14f, gy + 4.4f, 1538.0f + Mathf.Cos(rad) * 2.5f);
+                ComputeLoginOrbitCamera(out Vector3 camPos, out Vector3 gatePivot);
                 _mainCam.transform.position = camPos;
                 _mainCam.transform.LookAt(gatePivot);
             }
@@ -4749,13 +4781,7 @@ namespace Elsaidy.Sro.World
                 float dt = Time.unscaledDeltaTime;
                 if (LobbyStage == LobbyStageMode.LoginOrbit)
                 {
-                    float rad = _lobbyOrbitYawDeg * Mathf.Deg2Rad;
-                    Vector3 radial = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
-                    Vector3 rightPerp = new Vector3(radial.z, 0f, -radial.x);
-                    Vector3 pivot = LobbyPlazaAnchor + rightPerp * 2.8f + Vector3.up * 3.8f;
-                    Vector3 camPos = LobbyPlazaAnchor + radial * 25.5f + rightPerp * 2.8f + Vector3.up * 6.2f;
-                    float gy = _janganLoader != null && _janganLoader.HasHeights ? _janganLoader.SampleHeight(camPos.x, camPos.z) : LobbyPlazaAnchor.y;
-                    camPos.y = Mathf.Max(camPos.y, gy + 2.4f);
+                    ComputeLoginOrbitCamera(out Vector3 camPos, out Vector3 pivot);
                     _mainCam.transform.position = Vector3.Lerp(_mainCam.transform.position, camPos, Mathf.Clamp01(dt * 2.5f));
                     _mainCam.transform.LookAt(pivot);
                     return;

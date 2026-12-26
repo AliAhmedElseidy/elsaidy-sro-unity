@@ -1,6 +1,28 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #48 (Task 2) — Authentic Login / Server Select Screen (`pstitle.txt`)** (`2026-12-26`)
+> [!IMPORTANT]
+> **PROJECT RULE (MANDATORY — `2026-12-26`):**
+> Every screen, window, and area must follow the original client in `/opt/sro-mobile/extracted_pk2/`. **No invented design.** Unreadable or exe-only values: mark **`UNKNOWN`** and ask. Only allowed changes:
+> 1. Wide-screen anchoring
+> 2. Touch targets `>= 48` (reference pixels)
+> 3. Mobile touch controls
+> 4. `ELSAIDY` name
+>
+> See [`CLIENT_PARITY.md`](CLIENT_PARITY.md) for the complete screen-by-screen audit, `UNKNOWN` list, reusable `resinfo` parser/renderer plan, and phased order of work.
+
+> Last updated: **Run #49 (Phase 0 + Phase 1) — Reusable `ResInfoLayoutRenderer` Engine + Clean Login Screen Parity** (`2026-12-26`)
+>
+> **Run #49 (Phase 0 + Phase 1) Summary (`packs.json` v25 — Engine + Login Screen ONLY; zero changes to CharSelect/CharCreate/HUD/modals):**
+> - **Tools (`tools/compile_resinfo_layout.py` + `tools/exe_only_overrides.json`, synced code-only to `unity-app/tools/`):** Compiles `Media/resinfo/pstitle.txt` (priority over `.2dt`), skips copyright sprites (`blackbar_down_copyright.ddj`, `blackbar_up_18.ddj`), flags/replaces Vietnamese-baked outer sprites (`text-connect`, `list_button`, `server_window`, `logo`, `logo-big`) with clean English/`ELSAIDY` metadata, keeps Channel row (`y=116`) hidden, and records all `sro_client.exe`-only rects/font sizes/camera framing explicitly marked `"source": "our estimate"`. Zero commercial fonts shipped (`LegacyRuntime.ttf` + OS `Roboto` Arabic fallback retained).
+> - **CDN Pack `vsro_resinfo_engine_v49b.zip`** (`required: true`, `stamp: vsro_resinfo_engine_v49.done`, `1` file `data/resinfo_layouts_v49.json`, `3,331` B, `CRC=PASS`, `HTTP/2 200`): Pure compiled JSON only — zero PK2 art, copyrights, or commercial fonts.
+> - **Reusable Renderer (`Assets/Scripts/UI/ResInfoLayoutRenderer.cs`):** Generic `Media/resinfo/*.txt` JSON layout builder (`BuildSection`, `ApplyAnchors`, `ApplyTouchFloor` `>= 48×48`, `GetCheckmarkSprite`, 4-state `N/H/P/D` via `ResInfoSkinLoader`). ZERO `LayoutGroup`, `ContentSizeFitter`, `ScrollRect`, `Mask`, or `RectMask2D`; exact `9` shaders preserved.
+> - **All 6 v0.1.53 Phone Login Issues Fixed (`RuntimeUI.cs`, `WorldManager.cs`, `JanganWorldLoader.cs`):**
+>   1. Wide non-clipping south-side Login camera (`±16°` sway @ `46m`, `camY=+13.5`, `pivotY=+10.5` framing full `~24.3m`-tall Golden Dragon Statue & Jangan South Gate; replaced 360° clipping spin).
+>   2. Clean English `"CONNECT"` header (Vietnamese `text-connect.png` skipped).
+>   3. Full-bleed dark top/bottom bars (`_loginBleedBars` on `_canvas`, behind notches) with thin gold trim; interactive content strictly inside `SafeArea`.
+>   4. Clean text-free 4-state server dropdown button with crisp centered `"▼"` (Vietnamese `list_button.png` skipped) + clean text-free `"SELECT SERVER"` popup (Vietnamese `server_window.png` skipped).
+>   5. Bright `IvoryText` Bold `"Remember me"` row with gold-bordered checkbox + crisp procedural `"✓"` checkmark.
+>   6. Empty bottom status strip (`LoginStatusDeco`) starts hidden and shows only when non-empty.
 >
 > **Run #48 (Task 2) Summary (`packs.json` v24 — Login / Server Select ONLY; zero changes to CharSelect/CharCreate/HUD/modals/world):**
 > - **CDN Pack `vsro_login_ui_v48.zip`** (`required: true`, `stamp: vsro_login_ui_v48.done`, `17` files, `108,909` B, `CRC=PASS`, `HTTP/2 200 immutable`): `v48_login_window.png` (`288×140`), `v48_text_connect.png` (`164×48`), `v48_login_deco.png` (`320×24`), `v48_outer_btn{,_focus,_press,_disable}.png` (`91×40`), `v48_list_btn{,_focus,_press,_disable}.png` (`48×24`), `v48_server_window.png` (`240×340`), `v48_server_select.png`, `v48_server_rollover.png`, `v48_com_btn_{focus,disable}.png` (`76×24`), and `data/login_skin_manifest_v48.json`.

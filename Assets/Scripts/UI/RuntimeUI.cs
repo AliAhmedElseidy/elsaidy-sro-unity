@@ -151,6 +151,7 @@ namespace Elsaidy.Sro.UI
         private Text _loginIdLbl;
         private Text _loginPwLbl;
         private Text _loginSrvLbl;
+        private GameObject _loginBleedBars;
         private Text _loginHeaderFallbackText;
         private Image _loginTitleConnectImg;
         private Image _loginTitleBannerImg;
@@ -158,6 +159,7 @@ namespace Elsaidy.Sro.UI
         private RectTransform _loginDecoRt;
         private GameObject _loginServerBadge;
         private Button _loginServerBtn;
+        private Text _loginServerBtnText;
         private GameObject _loginServerPopup;
         private Image _loginServerPopupBg;
         private Button _loginServerRowBtn;
@@ -798,6 +800,7 @@ namespace Elsaidy.Sro.UI
             if (_backdrop != null)
                 _backdrop.SetActive(!isHud && !(useLive3D && _world != null && _world.IsLobby3DReady));
 
+            _loginBleedBars?.SetActive(mode == ScreenMode.Login);
             _loginPanel.SetActive(mode == ScreenMode.Login);
             if (_patcherPanel != null) _patcherPanel.SetActive(mode == ScreenMode.Patcher);
             _charPanel.SetActive(mode == ScreenMode.CharSelect);
@@ -1027,23 +1030,30 @@ namespace Elsaidy.Sro.UI
 
         private void BuildLoginPanel()
         {
-            // Run #48: Authentic vSRO 1.188 Login / Server Select matched to Media/resinfo/pstitle.txt
-            // (1600x1200 -> 1280x720 Expand landscape, ALL interactive hit-boxes >= 48x48 ref px, 4-state buttons).
+            // Phase 1 (Run #49): Login / Server Select driven by ResInfoLayoutRenderer (pstitle.txt + exe_only_overrides.json).
+            // Strictly zero copyright PNGs, zero Vietnamese baked sprites, full-bleed notch bars, >= 48x48 touch targets.
+            _loginBleedBars = CreateNormBox("LoginBleedBars", _canvas.transform, 0f, 0f, 1f, 1f, Color.clear);
+            _loginBleedBars.GetComponent<Image>().raycastTarget = false;
+            _loginBleedBars.transform.SetSiblingIndex(_safeRoot.GetSiblingIndex());
+            var topBleed = CreateNormBox("LoginTopBleed", _loginBleedBars.transform, 0f, 0.90f, 1f, 1f, new Color(0.03f, 0.025f, 0.02f, 0.78f));
+            topBleed.GetComponent<Image>().raycastTarget = false;
+            CreateNormBox("LoginTopTrim", topBleed.transform, 0f, 0f, 1f, 0.035f, new Color(0.72f, 0.59f, 0.29f, 0.85f))
+                .GetComponent<Image>().raycastTarget = false;
+            var botBleed = CreateNormBox("LoginBotBleed", _loginBleedBars.transform, 0f, 0f, 1f, 0.095f, new Color(0.03f, 0.025f, 0.02f, 0.78f));
+            botBleed.GetComponent<Image>().raycastTarget = false;
+            CreateNormBox("LoginBotTrim", botBleed.transform, 0f, 0.965f, 1f, 1f, new Color(0.72f, 0.59f, 0.29f, 0.85f))
+                .GetComponent<Image>().raycastTarget = false;
+
             _loginPanel = CreateNormBox("LoginPanel", _safeRoot, 0f, 0f, 1f, 1f, Color.clear);
             _loginPanel.GetComponent<Image>().raycastTarget = false;
 
-            // Subtle dark cinematic framing bars (no Joymax copyright text!)
-            CreateNormBox("LoginTopShade", _loginPanel.transform, 0f, 0.90f, 1f, 1f, new Color(0.03f, 0.025f, 0.02f, 0.62f))
-                .GetComponent<Image>().raycastTarget = false;
-            CreateNormBox("LoginBotShade", _loginPanel.transform, 0f, 0f, 1f, 0.095f, new Color(0.03f, 0.025f, 0.02f, 0.58f))
-                .GetComponent<Image>().raycastTarget = false;
-
-            // GDR_STA_TITLE (pstitle.txt 47,110,164x48 outer\text-connect.ddj)
-            _loginTitleConnectImg = CreateNormBox("TitleConnect", _loginPanel.transform, 0.028f, 0.902f, 0.156f, 0.969f, Color.clear).GetComponent<Image>();
+            // GDR_STA_TITLE: Clean English "CONNECT" (Vietnamese text-connect.png intentionally skipped)
+            _loginTitleConnectImg = CreateNormBox("TitleConnect", _loginPanel.transform, 0.028f, 0.904f, 0.156f, 0.970f, Color.clear).GetComponent<Image>();
             _loginTitleConnectImg.preserveAspect = true;
             _loginTitleConnectImg.raycastTarget = false;
-            _loginHeaderFallbackText = CreateNormText(_loginPanel.transform, "ELSAIDY — SILKROAD MOBILE", 0.03f, 0.905f, 0.48f, 0.970f,
-                16, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 11, 20);
+            _loginTitleConnectImg.gameObject.SetActive(false);
+            _loginHeaderFallbackText = CreateNormText(_loginPanel.transform, "CONNECT", 0.028f, 0.904f, 0.340f, 0.972f,
+                18, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 13, 22);
             SilkroadTheme.ApplyHudTextStyle(_loginHeaderFallbackText, true);
 
             CreateNormText(_loginPanel.transform, $"v{BuildInfo.VersionName}", 0.85f, 0.905f, 0.97f, 0.970f,
@@ -1066,7 +1076,7 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 10);
             _loginClearCacheBtn.onClick.AddListener(() => { _cache?.ClearAllCache(); SetLoginStatus("Local cache cleared."); });
 
-            // GDR_STA_LOGO: crisp golden Elsaidy emblem directly above Login window
+            // GDR_STA_LOGO: ELSAIDY emblem directly above Login window (Vietnamese logo.png intentionally skipped)
             _loginTitleBannerImg = CreateNormBox("ElsaidyTitle", _loginPanel.transform, 0.29f, 0.615f, 0.71f, 0.865f, Color.clear).GetComponent<Image>();
             _loginTitleBannerImg.preserveAspect = true;
             _loginTitleBannerImg.raycastTarget = false;
@@ -1093,7 +1103,7 @@ namespace Elsaidy.Sro.UI
             _emailInput = CreateNormInputField(_loginCardGo.transform, "Email", false, 0.075f, 0.350f, 0.925f, 0.500f);
             _answerInput = CreateNormInputField(_loginCardGo.transform, "Security Answer", false, 0.075f, 0.175f, 0.925f, 0.325f);
 
-            // Row 3: Server + GDR_STA_SERVER + GDR_BTN_SERVER (49px tall, list_button 4-state!)
+            // Row 3: Server + GDR_STA_SERVER + GDR_BTN_SERVER (clean 4-state outer button + crisp centered "▼", zero VN text!)
             _loginSrvLbl = CreateNormText(_loginCardGo.transform, "Server", 0.070f, 0.250f, 0.205f, 0.445f, 12, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 15);
             SilkroadTheme.ApplyHudTextStyle(_loginSrvLbl, true);
             _loginServerBadge = CreateOrnateSlot("ServerBadge", _loginCardGo.transform, 0.215f, 0.250f, 0.790f, 0.445f, false);
@@ -1104,11 +1114,18 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_serverStatusText, false);
 
             _loginServerBtn = CreateThemedButton(_loginCardGo.transform, "▼", 0.805f, 0.250f, 0.925f, 0.445f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11);
+                SilkroadTheme.OuterBtnSprite ?? SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _loginServerBtnText, 14);
+            if (_loginServerBtnText != null)
+            {
+                _loginServerBtnText.alignment = TextAnchor.MiddleCenter;
+                _loginServerBtnText.fontStyle = FontStyle.Bold;
+                SilkroadTheme.ApplyHudTextStyle(_loginServerBtnText, true);
+            }
+            ResInfoLayoutRenderer.ApplyTouchFloor(_loginServerBtn.GetComponent<RectTransform>(), 1280f, 720f, 48f);
             _loginServerBtn.onClick.AddListener(ToggleLoginServerPopup);
 
-            // Row 4: Remember me (full 427x49px tappable row!)
-            _rememberToggle = CreateNormToggle(_loginCardGo.transform, "Remember me", true, 0.070f, 0.025f, 0.925f, 0.220f);
+            // Row 4: Bright "Remember me" toggle with crisp gold checkmark (full 427x49px tappable row!)
+            _rememberToggle = CreateLoginRememberToggle(_loginCardGo.transform, "Remember me", true, 0.070f, 0.025f, 0.925f, 0.220f);
             _resumeBtn = CreateThemedButton(_loginCardGo.transform, "RESUME", 0.64f, 0.025f, 0.925f, 0.220f,
                 SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10);
             _resumeBtn.onClick.AddListener(OnResumeSessionClicked);
@@ -1125,16 +1142,17 @@ namespace Elsaidy.Sro.UI
                 SilkroadTheme.OuterBtnSprite ?? SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 13);
             _loginExitBtn.onClick.AddListener(() => Application.Quit());
 
-            // GDR_STA_CHANNELMESSAGE (pstitle.txt -26,226,339x24 login_deco_gradation.ddj, FC=#FFFF83)
-            var decoGo = CreateNormBox("LoginStatusDeco", _loginPanel.transform, 0.275f, 0.088f, 0.725f, 0.144f, new Color(0f, 0f, 0f, 0.55f));
+            // GDR_STA_CHANNELMESSAGE: hidden when empty so no blank dark strip appears on Login!
+            var decoGo = CreateNormBox("LoginStatusDeco", _loginPanel.transform, 0.275f, 0.088f, 0.725f, 0.144f, new Color(0f, 0f, 0f, 0.62f));
             _loginDecoRt = decoGo.GetComponent<RectTransform>();
             _loginDecoImg = decoGo.GetComponent<Image>();
             _loginDecoImg.raycastTarget = false;
             _loginStatusText = CreateNormText(decoGo.transform, string.Empty, 0.04f, 0.06f, 0.96f, 0.94f,
                 12, new Color(1f, 1f, 0.514f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, 9, 15);
             SilkroadTheme.ApplyHudTextStyle(_loginStatusText, true);
+            decoGo.SetActive(false);
 
-            // GDR_STA_SERVERWINDOW (pstitle.txt 240x340 outer\server_window.ddj popup)
+            // GDR_STA_SERVERWINDOW: clean text-free Silkroad frame + English "SELECT SERVER" (VN server_window.png skipped)
             _loginServerPopup = CreateOrnatePanel("ServerSelectPopup", _loginPanel.transform, 0.710f, 0.165f, 0.910f, 0.635f, true);
             _loginServerPopupBg = _loginServerPopup.GetComponent<Image>();
             _loginServerPopupBg.color = Color.white;
@@ -1158,6 +1176,46 @@ namespace Elsaidy.Sro.UI
             ApplyLoginModeLayout();
         }
 
+        private Toggle CreateLoginRememberToggle(Transform parent, string label, bool initial, float minX, float minY, float maxX, float maxY)
+        {
+            var go = new GameObject("Toggle_LoginRemember");
+            go.transform.SetParent(parent, false);
+            SetAnchors(go.AddComponent<RectTransform>(), minX, minY, maxX, maxY);
+            var hit = go.AddComponent<Image>();
+            hit.color = Color.clear;
+            hit.raycastTarget = true;
+
+            var toggle = go.AddComponent<Toggle>();
+            toggle.isOn = initial;
+
+            var box = CreateOrnateSlot("Box", go.transform, 0f, 0.16f, 0.09f, 0.84f, false);
+            var boxImg = box.GetComponent<Image>();
+            boxImg.color = new Color(0.08f, 0.06f, 0.04f, 0.95f);
+            boxImg.raycastTarget = false;
+            var boxRt = box.GetComponent<RectTransform>();
+            boxRt.pivot = new Vector2(0f, 0.5f);
+            var asp = box.AddComponent<AspectRatioFitter>();
+            asp.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            asp.aspectRatio = 1f;
+            var outline = box.AddComponent<Outline>();
+            outline.effectColor = SilkroadTheme.GoldBright;
+            outline.effectDistance = new Vector2(1.4f, -1.4f);
+
+            var checkImg = CreateNormBox("Check", box.transform, 0.10f, 0.10f, 0.90f, 0.90f, SilkroadTheme.GoldBright).GetComponent<Image>();
+            checkImg.sprite = ResInfoLayoutRenderer.GetCheckmarkSprite();
+            checkImg.type = Image.Type.Simple;
+            checkImg.preserveAspect = true;
+            checkImg.raycastTarget = false;
+
+            var lbl = CreateNormText(go.transform, label, 0.105f, 0f, 1f, 1f, 14, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 11, 18);
+            SilkroadTheme.ApplyHudTextStyle(lbl, true);
+            lbl.raycastTarget = false;
+
+            toggle.targetGraphic = hit;
+            toggle.graphic = checkImg;
+            return toggle;
+        }
+
         private void ToggleLoginServerPopup()
         {
             if (_loginServerPopup == null) return;
@@ -1168,7 +1226,9 @@ namespace Elsaidy.Sro.UI
         private void SetLoginStatus(string msg)
         {
             if (_loginStatusText == null) return;
-            _loginStatusText.text = string.IsNullOrEmpty(msg) ? string.Empty : ArabicFixer.Fix(msg);
+            bool hasMsg = !string.IsNullOrEmpty(msg);
+            _loginStatusText.text = hasMsg ? ArabicFixer.Fix(msg) : string.Empty;
+            if (_loginDecoRt != null) _loginDecoRt.gameObject.SetActive(hasMsg);
         }
 
         private void SetLoginButtonsInteractable(bool interactable)
@@ -1183,7 +1243,14 @@ namespace Elsaidy.Sro.UI
         {
             if (!_registerMode)
             {
-                if (_loginCardGo != null) SetAnchors(_loginCardGo.GetComponent<RectTransform>(), 0.305f, 0.245f, 0.695f, 0.595f);
+                var mob = ResInfoLayoutRenderer.GetMobileRects("pstitle");
+                if (_loginCardGo != null)
+                {
+                    if (mob != null && mob.loginCardFrac != null && mob.loginCardFrac.Length >= 4)
+                        ResInfoLayoutRenderer.ApplyAnchors(_loginCardGo.GetComponent<RectTransform>(), mob.loginCardFrac);
+                    else
+                        SetAnchors(_loginCardGo.GetComponent<RectTransform>(), 0.305f, 0.245f, 0.695f, 0.595f);
+                }
                 if (_loginTitle != null) _loginTitle.transform.parent.gameObject.SetActive(false);
                 if (_loginCardBg != null)
                 {
@@ -1203,17 +1270,39 @@ namespace Elsaidy.Sro.UI
                 _answerInput.gameObject.SetActive(false);
                 _rememberToggle.gameObject.SetActive(true);
                 UpdateResumeButtonVisibility();
-                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.305f, 0.155f, 0.447f, 0.225f);
-                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.457f, 0.155f, 0.583f, 0.225f);
-                SetAnchors(_loginExitBtn.GetComponent<RectTransform>(), 0.593f, 0.155f, 0.695f, 0.225f);
-                if (_loginDecoRt != null) SetAnchors(_loginDecoRt, 0.275f, 0.088f, 0.725f, 0.144f);
+                if (mob != null && mob.btnConnectFrac != null && mob.btnConnectFrac.Length >= 4)
+                    ResInfoLayoutRenderer.ApplyAnchors(_submitBtn.GetComponent<RectTransform>(), mob.btnConnectFrac);
+                else
+                    SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.305f, 0.155f, 0.447f, 0.225f);
+                if (mob != null && mob.btnSignUpFrac != null && mob.btnSignUpFrac.Length >= 4)
+                    ResInfoLayoutRenderer.ApplyAnchors(_modeToggleBtn.GetComponent<RectTransform>(), mob.btnSignUpFrac);
+                else
+                    SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.457f, 0.155f, 0.583f, 0.225f);
+                if (mob != null && mob.btnExitFrac != null && mob.btnExitFrac.Length >= 4)
+                    ResInfoLayoutRenderer.ApplyAnchors(_loginExitBtn.GetComponent<RectTransform>(), mob.btnExitFrac);
+                else
+                    SetAnchors(_loginExitBtn.GetComponent<RectTransform>(), 0.593f, 0.155f, 0.695f, 0.225f);
+                if (_loginDecoRt != null)
+                {
+                    if (mob != null && mob.statusStripFrac != null && mob.statusStripFrac.Length >= 4)
+                        ResInfoLayoutRenderer.ApplyAnchors(_loginDecoRt, mob.statusStripFrac);
+                    else
+                        SetAnchors(_loginDecoRt, 0.275f, 0.088f, 0.725f, 0.144f);
+                }
                 _submitText.text = "Connect";
                 _modeToggleText.text = "Sign Up";
             }
             else
             {
+                var mob = ResInfoLayoutRenderer.GetMobileRects("pstitle");
                 if (_loginServerPopup != null) _loginServerPopup.SetActive(false);
-                if (_loginCardGo != null) SetAnchors(_loginCardGo.GetComponent<RectTransform>(), 0.305f, 0.145f, 0.695f, 0.600f);
+                if (_loginCardGo != null)
+                {
+                    if (mob != null && mob.registerCardFrac != null && mob.registerCardFrac.Length >= 4)
+                        ResInfoLayoutRenderer.ApplyAnchors(_loginCardGo.GetComponent<RectTransform>(), mob.registerCardFrac);
+                    else
+                        SetAnchors(_loginCardGo.GetComponent<RectTransform>(), 0.305f, 0.145f, 0.695f, 0.600f);
+                }
                 if (_loginTitle != null) { _loginTitle.transform.parent.gameObject.SetActive(true); _loginTitle.text = "CREATE  ACCOUNT"; }
                 if (_loginCardBg != null && SilkroadTheme.ResInfoWinMainSprite != null)
                 {
@@ -1236,9 +1325,21 @@ namespace Elsaidy.Sro.UI
                 _answerInput.gameObject.SetActive(true);
                 _rememberToggle.gameObject.SetActive(false);
                 _resumeBtn.gameObject.SetActive(false);
-                SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.305f, 0.062f, 0.495f, 0.132f);
-                SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.505f, 0.062f, 0.695f, 0.132f);
-                if (_loginDecoRt != null) SetAnchors(_loginDecoRt, 0.275f, 0.008f, 0.725f, 0.056f);
+                if (mob != null && mob.regBtnCreateFrac != null && mob.regBtnCreateFrac.Length >= 4)
+                    ResInfoLayoutRenderer.ApplyAnchors(_submitBtn.GetComponent<RectTransform>(), mob.regBtnCreateFrac);
+                else
+                    SetAnchors(_submitBtn.GetComponent<RectTransform>(), 0.305f, 0.062f, 0.495f, 0.132f);
+                if (mob != null && mob.regBtnBackFrac != null && mob.regBtnBackFrac.Length >= 4)
+                    ResInfoLayoutRenderer.ApplyAnchors(_modeToggleBtn.GetComponent<RectTransform>(), mob.regBtnBackFrac);
+                else
+                    SetAnchors(_modeToggleBtn.GetComponent<RectTransform>(), 0.505f, 0.062f, 0.695f, 0.132f);
+                if (_loginDecoRt != null)
+                {
+                    if (mob != null && mob.regStatusStripFrac != null && mob.regStatusStripFrac.Length >= 4)
+                        ResInfoLayoutRenderer.ApplyAnchors(_loginDecoRt, mob.regStatusStripFrac);
+                    else
+                        SetAnchors(_loginDecoRt, 0.275f, 0.008f, 0.725f, 0.056f);
+                }
                 _submitText.text = "Create";
                 _modeToggleText.text = "Back";
             }
@@ -2921,6 +3022,15 @@ namespace Elsaidy.Sro.UI
         {
             if (_cache == null) return;
             await ResInfoSkinLoader.EnsureLoadedLoginV48Async(_cache);
+            await ResInfoLayoutRenderer.EnsureLoadedAsync(_cache);
+            var camOvr = ResInfoLayoutRenderer.GetCameraOverride("pstitle");
+            if (camOvr != null && _world != null && camOvr.focusWorld != null && camOvr.focusWorld.Length >= 2)
+            {
+                _world.SetLoginCameraOverride(
+                    camOvr.focusWorld[0], camOvr.focusWorld[1], camOvr.anchorY,
+                    camOvr.orbitRadius, camOvr.camHeightAboveAnchor, camOvr.pivotHeightAboveAnchor,
+                    camOvr.maxYawDeg, camOvr.yawSpeed, camOvr.minClearanceAboveGround);
+            }
             ApplyLoginV48Skins();
         }
 
@@ -2931,7 +3041,7 @@ namespace Elsaidy.Sro.UI
             Sprite outerP = ResInfoSkinLoader.Get("v48_outer_btn_press", SilkroadTheme.OuterBtnPressSprite);
             Sprite outerD = ResInfoSkinLoader.TryGet("v48_outer_btn_disable");
 
-            // GDR_BTN_OK / Sign Up / GDR_BTN_CANCEL / Server Select Accept & Cancel (ALL 4 states!)
+            // GDR_BTN_OK / Sign Up / GDR_BTN_CANCEL / Server Select Accept & Cancel (ALL 4 states, verified text-free!)
             ResInfoSkinLoader.Apply4StateButton(_submitBtn, outerN, outerH, outerP, outerD, true, SilkroadSlicePpuMult);
             ResInfoSkinLoader.Apply4StateButton(_modeToggleBtn, outerN, outerH, outerP, outerD, true, SilkroadSlicePpuMult);
             ResInfoSkinLoader.Apply4StateButton(_loginExitBtn, outerN, outerH, outerP, outerD, true, SilkroadSlicePpuMult);
@@ -2941,18 +3051,18 @@ namespace Elsaidy.Sro.UI
             if (_submitText != null) { _submitText.color = SilkroadTheme.IvoryText; SilkroadTheme.ApplyPcTextCrisp(_submitText, true); }
             if (_modeToggleText != null) { _modeToggleText.color = SilkroadTheme.GoldBright; SilkroadTheme.ApplyPcTextCrisp(_modeToggleText, true); }
 
-            // GDR_BTN_SERVER (authentic list_button 4-state!)
-            Sprite listN = ResInfoSkinLoader.TryGet("v48_list_btn");
-            if (listN != null && _loginServerBtn != null)
+            // GDR_BTN_SERVER: clean text-free 4-state outer button + crisp centered "▼" (Vietnamese list_button.png skipped!)
+            if (_loginServerBtn != null)
             {
-                ResInfoSkinLoader.Apply4StateButton(_loginServerBtn,
-                    listN,
-                    ResInfoSkinLoader.TryGet("v48_list_btn_focus"),
-                    ResInfoSkinLoader.TryGet("v48_list_btn_press"),
-                    ResInfoSkinLoader.TryGet("v48_list_btn_disable"),
-                    false);
-                var lTxt = _loginServerBtn.GetComponentInChildren<Text>();
-                if (lTxt != null) lTxt.text = string.Empty;
+                ResInfoSkinLoader.Apply4StateButton(_loginServerBtn, outerN, outerH, outerP, outerD, true, SilkroadSlicePpuMult);
+                if (_loginServerBtnText != null)
+                {
+                    var btnCtrl = ResInfoLayoutRenderer.GetControl("pstitle", "Login", "GDR_BTN_SERVER");
+                    _loginServerBtnText.text = (btnCtrl != null && !string.IsNullOrEmpty(btnCtrl.text)) ? btnCtrl.text : "▼";
+                    _loginServerBtnText.color = SilkroadTheme.GoldBright;
+                    _loginServerBtnText.alignment = TextAnchor.MiddleCenter;
+                }
+                ResInfoLayoutRenderer.ApplyTouchFloor(_loginServerBtn.GetComponent<RectTransform>(), 1280f, 720f, 48f);
             }
 
             // CLEAR CACHE button using authentic com_button 4-state (focus + disable from Media/interface/ifcommon/)
@@ -2962,16 +3072,17 @@ namespace Elsaidy.Sro.UI
             Sprite comD = ResInfoSkinLoader.TryGet("v48_com_btn_disable");
             ResInfoSkinLoader.Apply4StateButton(_loginClearCacheBtn, comN, comH, comP, comD, true, SilkroadSlicePpuMult);
 
-            // GDR_STA_TITLE (text-connect.png)
-            Sprite tc = ResInfoSkinLoader.TryGet("v48_text_connect");
-            if (tc != null && _loginTitleConnectImg != null)
+            // GDR_STA_TITLE: keep clean English "CONNECT" text (Vietnamese text-connect.png intentionally skipped!)
+            if (_loginTitleConnectImg != null) _loginTitleConnectImg.gameObject.SetActive(false);
+            if (_loginHeaderFallbackText != null)
             {
-                _loginTitleConnectImg.sprite = tc;
-                _loginTitleConnectImg.color = Color.white;
-                if (_loginHeaderFallbackText != null) _loginHeaderFallbackText.gameObject.SetActive(false);
+                var titleCtrl = ResInfoLayoutRenderer.GetControl("pstitle", "Title", "GDR_STA_TITLE");
+                _loginHeaderFallbackText.text = (titleCtrl != null && !string.IsNullOrEmpty(titleCtrl.text)) ? titleCtrl.text : "CONNECT";
+                _loginHeaderFallbackText.color = SilkroadTheme.GoldBright;
+                _loginHeaderFallbackText.gameObject.SetActive(true);
             }
 
-            // GDR_STA_CHANNELMESSAGE (login_deco_gradation.png)
+            // GDR_STA_CHANNELMESSAGE (text-free login_deco_gradation.png, stays hidden while status text is empty!)
             Sprite deco = ResInfoSkinLoader.TryGet("v48_login_deco");
             if (deco != null && _loginDecoImg != null)
             {
@@ -2979,16 +3090,21 @@ namespace Elsaidy.Sro.UI
                 _loginDecoImg.type = Image.Type.Simple;
                 _loginDecoImg.color = new Color(1f, 1f, 1f, 0.90f);
             }
+            if (_loginDecoRt != null && _loginStatusText != null)
+                _loginDecoRt.gameObject.SetActive(!string.IsNullOrEmpty(_loginStatusText.text));
 
-            // GDR_STA_SERVERWINDOW + server row highlight (server_select.png / server_rollover.png)
-            Sprite srvWin = ResInfoSkinLoader.TryGet("v48_server_window");
-            if (srvWin != null && _loginServerPopupBg != null)
+            // GDR_STA_SERVERWINDOW: clean text-free 9-slice frame (Vietnamese server_window.png intentionally skipped!)
+            if (_loginServerPopupBg != null && SilkroadTheme.ResInfoWinMainSprite != null)
             {
-                _loginServerPopupBg.sprite = srvWin;
+                _loginServerPopupBg.sprite = SilkroadTheme.ResInfoWinMainSprite;
                 _loginServerPopupBg.type = Image.Type.Sliced;
                 _loginServerPopupBg.pixelsPerUnitMultiplier = SilkroadSlicePpuMult;
                 _loginServerPopupBg.color = Color.white;
             }
+            var mobRects = ResInfoLayoutRenderer.GetMobileRects("pstitle");
+            if (mobRects != null && _loginServerPopup != null && mobRects.serverPopupFrac != null && mobRects.serverPopupFrac.Length >= 4)
+                ResInfoLayoutRenderer.ApplyAnchors(_loginServerPopup.GetComponent<RectTransform>(), mobRects.serverPopupFrac);
+
             Sprite srvSel = ResInfoSkinLoader.TryGet("v48_server_select");
             Sprite srvHov = ResInfoSkinLoader.TryGet("v48_server_rollover");
             if (srvSel != null && _loginServerRowBtn != null)

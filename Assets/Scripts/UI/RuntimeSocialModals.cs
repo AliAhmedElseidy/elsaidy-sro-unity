@@ -442,7 +442,8 @@ namespace Elsaidy.Sro.UI
 
         private void BuildPartyHudStrip()
         {
-            _partyHudRoot = CreateNormBox("PartyHudStrip", _staticHudRoot, 0.012f, 0.48f, 0.165f, 0.755f, Color.clear);
+            // Left-edge compact vertical Party HP/MP strip strictly below Hero + Pet portrait
+            _partyHudRoot = CreateNormBox("PartyHudStrip", _staticHudRoot, 0.010f, 0.36f, 0.165f, 0.675f, Color.clear);
             _partyHudRoot.GetComponent<Image>().raycastTarget = false;
             _partyHudRoot.SetActive(false);
         }

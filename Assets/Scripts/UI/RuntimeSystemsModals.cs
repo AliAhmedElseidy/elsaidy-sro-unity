@@ -19,28 +19,31 @@ namespace Elsaidy.Sro.UI
     /// </summary>
     public partial class RuntimeUI
     {
-        // --- Vertical PC Silkroad Alchemy (++) (auto-opens right-side 4x8 Bag!) ---
+        // --- Authentic Parchment JOB SRO Alchemy (++) + Right 8x5 BAG Grid (Run #38) ---
         private GameObject _alchemyModal;
         private string _alcmMode = "reinforce"; // "reinforce" | "attribute"
-        private Image _alcmTabReinfImg;
-        private Image _alcmTabAttrImg;
+        private Text _alcmParchmentText;
         private string _alcmTargetContainer = "equip";
         private int _alcmTargetSlot = 0; // default weapon
         private int _alcmElixirSlot = -1;
         private int _alcmPowderSlot = -1;
+        private int _alcmSteadySlot = -1;
+        private int _alcmImmortalSlot = -1;
         private Image _alcmTargetIcon;
         private Text _alcmTargetPlusText;
-        private Text _alcmTargetText;
         private Image _alcmElixirIcon;
         private Text _alcmElixirQtyText;
-        private Text _alcmElixirText;
         private Image _alcmPowderIcon;
         private Text _alcmPowderQtyText;
-        private Text _alcmPowderText;
-        private GameObject _alcmPowderSockGo;
+        private Image _alcmSteadyIcon;
+        private Text _alcmSteadyQtyText;
+        private Image _alcmImmortalIcon;
+        private Text _alcmImmortalQtyText;
         private Text _alcmResultText;
         private Image _alcmResultFxImg;
         private Image _alcmRightBgImg;
+        private RectTransform _alcmBagGridArea;
+        private readonly List<GameObject> _alcmBagDynamic = new List<GameObject>();
         private float _alcmResultFxTimer;
         private GameObject _alcmProgRoot;
         private Image _alcmProgFill;
@@ -72,7 +75,7 @@ namespace Elsaidy.Sro.UI
         private float _uniqueTickTimer;
         private readonly List<GameObject> _uniquesDynamic = new List<GameObject>();
 
-        // --- Reusable vSRO Item Details Tooltip (Run #37 auto-sized compact popup) ---
+        // --- Reusable Translucent Navy-Glass Item Tooltip (Run #38 JOB SRO Mobile) ---
         private GameObject _itemTooltipModal;
         private Image _tipBgImg;
         private RectTransform _tipHeaderRt;
@@ -87,9 +90,11 @@ namespace Elsaidy.Sro.UI
         private Text _tipStatsText;
         private Button _tipPriBtn;
         private Text _tipPriBtnText;
+        private Button _tipAlcmBtn;
         private Button _tipSecBtn;
         private Text _tipSecBtnText;
         private Action _tipPriAction;
+        private Action _tipAlcmAction;
         private Action _tipSecAction;
         private float _tipBtnHFrac = 0.14f;
 
@@ -118,6 +123,13 @@ namespace Elsaidy.Sro.UI
             {
                 _world.OnAlchemyResult += HandleAlchemyResultUi;
             }
+            // Modular InventoryActionHook: plug Alchemy quick-drop into Inventory without coupling!
+            RegisterInventoryActionHook("alchemy", (slot, item) =>
+            {
+                if (_alchemyModal != null && _alchemyModal.activeSelf)
+                    return TryAssignBagItemToAlchemy(slot, item);
+                return false;
+            });
         }
 
         private void CloseOtherSystemsModals(GameObject keep)
@@ -209,135 +221,144 @@ namespace Elsaidy.Sro.UI
             }
         }
 
-        #region 1. True Vertical PC Silkroad Alchemy (++) Modal
+        #region 1. Authentic Parchment JOB SRO Alchemy (++) + Right 8x5 BAG Grid (Run #38)
 
         private void BuildAlchemyModal()
         {
-            _alchemyModal = CreateOrnatePanel("AlchemyModal", _modalCanvasRoot, 0.18f, 0.13f, 0.52f, 0.87f, true);
-            var hdr = CreateOrnateHeader(_alchemyModal.transform, "ALCHEMY  (++)", 0.02f, 0.905f, 0.98f, 0.98f);
-            AttachWindowDrag(hdr, _alchemyModal);
+            _alchemyModal = CreateNormBox("AlchemyModal", _modalCanvasRoot, 0.11f, 0.17f, 0.89f, 0.83f, Color.white);
+            var frameImg = _alchemyModal.GetComponent<Image>();
+            frameImg.sprite = SilkroadTheme.BlackSilverFrameSprite ?? SilkroadTheme.OrnatePanelSprite;
+            frameImg.type = Image.Type.Sliced;
+            frameImg.raycastTarget = true;
 
-            CreateThemedButton(_alchemyModal.transform, "X", 0.885f, 0.912f, 0.972f, 0.973f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
+            var hdrBox = CreateNormBox("AlcmHdr", _alchemyModal.transform, 0.008f, 0.905f, 0.992f, 0.986f, new Color(0.06f, 0.08f, 0.12f, 0.94f));
+            var hdr = CreateNormText(hdrBox.transform, "ALCHEMY", 0.025f, 0.05f, 0.60f, 0.95f, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 16);
+            AttachWindowDrag(hdr, _alchemyModal);
+            CreateThemedButton(_alchemyModal.transform, "X", 0.935f, 0.914f, 0.986f, 0.978f, SilkroadTheme.RedButtonSprite, Color.white, out _, 10)
                 .onClick.AddListener(() => { _alcmFusing = false; if (_alcmProgRoot != null) _alcmProgRoot.SetActive(false); _alchemyModal.SetActive(false); });
 
-            // REINFORCE | ATTRIBUTE tabs
-            var reinfTab = CreateThemedButton(_alchemyModal.transform, "REINFORCE", 0.04f, 0.825f, 0.49f, 0.892f,
-                SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 10);
-            _alcmTabReinfImg = reinfTab.GetComponent<Image>();
-            reinfTab.onClick.AddListener(() => { _alcmMode = "reinforce"; RefreshAlchemyModal(); });
-
-            var attrTab = CreateThemedButton(_alchemyModal.transform, "ATTRIBUTE", 0.51f, 0.825f, 0.96f, 0.892f,
-                SilkroadTheme.TabIdleSprite, SilkroadTheme.IvoryText, out _, 10);
-            _alcmTabAttrImg = attrTab.GetComponent<Image>();
-            attrTab.onClick.AddListener(() => { _alcmMode = "attribute"; RefreshAlchemyModal(); });
-
-            // Authentic alcm_window_reinforcement plate with 3 square icon slots
-            var plate = CreateOrnateSlot("AlcmPlate", _alchemyModal.transform, 0.04f, 0.23f, 0.96f, 0.81f, false);
-            _alcmRightBgImg = CreateNormBox("AlcmBackdrop", plate.transform, 0.015f, 0.015f, 0.985f, 0.985f,
-                (SilkroadTheme.AlchemyPlateSprite != null || SilkroadTheme.AlchemyBgSprite != null) ? Color.white : Color.clear).GetComponent<Image>();
+            // LEFT HALF: Authentic Media.pk2/interface/alchemy/ Joymax frame
+            var leftBox = CreateNormBox("AlcmLeftPlate", _alchemyModal.transform, 0.018f, 0.032f, 0.488f, 0.890f, Color.white);
+            _alcmRightBgImg = leftBox.GetComponent<Image>();
+            _alcmRightBgImg.sprite = SilkroadTheme.AlcmWindowV38Sprite ?? SilkroadTheme.AlchemyPlateSprite ?? SilkroadTheme.AlchemyBgSprite;
             _alcmRightBgImg.preserveAspect = false;
             _alcmRightBgImg.raycastTarget = false;
-            if (SilkroadTheme.AlchemyPlateSprite != null) _alcmRightBgImg.sprite = SilkroadTheme.AlchemyPlateSprite;
-            else if (SilkroadTheme.AlchemyBgSprite != null) _alcmRightBgImg.sprite = SilkroadTheme.AlchemyBgSprite;
+
+            // Cream parchment header: "Item +7 -> +8 / Lucky Powder in use."
+            var parch = CreateNormBox("AlcmParchment", leftBox.transform, 0.04f, 0.72f, 0.96f, 0.94f, Color.white);
+            var pImg = parch.GetComponent<Image>();
+            pImg.sprite = SilkroadTheme.ParchmentHeaderSprite ?? SilkroadTheme.OrnateSlotSprite;
+            pImg.type = Image.Type.Sliced;
+            _alcmParchmentText = CreateNormText(parch.transform, "Select gear & Elixir from BAG.", 0.04f, 0.08f, 0.96f, 0.92f,
+                10, new Color(0.16f, 0.10f, 0.04f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+            _alcmParchmentText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             // Success/Fail FX flash centered behind sockets
-            var fxGo = CreateNormBox("AlcmFx", plate.transform, 0.18f, 0.22f, 0.82f, 0.88f, Color.clear);
+            var fxGo = CreateNormBox("AlcmFx", leftBox.transform, 0.14f, 0.22f, 0.86f, 0.82f, Color.clear);
             _alcmResultFxImg = fxGo.GetComponent<Image>();
             _alcmResultFxImg.preserveAspect = true;
             _alcmResultFxImg.raycastTarget = false;
             fxGo.SetActive(false);
 
-            // Top-center Target Gear Slot (+X badge)
-            (_, _alcmTargetIcon, _alcmTargetPlusText, _alcmTargetText) = BuildAlchemySocket(plate.transform, "TARGET", 0.34f, 0.56f, 0.66f, 0.88f,
-                () =>
-                {
-                    var ti = _world?.GetItemInContainer(_alcmTargetContainer, _alcmTargetSlot);
-                    if (ti != null && !string.IsNullOrEmpty(ti.itemId))
-                        ShowItemTooltip(ti, ti.itemId, "Alchemy Target", "REMOVE", () => { _alcmTargetSlot = -1; RefreshAlchemyModal(); });
-                    else ShowToast("Tap a gear item in BAG to place");
-                });
+            // Bottom-left ornate circular Alchemy wheel slot (target gear + "+7" badge!)
+            var wheelZone = CreateNormBox("AlcmWheelZone", leftBox.transform, 0.05f, 0.24f, 0.34f, 0.67f, Color.clear);
+            var wheelGo = CreateNormBox("AlcmWheel", wheelZone.transform, 0f, 0f, 1f, 1f, Color.white);
+            wheelGo.GetComponent<Image>().sprite = SilkroadTheme.CircleDiscSprite ?? SilkroadTheme.OrnateCirclePlateSprite;
+            wheelGo.GetComponent<Image>().raycastTarget = true;
+            var wAsp = wheelGo.AddComponent<AspectRatioFitter>(); wAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent; wAsp.aspectRatio = 1f;
+            wheelGo.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                var ti = _alcmTargetSlot >= 0 ? _world?.GetItemInContainer(_alcmTargetContainer, _alcmTargetSlot) : null;
+                if (ti != null && !string.IsNullOrEmpty(ti.itemId))
+                    ShowItemTooltip(ti, ti.itemId, "Alchemy Target", "REMOVE", () => { _alcmTargetSlot = -1; RefreshAlchemyModal(); });
+                else ShowToast("Tap a gear item in BAG");
+            });
+            _alcmTargetIcon = CreateNormBox("Ico", wheelGo.transform, 0.14f, 0.14f, 0.86f, 0.86f, Color.clear).GetComponent<Image>();
+            _alcmTargetIcon.preserveAspect = true;
+            var wRim = CreateNormBox("Rim", wheelGo.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
+            wRim.sprite = SilkroadTheme.CircleRingGoldSprite ?? SilkroadTheme.ThinRingSprite;
+            _alcmTargetPlusText = CreateNormText(wheelGo.transform, string.Empty, 0.42f, 0.62f, 0.94f, 0.94f, 10, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 12);
+            SilkroadTheme.ApplyHudTextStyle(_alcmTargetPlusText, true);
 
-            // Bottom-left Elixir / Attribute Stone Slot (qty badge)
-            (_, _alcmElixirIcon, _alcmElixirQtyText, _alcmElixirText) = BuildAlchemySocket(plate.transform, "ELIXIR", 0.09f, 0.14f, 0.41f, 0.46f,
-                () =>
-                {
-                    var ei = _alcmElixirSlot >= 0 ? _world?.GetItemInContainer("bag", _alcmElixirSlot) : null;
-                    if (ei != null && !string.IsNullOrEmpty(ei.itemId))
-                        ShowItemTooltip(ei, ei.itemId, "Alchemy Reagent", "REMOVE", () => { _alcmElixirSlot = -1; RefreshAlchemyModal(); });
-                    else ShowToast("Tap an Elixir or Stone in BAG");
-                });
+            // Bottom-right 4 square stone material sockets side-by-side: Elixir | Lucky Powder | Steady | Immortal
+            (_alcmElixirIcon, _alcmElixirQtyText) = BuildAlcmMatSocket(leftBox.transform, "ELIXIR", 0.37f, 0.38f, 0.515f, 0.58f, () => { _alcmElixirSlot = -1; RefreshAlchemyModal(); });
+            (_alcmPowderIcon, _alcmPowderQtyText) = BuildAlcmMatSocket(leftBox.transform, "POWDER", 0.525f, 0.38f, 0.670f, 0.58f, () => { _alcmPowderSlot = -1; RefreshAlchemyModal(); });
+            (_alcmSteadyIcon, _alcmSteadyQtyText) = BuildAlcmMatSocket(leftBox.transform, "STEADY", 0.680f, 0.38f, 0.825f, 0.58f, () => { _alcmSteadySlot = -1; RefreshAlchemyModal(); });
+            (_alcmImmortalIcon, _alcmImmortalQtyText) = BuildAlcmMatSocket(leftBox.transform, "IMMORT.", 0.835f, 0.38f, 0.980f, 0.58f, () => { _alcmImmortalSlot = -1; RefreshAlchemyModal(); });
 
-            // Bottom-right Lucky Powder Slot (qty badge)
-            (_alcmPowderSockGo, _alcmPowderIcon, _alcmPowderQtyText, _alcmPowderText) = BuildAlchemySocket(plate.transform, "POWDER", 0.59f, 0.14f, 0.91f, 0.46f,
-                () =>
-                {
-                    var pi = _alcmPowderSlot >= 0 ? _world?.GetItemInContainer("bag", _alcmPowderSlot) : null;
-                    if (pi != null && !string.IsNullOrEmpty(pi.itemId))
-                        ShowItemTooltip(pi, pi.itemId, "Lucky Powder", "REMOVE", () => { _alcmPowderSlot = -1; RefreshAlchemyModal(); });
-                    else ShowToast("Tap Lucky Powder in BAG (optional)");
-                });
-
-            CreateNormText(plate.transform, "Tap gear, elixir, or powder in BAG", 0.04f, 0.02f, 0.96f, 0.11f,
-                9, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Italic, 7, 11);
-
-            // Animated golden "Reinforcing..." progress bar
-            _alcmProgRoot = CreateOrnateSlot("AlcmProg", _alchemyModal.transform, 0.06f, 0.145f, 0.94f, 0.215f, true);
+            // Animated golden "Reinforcing..." progress bar + Result banner
+            _alcmProgRoot = CreateNormBox("AlcmProg", leftBox.transform, 0.08f, 0.21f, 0.92f, 0.295f, Color.white);
+            _alcmProgRoot.GetComponent<Image>().sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+            _alcmProgRoot.GetComponent<Image>().type = Image.Type.Sliced;
             (_alcmProgFill, _) = CreateNormBar(_alcmProgRoot.transform, SilkroadTheme.GoldMain, "Reinforcing...", 0.03f, 0.14f, 0.97f, 0.86f);
             SetBarFill(_alcmProgFill, 0f);
             _alcmProgRoot.SetActive(false);
 
-            _alcmResultText = CreateNormText(_alchemyModal.transform, "Select items from BAG, then tap FUSE.", 0.05f, 0.138f, 0.95f, 0.220f,
-                10, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 12);
+            _alcmResultText = CreateNormText(leftBox.transform, string.Empty, 0.05f, 0.21f, 0.95f, 0.32f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 14);
             SilkroadTheme.ApplyHudTextStyle(_alcmResultText, true);
 
-            // Slim FUSE / CLEAR buttons
-            CreateThemedButton(_alchemyModal.transform, "FUSE", 0.08f, 0.038f, 0.62f, 0.122f,
-                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 12)
+            // Bottom Fuse & Clear buttons
+            CreateThemedButton(leftBox.transform, "Fuse", 0.26f, 0.045f, 0.64f, 0.175f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 13)
                 .onClick.AddListener(OnAlchemyFuseClicked);
-            CreateThemedButton(_alchemyModal.transform, "CLEAR", 0.65f, 0.038f, 0.92f, 0.122f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 11)
+            CreateThemedButton(leftBox.transform, "Clear", 0.67f, 0.045f, 0.91f, 0.175f,
+                SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 10)
                 .onClick.AddListener(() =>
                 {
                     _alcmFusing = false;
                     if (_alcmProgRoot != null) _alcmProgRoot.SetActive(false);
-                    _alcmElixirSlot = -1;
-                    _alcmPowderSlot = -1;
+                    _alcmElixirSlot = -1; _alcmPowderSlot = -1; _alcmSteadySlot = -1; _alcmImmortalSlot = -1;
                     _alcmResultText.text = string.Empty;
                     RefreshAlchemyModal();
                 });
 
+            // RIGHT HALF: "BAG" — clean 8x5 square icon grid of gear, elixirs, stones & powders!
+            var rightHdr = CreateNormText(_alchemyModal.transform, "BAG", 0.515f, 0.835f, 0.96f, 0.890f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(rightHdr, true);
+            var bagBox = CreateNormBox("AlcmBagGrid", _alchemyModal.transform, 0.505f, 0.035f, 0.980f, 0.832f, new Color(0.02f, 0.03f, 0.05f, 0.72f));
+            _alcmBagGridArea = bagBox.GetComponent<RectTransform>();
+
             _alchemyModal.SetActive(false);
         }
 
-        private (GameObject root, Image icon, Text badge, Text label) BuildAlchemySocket(Transform parent, string title, float x0, float y0, float x1, float y1, Action onTap)
+        private (Image icon, Text badge) BuildAlcmMatSocket(Transform parent, string title, float x0, float y0, float x1, float y1, Action onTap)
         {
-            var sock = CreateNormBox($"Sock_{title}", parent, x0, y0, x1, y1, Color.clear);
+            var sock = CreateNormBox($"MSock_{title}", parent, x0, y0, x1, y1, Color.white);
             var bg = sock.GetComponent<Image>();
-            bg.sprite = SilkroadTheme.AlcmSlotOpenSprite != null ? SilkroadTheme.AlcmSlotOpenSprite : SilkroadTheme.OrnateSlotSprite;
-            bg.type = SilkroadTheme.AlcmSlotOpenSprite != null ? Image.Type.Simple : Image.Type.Sliced;
-            bg.color = Color.white;
+            bg.sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.AlcmSlotOpenSprite ?? SilkroadTheme.OrnateSlotSprite;
+            bg.type = Image.Type.Sliced;
             bg.raycastTarget = true;
             sock.AddComponent<Button>().onClick.AddListener(() => onTap?.Invoke());
 
-            var icoGo = CreateNormBox("Icon", sock.transform, 0.16f, 0.22f, 0.84f, 0.90f, Color.clear);
-            var ico = icoGo.GetComponent<Image>();
-            ico.preserveAspect = true;
-            ico.raycastTarget = false;
-
-            var badge = CreateNormText(sock.transform, string.Empty, 0.44f, 0.66f, 0.94f, 0.95f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
-            badge.raycastTarget = false;
+            var ico = CreateNormBox("Ico", sock.transform, 0.12f, 0.18f, 0.88f, 0.90f, Color.clear).GetComponent<Image>();
+            ico.preserveAspect = true; ico.raycastTarget = false;
+            var badge = CreateNormText(sock.transform, string.Empty, 0.35f, 0.62f, 0.96f, 0.96f, 8, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 6, 10);
             SilkroadTheme.ApplyHudTextStyle(badge, true);
-
-            var lbl = CreateNormText(sock.transform, title, 0.03f, 0.02f, 0.97f, 0.24f, 8, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 10);
-            lbl.raycastTarget = false;
+            var lbl = CreateNormText(parent, title, x0 - 0.005f, y0 - 0.068f, x1 + 0.005f, y0, 6, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 5, 8);
             SilkroadTheme.ApplyHudTextStyle(lbl, true);
-            return (sock, ico, badge, lbl);
+            return (ico, badge);
         }
 
         private bool TryAssignBagItemToAlchemy(int bagSlot, InvItemDto item)
         {
             if (item == null || string.IsNullOrEmpty(item.itemId)) return false;
             string disp = GameCatalogs.GetItemDisplayName(item.itemId);
+            string low = item.itemId.ToLowerInvariant();
+            if (low.Contains("steady"))
+            {
+                _alcmSteadySlot = bagSlot;
+                ShowToast($"Placed {disp} in Steady slot");
+                RefreshAlchemyModal();
+                return true;
+            }
+            if (low.Contains("immortal"))
+            {
+                _alcmImmortalSlot = bagSlot;
+                ShowToast($"Placed {disp} in Immortal slot");
+                RefreshAlchemyModal();
+                return true;
+            }
             if (GameCatalogs.IsPowderItem(item.itemId))
             {
                 _alcmMode = "reinforce";
@@ -385,19 +406,24 @@ namespace Elsaidy.Sro.UI
                 _alchemyModal.transform.SetAsLastSibling();
                 AutoSelectAlchemyDefaults();
                 RefreshAlchemyModal();
-                // Auto-open compact right-side 4x8 INVENTORY right next to Alchemy!
-                if (_invModal != null)
-                {
-                    _invModal.SetActive(true);
-                    _invModal.transform.SetAsLastSibling();
-                    RefreshInvModal();
-                }
             }
             else
             {
                 _alcmFusing = false;
                 if (_alcmProgRoot != null) _alcmProgRoot.SetActive(false);
             }
+        }
+
+        private void OpenAlchemyWithItem(string container, int slot, InvItemDto item)
+        {
+            if (_alchemyModal == null) return;
+            CloseOtherModals(_alchemyModal);
+            _alchemyModal.SetActive(true);
+            _alchemyModal.transform.SetAsLastSibling();
+            if (container == "equip") { _alcmTargetContainer = "equip"; _alcmTargetSlot = slot; }
+            else if (!TryAssignBagItemToAlchemy(slot, item)) { _alcmTargetContainer = container; _alcmTargetSlot = slot; }
+            AutoSelectAlchemyDefaults();
+            RefreshAlchemyModal();
         }
 
         private void AutoSelectAlchemyDefaults()
@@ -414,24 +440,14 @@ namespace Elsaidy.Sro.UI
                 if (_alcmElixirSlot < 0)
                 {
                     for (int i = 0; i < bag.Length; i++)
-                    {
                         if (bag[i] != null && (GameCatalogs.IsElixirItem(bag[i].itemId) || GameCatalogs.IsStoneItem(bag[i].itemId)))
-                        {
-                            _alcmElixirSlot = i;
-                            break;
-                        }
-                    }
+                        { _alcmElixirSlot = i; break; }
                 }
                 if (_alcmPowderSlot < 0)
                 {
                     for (int i = 0; i < bag.Length; i++)
-                    {
                         if (bag[i] != null && GameCatalogs.IsPowderItem(bag[i].itemId))
-                        {
-                            _alcmPowderSlot = i;
-                            break;
-                        }
-                    }
+                        { _alcmPowderSlot = i; break; }
                 }
             }
         }
@@ -439,59 +455,121 @@ namespace Elsaidy.Sro.UI
         private void RefreshAlchemyModal()
         {
             if (_world == null || _alchemyModal == null) return;
-            bool isAttr = _alcmMode == "attribute";
-            if (_alcmTabReinfImg != null) _alcmTabReinfImg.sprite = isAttr ? SilkroadTheme.TabIdleSprite : SilkroadTheme.TabActiveSprite;
-            if (_alcmTabAttrImg != null) _alcmTabAttrImg.sprite = isAttr ? SilkroadTheme.TabActiveSprite : SilkroadTheme.TabIdleSprite;
-            if (_alcmPowderSockGo != null) _alcmPowderSockGo.SetActive(!isAttr);
 
-            // Target slot
+            // Update target circular wheel slot + cream parchment header
             var tItem = _alcmTargetSlot >= 0 ? _world.GetItemInContainer(_alcmTargetContainer, _alcmTargetSlot) : null;
             if (tItem != null && !string.IsNullOrEmpty(tItem.itemId))
             {
                 _alcmTargetIcon.color = Color.white;
                 ApplyIconAsync(_alcmTargetIcon, GameCatalogs.ResolveItemIconPath(tItem.itemId, _world.SelfGender), null);
                 _alcmTargetPlusText.text = tItem.plus > 0 ? $"+{tItem.plus}" : string.Empty;
-                _alcmTargetText.text = tItem.plus > 0 ? $"TARGET +{tItem.plus}" : "TARGET";
             }
             else
             {
                 _alcmTargetIcon.sprite = null; _alcmTargetIcon.color = Color.clear;
                 _alcmTargetPlusText.text = string.Empty;
-                _alcmTargetText.text = "TARGET";
             }
 
-            // Elixir / Attribute Stone slot
-            var eItem = _alcmElixirSlot >= 0 ? _world.GetItemInContainer("bag", _alcmElixirSlot) : null;
-            if (eItem != null && !string.IsNullOrEmpty(eItem.itemId))
+            // Update 4 stone material sockets
+            UpdateAlcmMatSocket(_alcmElixirIcon, _alcmElixirQtyText, ref _alcmElixirSlot);
+            UpdateAlcmMatSocket(_alcmPowderIcon, _alcmPowderQtyText, ref _alcmPowderSlot);
+            UpdateAlcmMatSocket(_alcmSteadyIcon, _alcmSteadyQtyText, ref _alcmSteadySlot);
+            UpdateAlcmMatSocket(_alcmImmortalIcon, _alcmImmortalQtyText, ref _alcmImmortalSlot);
+
+            if (_alcmParchmentText != null)
             {
-                _alcmElixirIcon.color = Color.white;
-                ApplyIconAsync(_alcmElixirIcon, GameCatalogs.ResolveItemIconPath(eItem.itemId, _world.SelfGender), null);
-                _alcmElixirQtyText.text = $"x{Mathf.Max(1, eItem.qty)}";
-                _alcmElixirText.text = GameCatalogs.IsStoneItem(eItem.itemId) ? "STONE" : "ELIXIR";
+                if (tItem != null && !string.IsNullOrEmpty(tItem.itemId))
+                {
+                    string tName = GameCatalogs.GetItemDisplayName(tItem.itemId);
+                    string line2 = _alcmPowderSlot >= 0 ? "Lucky Powder in use." : (_alcmMode == "attribute" ? "Attribute Stone ready." : "Optional: Add Lucky Powder.");
+                    _alcmParchmentText.text = $"{tName}  +{tItem.plus} → +{tItem.plus + 1}\n{line2}";
+                }
+                else
+                {
+                    _alcmParchmentText.text = "Tap gear, Elixir, or Lucky Powder\nin BAG to begin reinforcement.";
+                }
+            }
+
+            // Rebuild right-side 8x5 (40-slot) BAG grid
+            foreach (var g in _alcmBagDynamic) Destroy(g);
+            _alcmBagDynamic.Clear();
+            if (_alcmBagGridArea == null) return;
+
+            var items = new List<(string cont, int slot, InvItemDto it)>();
+            for (int e = 0; e < 15; e++)
+            {
+                var eq = _world.GetEquipSlotItem(e);
+                if (eq != null && !string.IsNullOrEmpty(eq.itemId) && GameCatalogs.IsEnhanceableEquipment(eq.itemId))
+                    items.Add(("equip", e, eq));
+            }
+            var bag = _world.InventoryBag;
+            if (bag != null)
+            {
+                for (int i = 0; i < bag.Length; i++)
+                {
+                    var it = bag[i];
+                    if (it != null && !string.IsNullOrEmpty(it.itemId))
+                        items.Add(("bag", i, it));
+                }
+            }
+
+            const int cols = 8, rows = 5;
+            for (int idx = 0; idx < cols * rows; idx++)
+            {
+                int col = idx % cols, row = idx / cols;
+                float x0 = 0.015f + col * 0.1225f;
+                float y1 = 0.985f - row * 0.194f;
+                bool has = idx < items.Count;
+                var cell = CreateNormBox($"ABag_{idx}", _alcmBagGridArea, x0, y1 - 0.180f, x0 + 0.114f, y1, Color.white);
+                var cImg = cell.GetComponent<Image>();
+                cImg.sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+                cImg.type = Image.Type.Sliced;
+                cImg.raycastTarget = has;
+                if (has)
+                {
+                    var entry = items[idx];
+                    cell.AddComponent<Button>().onClick.AddListener(() =>
+                    {
+                        if (entry.cont == "equip")
+                        {
+                            _alcmTargetContainer = "equip"; _alcmTargetSlot = entry.slot;
+                            ShowToast($"Target: {GameCatalogs.GetItemDisplayName(entry.it.itemId)}");
+                            RefreshAlchemyModal();
+                        }
+                        else TryAssignBagItemToAlchemy(entry.slot, entry.it);
+                    });
+                    var ico = CreateNormBox("Ico", cell.transform, 0.10f, 0.12f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
+                    ico.preserveAspect = true; ico.raycastTarget = false;
+                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(entry.it.itemId, _world.SelfGender), null);
+                    if (entry.it.plus > 0)
+                    {
+                        var pt = CreateNormText(cell.transform, $"+{entry.it.plus}", 0.36f, 0.60f, 0.96f, 0.96f, 7, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 5, 9);
+                        SilkroadTheme.ApplyHudTextStyle(pt, true);
+                    }
+                    if (entry.it.qty > 1)
+                    {
+                        var qt = CreateNormText(cell.transform, entry.it.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 7, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 5, 9);
+                        SilkroadTheme.ApplyHudTextStyle(qt, true);
+                    }
+                }
+                _alcmBagDynamic.Add(cell);
+            }
+        }
+
+        private void UpdateAlcmMatSocket(Image ico, Text qtyText, ref int bagSlot)
+        {
+            var it = bagSlot >= 0 ? _world?.GetItemInContainer("bag", bagSlot) : null;
+            if (it != null && !string.IsNullOrEmpty(it.itemId))
+            {
+                ico.color = Color.white;
+                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(it.itemId, _world.SelfGender), null);
+                qtyText.text = $"x{Mathf.Max(1, it.qty)}";
             }
             else
             {
-                _alcmElixirSlot = -1;
-                _alcmElixirIcon.sprite = null; _alcmElixirIcon.color = Color.clear;
-                _alcmElixirQtyText.text = string.Empty;
-                _alcmElixirText.text = isAttr ? "STONE" : "ELIXIR";
-            }
-
-            // Lucky Powder slot
-            var pItem = _alcmPowderSlot >= 0 ? _world.GetItemInContainer("bag", _alcmPowderSlot) : null;
-            if (pItem != null && !string.IsNullOrEmpty(pItem.itemId))
-            {
-                _alcmPowderIcon.color = Color.white;
-                ApplyIconAsync(_alcmPowderIcon, GameCatalogs.ResolveItemIconPath(pItem.itemId, _world.SelfGender), null);
-                _alcmPowderQtyText.text = $"x{Mathf.Max(1, pItem.qty)}";
-                _alcmPowderText.text = "POWDER";
-            }
-            else
-            {
-                _alcmPowderSlot = -1;
-                _alcmPowderIcon.sprite = null; _alcmPowderIcon.color = Color.clear;
-                _alcmPowderQtyText.text = string.Empty;
-                _alcmPowderText.text = "POWDER";
+                bagSlot = -1;
+                ico.sprite = null; ico.color = Color.clear;
+                qtyText.text = string.Empty;
             }
         }
 
@@ -1018,18 +1096,22 @@ namespace Elsaidy.Sro.UI
         {
             _itemTooltipModal = CreateNormBox("ItemTooltipModal", _modalCanvasRoot, 0.34f, 0.26f, 0.66f, 0.74f, Color.white);
             _tipBgImg = _itemTooltipModal.GetComponent<Image>();
-            _tipBgImg.sprite = SilkroadTheme.TooltipBgSprite != null ? SilkroadTheme.TooltipBgSprite : SilkroadTheme.OrnatePanelSprite;
+            _tipBgImg.sprite = SilkroadTheme.NavyTooltipBgSprite ?? SilkroadTheme.TooltipBgSprite ?? SilkroadTheme.OrnatePanelSprite;
             _tipBgImg.type = Image.Type.Sliced;
+            _tipBgImg.color = new Color(1f, 1f, 1f, 0.94f);
             _tipBgImg.raycastTarget = true;
 
-            var hdr = CreateOrnateHeader(_itemTooltipModal.transform, "ITEM DETAILS", 0.025f, 0.89f, 0.975f, 0.978f);
-            _tipHeaderRt = hdr.transform.parent.GetComponent<RectTransform>();
+            var hdrGo = CreateNormBox("TipHdr", _itemTooltipModal.transform, 0.025f, 0.89f, 0.975f, 0.978f, new Color(0.04f, 0.08f, 0.16f, 0.85f));
+            _tipHeaderRt = hdrGo.GetComponent<RectTransform>();
+            var hdr = CreateNormText(hdrGo.transform, "ITEM DETAILS", 0.04f, 0.05f, 0.85f, 0.95f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
             AttachWindowDrag(hdr, _itemTooltipModal);
-            var closeBtn = CreateThemedButton(_itemTooltipModal.transform, "X", 0.875f, 0.898f, 0.965f, 0.970f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 10);
+            var closeBtn = CreateThemedButton(_itemTooltipModal.transform, "X", 0.875f, 0.898f, 0.965f, 0.970f, SilkroadTheme.RedButtonSprite, Color.white, out _, 10);
             _tipCloseRt = closeBtn.GetComponent<RectTransform>();
             closeBtn.onClick.AddListener(() => _itemTooltipModal.SetActive(false));
 
-            var iconFrame = CreateOrnateSlot("TipIcoBox", _itemTooltipModal.transform, 0.04f, 0.68f, 0.23f, 0.86f, true);
+            var iconFrame = CreateNormBox("TipIcoBox", _itemTooltipModal.transform, 0.04f, 0.68f, 0.23f, 0.86f, Color.white);
+            iconFrame.GetComponent<Image>().sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+            iconFrame.GetComponent<Image>().type = Image.Type.Sliced;
             _tipIconBoxRt = iconFrame.GetComponent<RectTransform>();
             _tipIconImg = CreateNormBox("Ico", iconFrame.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear).GetComponent<Image>();
             _tipIconImg.preserveAspect = true;
@@ -1042,36 +1124,31 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_tipNameText, true);
 
             _tipMetaText = CreateNormText(_itemTooltipModal.transform, "Degree • Req. Level", 0.255f, 0.68f, 0.96f, 0.76f,
-                9, SilkroadTheme.MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, 7, 11);
+                9, Color.white, TextAnchor.MiddleLeft, FontStyle.Normal, 7, 11);
             _tipMetaText.supportRichText = true;
             _tipMetaRt = _tipMetaText.rectTransform;
 
-            var statsCard = CreateOrnateSlot("TipStatsBox", _itemTooltipModal.transform, 0.04f, 0.16f, 0.96f, 0.655f, false);
+            var statsCard = CreateNormBox("TipStatsBox", _itemTooltipModal.transform, 0.04f, 0.16f, 0.96f, 0.655f, new Color(0.03f, 0.07f, 0.14f, 0.55f));
             _tipStatsBoxRt = statsCard.GetComponent<RectTransform>();
             _tipStatsText = CreateNormText(statsCard.transform, string.Empty, 0.045f, 0.05f, 0.955f, 0.95f,
-                11, SilkroadTheme.IvoryText, TextAnchor.UpperLeft, FontStyle.Normal, 8, 13);
+                11, Color.white, TextAnchor.UpperLeft, FontStyle.Normal, 8, 13);
             _tipStatsText.supportRichText = true;
             _tipStatsText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _tipStatsText.verticalOverflow = VerticalWrapMode.Truncate;
             SilkroadTheme.ApplyHudTextStyle(_tipStatsText, false);
 
-            _tipPriBtn = CreateThemedButton(_itemTooltipModal.transform, "EQUIP", 0.045f, 0.03f, 0.485f, 0.135f,
-                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _tipPriBtnText, 11);
-            _tipPriBtn.onClick.AddListener(() =>
-            {
-                var cb = _tipPriAction;
-                _itemTooltipModal.SetActive(false);
-                cb?.Invoke();
-            });
+            // 3 compact gold bottom buttons: [Equip / Use]  [Alchemy]  [Sell]
+            _tipPriBtn = CreateThemedButton(_itemTooltipModal.transform, "Equip", 0.04f, 0.03f, 0.34f, 0.135f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _tipPriBtnText, 10);
+            _tipPriBtn.onClick.AddListener(() => { var cb = _tipPriAction; _itemTooltipModal.SetActive(false); cb?.Invoke(); });
 
-            _tipSecBtn = CreateThemedButton(_itemTooltipModal.transform, "CLOSE", 0.515f, 0.03f, 0.955f, 0.135f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _tipSecBtnText, 11);
-            _tipSecBtn.onClick.AddListener(() =>
-            {
-                var cb = _tipSecAction;
-                _itemTooltipModal.SetActive(false);
-                cb?.Invoke();
-            });
+            _tipAlcmBtn = CreateThemedButton(_itemTooltipModal.transform, "Alchemy", 0.355f, 0.03f, 0.645f, 0.135f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10);
+            _tipAlcmBtn.onClick.AddListener(() => { var cb = _tipAlcmAction; _itemTooltipModal.SetActive(false); cb?.Invoke(); });
+
+            _tipSecBtn = CreateThemedButton(_itemTooltipModal.transform, "Sell", 0.66f, 0.03f, 0.96f, 0.135f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _tipSecBtnText, 10);
+            _tipSecBtn.onClick.AddListener(() => { var cb = _tipSecAction; _itemTooltipModal.SetActive(false); cb?.Invoke(); });
 
             _itemTooltipModal.SetActive(false);
         }
@@ -1122,17 +1199,18 @@ namespace Elsaidy.Sro.UI
 
         private void ShowItemTooltip(InvItemDto inst, string itemId, string contextLabel = null,
             string primaryBtn = null, Action onPrimary = null, string secBtn = null, Action onSec = null,
-            long priceGold = -1, long priceSilk = -1)
+            long priceGold = -1, long priceSilk = -1, int bagSlotForAlchemy = -1, int equipSlotForAlchemy = -1)
         {
             if (_itemTooltipModal == null) return;
             string id = !string.IsNullOrEmpty(inst?.itemId) ? inst.itemId : itemId;
             if (string.IsNullOrEmpty(id)) return;
 
             _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
-            if (_tipBgImg != null && SilkroadTheme.TooltipBgSprite != null)
+            if (_tipBgImg != null && (SilkroadTheme.NavyTooltipBgSprite != null || SilkroadTheme.TooltipBgSprite != null))
             {
-                _tipBgImg.sprite = SilkroadTheme.TooltipBgSprite;
+                _tipBgImg.sprite = SilkroadTheme.NavyTooltipBgSprite ?? SilkroadTheme.TooltipBgSprite;
                 _tipBgImg.type = Image.Type.Sliced;
+                _tipBgImg.color = new Color(1f, 1f, 1f, 0.94f);
             }
 
             GameCatalogs.TryGetItemTooltip(id, out var entry);
@@ -1211,6 +1289,8 @@ namespace Elsaidy.Sro.UI
                     sb.AppendLine($"<color=#6EC6FF>{GameCatalogs.FormatBlueOpt(b.id, b.value)}</color>");
                 }
             }
+            if (inst != null && inst.plus > 0)
+                sb.AppendLine($"<color=#FFE066>Advanced Elixir / Opt: +{inst.plus}</color>");
 
             if (priceSilk >= 0)
                 sb.AppendLine($"\n<color=#f5d67a>Price: {priceSilk:N0} Silk</color>");
@@ -1225,19 +1305,44 @@ namespace Elsaidy.Sro.UI
             ApplyTooltipDynamicHeight(meta, finalStats);
 
             _tipPriAction = onPrimary;
-            _tipSecAction = onSec;
+            bool showAlcm = (bagSlotForAlchemy >= 0 || equipSlotForAlchemy >= 0)
+                && (GameCatalogs.IsEnhanceableEquipment(id) || GameCatalogs.IsElixirItem(id) || GameCatalogs.IsPowderItem(id) || GameCatalogs.IsStoneItem(id));
+            _tipAlcmAction = showAlcm
+                ? new Action(() => OpenAlchemyWithItem(equipSlotForAlchemy >= 0 ? "equip" : "bag", equipSlotForAlchemy >= 0 ? equipSlotForAlchemy : bagSlotForAlchemy, inst))
+                : null;
+            bool canQuickSell = bagSlotForAlchemy >= 0 && onSec == null;
+            _tipSecAction = onSec ?? (canQuickSell ? new Action(() =>
+            {
+                if (_activeNpc != null && _npcModal != null && _npcModal.activeSelf)
+                {
+                    string npcId = !string.IsNullOrEmpty(_activeNpc.NpcId) ? _activeNpc.NpcId : _activeNpc.ModelKey;
+                    _world.ShopSell(npcId, bagSlotForAlchemy, 1);
+                    ShowToast($"Sold {dispName}");
+                }
+                else ShowToast("Visit a town NPC shop to sell");
+            }) : null);
 
             bool hasPri = !string.IsNullOrEmpty(primaryBtn) && onPrimary != null;
             if (_tipPriBtn != null)
             {
                 _tipPriBtn.gameObject.SetActive(hasPri);
                 if (hasPri && _tipPriBtnText != null) _tipPriBtnText.text = primaryBtn;
+                SetAnchors(_tipPriBtn.GetComponent<RectTransform>(), 0.04f, 0.028f, showAlcm ? 0.34f : 0.485f, 0.028f + _tipBtnHFrac);
+            }
+            if (_tipAlcmBtn != null)
+            {
+                _tipAlcmBtn.gameObject.SetActive(showAlcm);
+                SetAnchors(_tipAlcmBtn.GetComponent<RectTransform>(), 0.355f, 0.028f, 0.645f, 0.028f + _tipBtnHFrac);
             }
             if (_tipSecBtn != null)
             {
                 bool hasSec = !string.IsNullOrEmpty(secBtn) && onSec != null;
-                if (_tipSecBtnText != null) _tipSecBtnText.text = hasSec ? secBtn : "CLOSE";
-                SetAnchors(_tipSecBtn.GetComponent<RectTransform>(), hasPri ? 0.515f : 0.28f, 0.028f, hasPri ? 0.955f : 0.72f, 0.028f + _tipBtnHFrac);
+                if (_tipSecBtnText != null) _tipSecBtnText.text = hasSec ? secBtn : (canQuickSell ? "Sell" : "Close");
+                SetAnchors(_tipSecBtn.GetComponent<RectTransform>(),
+                    showAlcm ? 0.66f : (hasPri ? 0.515f : 0.28f),
+                    0.028f,
+                    showAlcm ? 0.96f : (hasPri ? 0.96f : 0.72f),
+                    0.028f + _tipBtnHFrac);
             }
 
             _itemTooltipModal.SetActive(true);

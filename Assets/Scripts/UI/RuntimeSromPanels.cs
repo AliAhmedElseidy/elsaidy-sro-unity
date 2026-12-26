@@ -143,9 +143,9 @@ namespace Elsaidy.Sro.UI
             if (_preview3D == null) return;
             bool needSelectFallback = _charPanel != null && _charPanel.activeSelf && (_cache == null || !_cache.HasAnyBasePackInstalled());
             bool needCreateFallback = _createCharPanel != null && _createCharPanel.activeSelf && (_cache == null || !_cache.HasAnyBasePackInstalled());
-            bool needCharModal = _char3dModal != null && _char3dModal.activeSelf;
+            bool needInvModal = _invModal != null && _invModal.activeSelf;
             bool needMallModal = _mallModal != null && _mallModal.activeSelf;
-            _preview3D.SetActive(needSelectFallback || needCreateFallback || needCharModal || needMallModal);
+            _preview3D.SetActive(needSelectFallback || needCreateFallback || needInvModal || needMallModal);
         }
 
         #region 1. Centered Ornate 4x4 Silkroad Icon Menu Grid
@@ -283,57 +283,15 @@ namespace Elsaidy.Sro.UI
 
         private void BuildChar3dModal()
         {
-            // Compact left-side PC vSRO Character Window (~40% x ~74%, side-by-side with right-side BAG!)
-            _char3dModal = CreateOrnatePanel("Char3dModal", _modalCanvasRoot, 0.03f, 0.13f, 0.43f, 0.87f, true);
-            var cHdr = CreateOrnateHeader(_char3dModal.transform, "CHARACTER  (C)", 0.02f, 0.905f, 0.98f, 0.98f);
-            AttachWindowDrag(cHdr, _char3dModal);
-            CreateThemedButton(_char3dModal.transform, "X", 0.90f, 0.912f, 0.974f, 0.973f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
-                .onClick.AddListener(() => { _statAllocBox.SetActive(false); _char3dModal.SetActive(false); SyncPreview3DState(); });
-
-            // Left vertical column: 6 carved-stone equip slots
-            var leftEq = CreateOrnateSlot("LeftEquip", _char3dModal.transform, 0.025f, 0.285f, 0.195f, 0.89f, false);
-            _char3dLeftEquip = leftEq.GetComponent<RectTransform>();
-
-            // Center 3D Hero Preview (hidden until ApplyEquipmentAsync completes — ZERO naked flash!)
-            var pBox = CreateOrnateSlot("PreviewCenter", _char3dModal.transform, 0.21f, 0.405f, 0.79f, 0.89f, true);
-            _char3dSpotImg = CreateNormBox("Spotlight", pBox.transform, 0.02f, 0.02f, 0.98f, 0.98f, Color.white).GetComponent<Image>();
-            _char3dSpotImg.sprite = SilkroadTheme.EquipBgSprite != null ? SilkroadTheme.EquipBgSprite : SilkroadTheme.SpotlightBgSprite;
-            var rawGo = new GameObject("Char3dRaw");
-            rawGo.transform.SetParent(pBox.transform, false);
-            _char3dRaw = rawGo.AddComponent<RawImage>();
-            _char3dRaw.raycastTarget = true;
-            _char3dRaw.color = Color.clear;
-            if (_preview3D != null && _preview3D.Texture != null)
-                _char3dRaw.texture = _preview3D.Texture;
-            SetAnchors(_char3dRaw.rectTransform, 0.02f, 0.02f, 0.98f, 0.98f);
-            var cDrag = rawGo.AddComponent<PreviewDragHandler>();
-            cDrag.Preview = _preview3D;
-
-            // 3 Avatar slots directly beneath the 3D hero
-            var avEq = CreateOrnateSlot("AvatarEquip", _char3dModal.transform, 0.21f, 0.285f, 0.79f, 0.395f, false);
-            _char3dAvatarEquip = avEq.GetComponent<RectTransform>();
-
-            // Right vertical column: 6 carved-stone equip slots
-            var rightEq = CreateOrnateSlot("RightEquip", _char3dModal.transform, 0.805f, 0.285f, 0.975f, 0.89f, false);
-            _char3dRightEquip = rightEq.GetComponent<RectTransform>();
-
-            // Compact full-width stats strip underneath (zero wasted blank right void!)
-            var statsPanel = CreateOrnateSlot("StatsPanel", _char3dModal.transform, 0.025f, 0.028f, 0.975f, 0.270f, false);
-            _char3dStatsText = CreateNormText(statsPanel.transform, "Stats", 0.03f, 0.06f, 0.71f, 0.94f,
-                10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Normal, 8, 12);
-            _char3dStatsText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _char3dStatsText.verticalOverflow = VerticalWrapMode.Truncate;
-            SilkroadTheme.ApplyHudTextStyle(_char3dStatsText, false);
-
-            CreateThemedButton(statsPanel.transform, "+PTS", 0.73f, 0.52f, 0.97f, 0.88f,
-                SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
-                .onClick.AddListener(OpenStatAllocBox);
-            CreateThemedButton(statsPanel.transform, "BAG", 0.73f, 0.12f, 0.97f, 0.46f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
-                .onClick.AddListener(ToggleInvModal);
-
-            // Compact inline +PTS allocation overlay
-            _statAllocBox = CreateOrnatePanel("StatAllocBox", _char3dModal.transform, 0.20f, 0.04f, 0.80f, 0.38f, true);
+            // Unified with split Inventory + 3D Character Window (_invModal) in Run #38!
+            // Keep lightweight +PTS Stat Allocation popup anchored to _invModal when available.
+            Transform statParent = _invModal != null ? _invModal.transform : _modalCanvasRoot;
+            _char3dModal = _invModal;
+            _statAllocBox = CreateNormBox("StatAllocBox", statParent, 0.56f, 0.24f, 0.94f, 0.64f, Color.white);
+            var sabImg = _statAllocBox.GetComponent<Image>();
+            sabImg.sprite = SilkroadTheme.BlackSilverFrameSprite ?? SilkroadTheme.OrnatePanelSprite;
+            sabImg.type = Image.Type.Sliced;
+            sabImg.raycastTarget = true;
             _statAllocSummary = CreateNormText(_statAllocBox.transform, "Available: 0", 0.05f, 0.78f, 0.95f, 0.95f,
                 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
             SilkroadTheme.ApplyHudTextStyle(_statAllocSummary, false);
@@ -352,13 +310,12 @@ namespace Elsaidy.Sro.UI
             CreateThemedButton(_statAllocBox.transform, "+", 0.74f, 0.30f, 0.92f, 0.50f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => AdjustPendingStat(false, 1));
 
-            CreateThemedButton(_statAllocBox.transform, "CONFIRM", 0.06f, 0.06f, 0.48f, 0.24f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
+            CreateThemedButton(_statAllocBox.transform, "CONFIRM", 0.06f, 0.06f, 0.48f, 0.24f, SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
                 .onClick.AddListener(ConfirmStatAlloc);
             CreateThemedButton(_statAllocBox.transform, "CANCEL", 0.52f, 0.06f, 0.94f, 0.24f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.MutedText, out _, 10)
                 .onClick.AddListener(() => { _pendingAddStr = 0; _pendingAddInt = 0; _statAllocBox.SetActive(false); });
 
             _statAllocBox.SetActive(false);
-            _char3dModal.SetActive(false);
         }
 
         private void HandlePreviewOutfitReady(bool ready)
@@ -376,28 +333,7 @@ namespace Elsaidy.Sro.UI
 
         private void ToggleChar3dModal()
         {
-            if (_char3dModal == null) return;
-            bool next = !_char3dModal.activeSelf;
-            CloseOtherModals(next ? _char3dModal : null);
-            _char3dModal.SetActive(next);
-            if (!next) _statAllocBox.SetActive(false);
-            SyncPreview3DState();
-            if (next)
-            {
-                EnsurePreviewReadyHook();
-                if (_preview3D != null)
-                {
-                    if (_char3dRaw != null)
-                    {
-                        if (_char3dRaw.texture == null && _preview3D.Texture != null)
-                            _char3dRaw.texture = _preview3D.Texture;
-                        // Hide preview until ApplyEquipmentAsync completes — ZERO naked flash!
-                        _char3dRaw.color = Color.clear;
-                    }
-                    _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _world.EquippedSlots);
-                }
-                RefreshChar3dModal();
-            }
+            ToggleInvModal();
         }
 
         private void OpenStatAllocBox()
@@ -446,65 +382,9 @@ namespace Elsaidy.Sro.UI
 
         private void RefreshChar3dModal()
         {
-            if (_world == null) return;
-            if (_preview3D != null && _char3dModal != null && _char3dModal.activeSelf)
-                _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _world.EquippedSlots);
-            float xpPct = Mathf.Clamp01((float)_world.SelfXp / Mathf.Max(1f, _world.SelfXpToNext)) * 100f;
-            if (_char3dStatsText != null)
-            {
-                _char3dStatsText.text =
-                    $"<color=#f5d67a><b>{_world.SelfName}</b></color>  Lv.{_world.SelfLevel}  (EXP {xpPct:F1}%)\n" +
-                    $"HP: <color=#ff8a8a>{_world.SelfHp}/{_world.SelfMaxHp}</color>   MP: <color=#82b8ff>{_world.SelfMp}/{_world.SelfMaxMp}</color>\n" +
-                    $"STR: {_world.SelfStr}   INT: {_world.SelfInt}   PTS: <color=#f5d67a>{_world.SelfStatPoints}</color>\n" +
-                    $"SP: {_world.SelfSp:N0}   Silk: {_world.SelfSilk:N0}\n" +
-                    $"Gold: <color=#f5d67a>{_world.GetDisplayGold():N0}</color>";
-            }
+            RefreshInvModal();
             if (_statAllocBox != null && _statAllocBox.activeSelf)
                 RefreshStatAllocLabels();
-
-            foreach (var g in _char3dDynamic) Destroy(g);
-            _char3dDynamic.Clear();
-
-            var eq = _world.EquippedSlots;
-            // 6 carved-stone left slots
-            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] left =
-            {
-                ("WPN", eq?.weapon, "slot_weapon", 0), ("HEAD", eq?.head, "slot_head", 2),
-                ("SHLD", eq?.shoulder, "slot_shoulder", 3), ("CHST", eq?.chest, "slot_chest", 4),
-                ("GLOV", eq?.gloves, "slot_gloves", 5), ("PANT", eq?.pants, "slot_pants", 6)
-            };
-            for (int i = 0; i < left.Length; i++)
-            {
-                float y1 = 0.985f - i * 0.163f;
-                SpawnEquipSlotCell(_char3dLeftEquip, left[i].lbl, left[i].it, left[i].sil, left[i].eqIdx, 0.08f, y1 - 0.150f, 0.92f, y1);
-            }
-
-            // 6 carved-stone right slots
-            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] right =
-            {
-                ("SHD", eq?.shield, "slot_shield", 1), ("BOOT", eq?.boots, "slot_boots", 7),
-                ("EAR", eq?.earring, "slot_earring", 11), ("NECK", eq?.necklace, "slot_necklace", 12),
-                ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14)
-            };
-            for (int i = 0; i < right.Length; i++)
-            {
-                float y1 = 0.985f - i * 0.163f;
-                SpawnEquipSlotCell(_char3dRightEquip, right[i].lbl, right[i].it, right[i].sil, right[i].eqIdx, 0.08f, y1 - 0.150f, 0.92f, y1);
-            }
-
-            // 3 Avatar slots below the 3D hero
-            (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] avs =
-            {
-                ("AVDR", eq?.avatarDress, "slot_dress", 8), ("AVHT", eq?.avatarHat, "slot_dress", 9), ("AVAT", eq?.avatarAttach, "slot_dress", 10)
-            };
-            if (_char3dAvatarEquip != null)
-            {
-                for (int i = 0; i < avs.Length; i++)
-                {
-                    float x0 = 0.04f + i * 0.32f;
-                    SpawnEquipSlotCell(_char3dAvatarEquip, avs[i].lbl, avs[i].it, avs[i].sil, avs[i].eqIdx, x0, 0.08f, x0 + 0.28f, 0.92f);
-                }
-            }
         }
 
         private void SpawnEquipSlotCell(RectTransform parent, string label, Net.InvItemDto item, string silhouetteName, int equipIdx, float x0, float y0, float x1, float y1)
@@ -832,38 +712,29 @@ namespace Elsaidy.Sro.UI
 
         #endregion
 
-        #region 4. Interactive 2-Column REAL Jangan & World Parchment Map + Auto-Walk
+        #region 4. Clean JOB SRO World Map Window (Full Edge-to-Edge + Purple Unique Pins + 4 Slim Bottom Buttons)
 
         private void BuildZoneMapModal()
         {
-            _zoneMapModal = CreateOrnatePanel("ZoneMapModal", _modalCanvasRoot, 0.19f, 0.14f, 0.81f, 0.86f, true);
-            var zHdr = CreateOrnateHeader(_zoneMapModal.transform, "SILKROAD MAP  —  Tap Pin or Map to Auto-Walk", 0.015f, 0.895f, 0.985f, 0.98f);
+            _zoneMapModal = CreateNormBox("ZoneMapModal", _modalCanvasRoot, 0.12f, 0.08f, 0.88f, 0.92f, Color.white);
+            var zmImg = _zoneMapModal.GetComponent<Image>();
+            zmImg.sprite = SilkroadTheme.BlackSilverFrameSprite ?? SilkroadTheme.OrnatePanelSprite;
+            zmImg.type = Image.Type.Sliced;
+            zmImg.raycastTarget = true;
+
+            var hdrBox = CreateNormBox("MapHdr", _zoneMapModal.transform, 0.008f, 0.925f, 0.992f, 0.990f, new Color(0.06f, 0.08f, 0.12f, 0.92f));
+            var zHdr = CreateNormText(hdrBox.transform, "World Map", 0.03f, 0.05f, 0.80f, 0.95f, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 16);
             AttachWindowDrag(zHdr, _zoneMapModal);
-            CreateThemedButton(_zoneMapModal.transform, "X", 0.92f, 0.905f, 0.975f, 0.97f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_zoneMapModal.transform, "X", 0.935f, 0.932f, 0.986f, 0.984f, SilkroadTheme.RedButtonSprite, Color.white, out _, 10)
                 .onClick.AddListener(() => _zoneMapModal.SetActive(false));
 
-            // Left sidebar (28%)
-            var side = CreateOrnateSlot("MapSidebar", _zoneMapModal.transform, 0.02f, 0.04f, 0.29f, 0.875f, false);
-            var mTab = CreateThemedButton(side.transform, "MOBS", 0.03f, 0.90f, 0.34f, 0.98f, SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 11);
-            _mapTabMobImg = mTab.GetComponent<Image>();
-            mTab.onClick.AddListener(() => { _mapTab = "monsters"; RefreshZoneMapModal(); });
-            var nTab = CreateThemedButton(side.transform, "NPCs", 0.35f, 0.90f, 0.65f, 0.98f, SilkroadTheme.TabIdleSprite, SilkroadTheme.IvoryText, out _, 11);
-            _mapTabNpcImg = nTab.GetComponent<Image>();
-            nTab.onClick.AddListener(() => { _mapTab = "npcs"; RefreshZoneMapModal(); });
-            var wTab = CreateThemedButton(side.transform, "WORLD", 0.66f, 0.90f, 0.97f, 0.98f, SilkroadTheme.TabIdleSprite, SilkroadTheme.IvoryText, out _, 11);
-            _mapTabWorldImg = wTab.GetComponent<Image>();
-            wTab.onClick.AddListener(() => { _mapTab = "world"; RefreshZoneMapModal(); });
-            _mapSidebarArea = CreateNormBox("ListArea", side.transform, 0.02f, 0.02f, 0.98f, 0.88f, Color.clear).GetComponent<RectTransform>();
-
-            // Right map holder (70% width), holding aspect-locked map frame so pins are NEVER ovals!
-            var rightFrame = CreateOrnateSlot("MapRightHolder", _zoneMapModal.transform, 0.305f, 0.04f, 0.98f, 0.875f, true);
-            var mapHost = CreateNormBox("MapHost", rightFrame.transform, 0.02f, 0.025f, 0.98f, 0.975f, Color.clear);
-
+            // Full edge-to-edge map container (zero bulky sidebar!)
+            var mapHost = CreateNormBox("MapHost", _zoneMapModal.transform, 0.015f, 0.095f, 0.985f, 0.916f, new Color(0.04f, 0.05f, 0.08f, 0.92f));
             var sqGo = CreateNormBox("MapAspectBox", mapHost.transform, 0f, 0f, 1f, 1f, Color.clear);
             _mapSquareFrame = sqGo.GetComponent<RectTransform>();
             _mapAspectFitter = sqGo.AddComponent<AspectRatioFitter>();
             _mapAspectFitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            _mapAspectFitter.aspectRatio = 1f;
+            _mapAspectFitter.aspectRatio = 1024f / 768f;
 
             _mapBgImage = CreateNormBox("MapTex", sqGo.transform, 0f, 0f, 1f, 1f, new Color(0.22f, 0.20f, 0.16f, 1f)).GetComponent<Image>();
             _mapBgImage.raycastTarget = true;
@@ -879,11 +750,12 @@ namespace Elsaidy.Sro.UI
                 _world.StartAutoWalk(wx, wz, $"({wx:F0}, {wz:F0})");
             };
 
-            // Crisp fixed 24x24 player arrow (NO AspectRatioFitter here — prevents stretching over entire map!)
+            // Crisp fixed 24x24 yellow player arrow
             var markerGo = new GameObject("PlayerArrow");
             markerGo.transform.SetParent(sqGo.transform, false);
             _mapPlayerMarker = markerGo.AddComponent<Image>();
             _mapPlayerMarker.sprite = SilkroadTheme.PlayerArrowSprite;
+            _mapPlayerMarker.color = SilkroadTheme.GoldBright;
             _mapPlayerMarker.raycastTarget = false;
             var mrt = _mapPlayerMarker.rectTransform;
             mrt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -891,6 +763,29 @@ namespace Elsaidy.Sro.UI
             mrt.pivot = new Vector2(0.5f, 0.5f);
             mrt.sizeDelta = new Vector2(24f, 24f);
             mrt.anchoredPosition = Vector2.zero;
+
+            // Keep _mapSidebarArea null (edge-to-edge map mode)
+            _mapSidebarArea = null;
+
+            // 4 slim bottom buttons: [Mini] [Town map] [World] [Center]
+            var bMini = CreateThemedButton(_zoneMapModal.transform, "Mini", 0.12f, 0.018f, 0.29f, 0.078f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 10);
+            _mapTabMobImg = bMini.GetComponent<Image>();
+            bMini.onClick.AddListener(() => { _mapTab = "monsters"; RefreshZoneMapModal(); });
+
+            var bTown = CreateThemedButton(_zoneMapModal.transform, "Town map", 0.31f, 0.018f, 0.49f, 0.078f,
+                SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 10);
+            _mapTabNpcImg = bTown.GetComponent<Image>();
+            bTown.onClick.AddListener(() => { _mapTab = "npcs"; RefreshZoneMapModal(); });
+
+            var bWorld = CreateThemedButton(_zoneMapModal.transform, "World", 0.51f, 0.018f, 0.69f, 0.078f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 10);
+            _mapTabWorldImg = bWorld.GetComponent<Image>();
+            bWorld.onClick.AddListener(() => { _mapTab = "world"; RefreshZoneMapModal(); });
+
+            CreateThemedButton(_zoneMapModal.transform, "Center", 0.71f, 0.018f, 0.88f, 0.078f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
+                .onClick.AddListener(() => { UpdateZoneMapPlayerMarker(); ShowToast($"Centered on {_world?.SelfPosition.x:0}, {_world?.SelfPosition.z:0}"); });
 
             _zoneMapModal.SetActive(false);
         }
@@ -953,28 +848,31 @@ namespace Elsaidy.Sro.UI
                     ? GameCatalogs.WorldZones
                     : GameCatalogs.JanganMonsterPins;
 
-            int n = Mathf.Min(10, list.Length);
-            float h = Mathf.Min(0.11f, 0.96f / Mathf.Max(1, n));
-            for (int i = 0; i < n; i++)
+            if (_mapSidebarArea != null)
             {
-                var pin = list[i];
-                float y1 = 0.98f - i * h;
-                string txt = pin.Kind == "monster" ? $"{pin.Label} (Lv.{pin.Level})" : pin.Label;
-                Sprite sp = pin.Kind == "npc" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.DarkButtonSprite;
-                Color fg = pin.Kind == "npc" ? SilkroadTheme.NpcGreen : pin.Kind == "zone" ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText;
-                var b = CreateThemedButton(_mapSidebarArea, txt, 0.02f, y1 - h + 0.008f, 0.98f, y1, sp, fg, out _, 11);
-                var pCopy = pin;
-                b.onClick.AddListener(() =>
+                int n = Mathf.Min(10, list.Length);
+                float h = Mathf.Min(0.11f, 0.96f / Mathf.Max(1, n));
+                for (int i = 0; i < n; i++)
                 {
-                    if (pCopy.Kind == "zone" && !string.Equals(pCopy.Id, "jangan_province", StringComparison.OrdinalIgnoreCase))
+                    var pin = list[i];
+                    float y1 = 0.98f - i * h;
+                    string txt = pin.Kind == "monster" ? $"{pin.Label} (Lv.{pin.Level})" : pin.Label;
+                    Sprite sp = pin.Kind == "npc" ? SilkroadTheme.TabActiveSprite : SilkroadTheme.DarkButtonSprite;
+                    Color fg = pin.Kind == "npc" ? SilkroadTheme.NpcGreen : pin.Kind == "zone" ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText;
+                    var b = CreateThemedButton(_mapSidebarArea, txt, 0.02f, y1 - h + 0.008f, 0.98f, y1, sp, fg, out _, 11);
+                    var pCopy = pin;
+                    b.onClick.AddListener(() =>
                     {
-                        ShowToast($"{pCopy.Label} — use Jangan Gate TP");
-                        return;
-                    }
-                    _zoneMapModal.SetActive(false);
-                    _world.StartAutoWalk(pCopy.X, pCopy.Z, pCopy.Label);
-                });
-                _mapDynamic.Add(b.gameObject);
+                        if (pCopy.Kind == "zone" && !string.Equals(pCopy.Id, "jangan_province", StringComparison.OrdinalIgnoreCase))
+                        {
+                            ShowToast($"{pCopy.Label} — use Jangan Gate TP");
+                            return;
+                        }
+                        _zoneMapModal.SetActive(false);
+                        _world.StartAutoWalk(pCopy.X, pCopy.Z, pCopy.Label);
+                    });
+                    _mapDynamic.Add(b.gameObject);
+                }
             }
 
             if (_mapTab == "world")
@@ -1027,6 +925,42 @@ namespace Elsaidy.Sro.UI
                         9, lm.col, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
                     SilkroadTheme.ApplyHudTextStyle(lbl, true);
                     _mapDynamic.Add(lbl.gameObject);
+                }
+
+                // Purple Unique spawn pins + live countdown labels directly on the World Map!
+                if (_world != null && _world.UniqueTimers != null && _world.UniqueTimers.Count > 0)
+                {
+                    double nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    for (int i = 0; i < _world.UniqueTimers.Count; i++)
+                    {
+                        var uq = _world.UniqueTimers[i];
+                        if (uq == null) continue;
+                        if (!string.IsNullOrEmpty(uq.zoneId) && !uq.zoneId.ToLowerInvariant().Contains("jangan")) continue;
+                        float uu = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, uq.x), 0.06f, 0.94f);
+                        float uv = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, uq.z), 0.06f, 0.94f);
+                        string uName = GameCatalogs.FormatItemName(uq.monsterId ?? "Unique");
+                        string cdStr;
+                        if (uq.live) cdStr = "<color=#ff6666>ALIVE!</color>";
+                        else
+                        {
+                            long remSec = (long)Math.Max(0, (uq.spawnAtMs - nowMs) / 1000.0);
+                            cdStr = remSec >= 60 ? $"{remSec / 60}m {remSec % 60:00}s" : $"{remSec}s";
+                        }
+                        var pinGo = CreateNormBox($"UqPin_{i}", _mapSquareFrame, uu - 0.025f, uv - 0.025f, uu + 0.025f, uv + 0.025f, Color.white);
+                        var pImg = pinGo.GetComponent<Image>();
+                        pImg.sprite = SilkroadTheme.UniquePinSprite ?? SilkroadTheme.CrispCircleSprite;
+                        if (SilkroadTheme.UniquePinSprite == null) pImg.color = new Color(0.75f, 0.30f, 1f, 1f);
+                        pImg.preserveAspect = true;
+                        pImg.raycastTarget = true;
+                        float wx = uq.x, wz = uq.z; string lblTxt = uName;
+                        pinGo.AddComponent<Button>().onClick.AddListener(() => { _zoneMapModal.SetActive(false); _world.StartAutoWalk(wx, wz, lblTxt); });
+                        var uLbl = CreateNormText(_mapSquareFrame, $"<color=#e09eff>{uName}</color>\n{cdStr}",
+                            uu - 0.11f, uv - 0.075f, uu + 0.11f, uv - 0.022f, 7, Color.white, TextAnchor.UpperCenter, FontStyle.Bold, 5, 9);
+                        uLbl.supportRichText = true;
+                        SilkroadTheme.ApplyHudTextStyle(uLbl, true);
+                        _mapDynamic.Add(pinGo);
+                        _mapDynamic.Add(uLbl.gameObject);
+                    }
                 }
             }
 

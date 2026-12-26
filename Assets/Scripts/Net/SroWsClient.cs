@@ -1047,14 +1047,21 @@ namespace Elsaidy.Sro.Net
         private int _seq;
         private float _pingTimer;
         private long _lastPingSentMs;
+        private long _lastPingStartTicks;
+        private volatile int _latestPingMs;
+        private volatile bool _hasPing;
+        private volatile int _pingPendingEvent;
+        private double _emaPingMs;
+        private readonly object _pingLock = new object();
         private bool _intentionalClose;
 
         public bool IsConnected => _ws != null && _ws.State == WebSocketState.Open;
         public bool IsAuthenticated { get; private set; }
         public string LastResumeToken => _resumeToken;
         public string LastWsUrl => _lastWsUrl;
-        public int PingMs { get; private set; }
-        public bool HasPing { get; private set; }
+        public int LatestPingMs => _latestPingMs;
+        public int PingMs => _latestPingMs;
+        public bool HasPing => _hasPing;
         public string StateLabel { get; private set; } = "Disconnected";
 
         public event Action OnConnected;
@@ -1125,14 +1132,18 @@ namespace Elsaidy.Sro.Net
 #if !UNITY_WEBGL || UNITY_EDITOR
             _ws?.DispatchMessageQueue();
 #endif
+            if (_pingPendingEvent != 0)
+            {
+                _pingPendingEvent = 0;
+                OnPingUpdated?.Invoke(_latestPingMs);
+            }
             if (IsConnected && IsAuthenticated)
             {
                 _pingTimer += Time.unscaledDeltaTime;
                 if (_pingTimer >= PingIntervalSeconds)
                 {
                     _pingTimer = 0f;
-                    _lastPingSentMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = _lastPingSentMs });
+                    SendPingPacket();
                 }
             }
         }
@@ -1183,7 +1194,10 @@ namespace Elsaidy.Sro.Net
             _ws.OnMessage += bytes =>
             {
                 if (bytes == null || bytes.Length == 0) return;
+                long rxTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                 string json = Encoding.UTF8.GetString(bytes);
+                if (json.Length < 120 && json.IndexOf("\"t\":\"pong\"", StringComparison.Ordinal) >= 0)
+                    RecordPongRtt(rxTicks);
                 HandleRawMessage(json);
             };
 
@@ -1401,12 +1415,35 @@ namespace Elsaidy.Sro.Net
         public int SendReviveRespond(int offerId, bool accept) =>
             SendEnvelope("revive.respond", $"{{\"offerId\":{offerId},\"accept\":{(accept ? "true" : "false")}}}");
 
+        private void SendPingPacket()
+        {
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            System.Threading.Interlocked.Exchange(ref _lastPingSentMs, nowMs);
+            System.Threading.Interlocked.Exchange(ref _lastPingStartTicks, System.Diagnostics.Stopwatch.GetTimestamp());
+            SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = nowMs });
+        }
+
+        private void RecordPongRtt(long rxTicks)
+        {
+            long startTicks = System.Threading.Interlocked.Exchange(ref _lastPingStartTicks, 0L);
+            if (startTicks <= 0L) return;
+            double rawMs = (rxTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            int sample = (int)Math.Max(1.0, Math.Min(9999.0, Math.Round(rawMs)));
+            lock (_pingLock)
+            {
+                if (_emaPingMs <= 0.01) _emaPingMs = sample;
+                else _emaPingMs = _emaPingMs * 0.65 + sample * 0.35;
+                _latestPingMs = (int)Math.Max(1.0, Math.Round(_emaPingMs));
+                _hasPing = true;
+            }
+            _pingPendingEvent = 1;
+        }
+
         public void SendPingNow()
         {
             if (!IsConnected || !IsAuthenticated) return;
             _pingTimer = 0f;
-            _lastPingSentMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            SendFrame(ProtocolConfig.MsgPing, new PingPayload { t = _lastPingSentMs });
+            SendPingPacket();
         }
 
         public int SendStatsAllocate(int addStr, int addInt)
@@ -1584,15 +1621,22 @@ namespace Elsaidy.Sro.Net
                 }
                 case ProtocolConfig.MsgPong:
                 {
-                    var dto = SafeFromJson<PongDto>(dJson);
-                    long sent = (dto != null && dto.t > 0) ? dto.t : _lastPingSentMs;
-                    if (sent > 0)
+                    if (!_hasPing)
                     {
-                        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        int rtt = (int)Math.Max(1L, Math.Min(9999L, nowMs - sent));
-                        PingMs = rtt;
-                        HasPing = true;
-                        OnPingUpdated?.Invoke(rtt);
+                        var dto = SafeFromJson<PongDto>(dJson);
+                        long sent = (dto != null && dto.t > 0) ? dto.t : System.Threading.Interlocked.Read(ref _lastPingSentMs);
+                        if (sent > 0)
+                        {
+                            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            int rtt = (int)Math.Max(1L, Math.Min(9999L, nowMs - sent));
+                            lock (_pingLock)
+                            {
+                                _emaPingMs = rtt;
+                                _latestPingMs = rtt;
+                                _hasPing = true;
+                            }
+                            _pingPendingEvent = 1;
+                        }
                     }
                     break;
                 }

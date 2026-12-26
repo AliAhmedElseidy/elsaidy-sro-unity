@@ -18,10 +18,18 @@ namespace Elsaidy.Sro.UI
     /// </summary>
     public partial class RuntimeUI
     {
-        // INV modal (compact right-side 4x8 PC bag, side-by-side with CHAR or ALCHEMY)
+        // Unified Split Inventory + 3D Character Window (Run #38 JOB SRO Mobile ~56% x ~88%)
         private GameObject _invModal;
         private Text _invStatsText;
         private RectTransform _invBagArea;
+        private RectTransform _invLeftEquipArea;
+        private RectTransform _invRightEquipArea;
+        private Image _invAvatarToggleImg;
+        private Text _invAvatarToggleLbl;
+        private bool _invShowAvatars;
+        private int _invPage;
+        private readonly Image[] _invPageTabBgs = new Image[3];
+        private readonly Text[] _invPageTabTexts = new Text[3];
         private bool _invSortByType;
         private Text _invSortBtnText;
         private readonly List<GameObject> _invDynamic = new List<GameObject>();
@@ -104,14 +112,12 @@ namespace Elsaidy.Sro.UI
 
         private void CloseOtherModals(GameObject keep)
         {
-            bool keepPairInv = keep != null && (keep == _char3dModal || keep == _alchemyModal);
-            bool keepPairSide = keep != null && keep == _invModal;
-            if (_invModal != null && _invModal != keep && !keepPairInv) _invModal.SetActive(false);
+            if (_invModal != null && _invModal != keep) _invModal.SetActive(false);
             if (_sklModal != null && _sklModal != keep) _sklModal.SetActive(false);
             if (_mallModal != null && _mallModal != keep) _mallModal.SetActive(false);
             if (_npcModal != null && _npcModal != keep) _npcModal.SetActive(false);
-            CloseOtherSromPanels(keepPairSide && _char3dModal != null && _char3dModal.activeSelf ? _char3dModal : keep);
-            CloseOtherSystemsModals(keepPairSide && _alchemyModal != null && _alchemyModal.activeSelf ? _alchemyModal : keep);
+            CloseOtherSromPanels(keep);
+            CloseOtherSystemsModals(keep);
             CloseOtherSocialModals(keep);
             SyncPreview3DState();
         }
@@ -127,34 +133,129 @@ namespace Elsaidy.Sro.UI
             RefreshOpenSocialModals();
         }
 
-        #region Compact Right-Side 4x8 Inventory Modal (Side-by-Side with CHAR / ALCHEMY)
+        #region Unified Split Inventory + 3D Character Window (Run #38 JOB SRO Mobile ~56% x ~88%)
 
         private void BuildInvModal()
         {
-            _invModal = CreateOrnatePanel("InvCharModal", _modalCanvasRoot, 0.61f, 0.13f, 0.97f, 0.87f, true);
-            var hdr = CreateOrnateHeader(_invModal.transform, "INVENTORY  (I)", 0.02f, 0.905f, 0.98f, 0.98f);
+            _invModal = CreateNormBox("InvCharModal", _modalCanvasRoot, 0.38f, 0.06f, 0.94f, 0.94f, Color.white);
+            var frameImg = _invModal.GetComponent<Image>();
+            frameImg.sprite = SilkroadTheme.BlackSilverFrameSprite ?? SilkroadTheme.OrnatePanelSprite;
+            frameImg.type = Image.Type.Sliced;
+            frameImg.raycastTarget = true;
+
+            // Slim dark title bar + gold Auto Stack button + X
+            var hdrBox = CreateNormBox("InvHdr", _invModal.transform, 0.01f, 0.925f, 0.99f, 0.988f, new Color(0.06f, 0.08f, 0.12f, 0.92f));
+            var hdr = CreateNormText(hdrBox.transform, "Inventory", 0.03f, 0.05f, 0.55f, 0.95f, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 16);
             AttachWindowDrag(hdr, _invModal);
-            CreateThemedButton(_invModal.transform, "X", 0.89f, 0.912f, 0.972f, 0.973f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _, 11)
-                .onClick.AddListener(() => _invModal.SetActive(false));
 
-            var bagBox = CreateOrnateSlot("Bag", _invModal.transform, 0.03f, 0.12f, 0.97f, 0.89f, false);
-            _invBagArea = bagBox.GetComponent<RectTransform>();
-
-            // Bottom slim Gold bar + Sort button
-            var goldBar = CreateOrnateSlot("InvGoldBar", _invModal.transform, 0.03f, 0.025f, 0.72f, 0.10f, false);
-            _invStatsText = CreateNormText(goldBar.transform, "Gold: 0", 0.06f, 0.06f, 0.94f, 0.94f,
-                11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-            SilkroadTheme.ApplyHudTextStyle(_invStatsText, false);
-
-            var sortBtn = CreateThemedButton(_invModal.transform, "Sort", 0.74f, 0.025f, 0.97f, 0.10f,
-                SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _invSortBtnText, 11);
+            var sortBtn = CreateThemedButton(_invModal.transform, "Auto Stack", 0.72f, 0.932f, 0.91f, 0.982f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _invSortBtnText, 10);
             sortBtn.onClick.AddListener(() =>
             {
                 _invSortByType = !_invSortByType;
-                if (_invSortBtnText != null) _invSortBtnText.text = _invSortByType ? "Slot" : "Sort";
-                ShowToast(_invSortByType ? "Inventory sorted by type" : "Inventory restored to slot order");
+                if (_invSortBtnText != null) _invSortBtnText.text = _invSortByType ? "Slot Order" : "Auto Stack";
+                ShowToast(_invSortByType ? "Items stacked & sorted by type" : "Restored slot order");
                 RefreshInvModal();
             });
+            CreateThemedButton(_invModal.transform, "X", 0.922f, 0.932f, 0.982f, 0.982f,
+                SilkroadTheme.RedButtonSprite, Color.white, out _, 10)
+                .onClick.AddListener(() => { _invModal.SetActive(false); if (_statAllocBox != null) _statAllocBox.SetActive(false); SyncPreview3DState(); });
+
+            // Subtle vertical divider between Left Bag and Right 3D Character
+            CreateNormBox("SplitLine", _invModal.transform, 0.496f, 0.025f, 0.500f, 0.915f, new Color(0.55f, 0.62f, 0.72f, 0.55f));
+
+            // ---- LEFT HALF: Page 1 | Page 2 | Page 3 (cyan highlight) -> 4x8 square silver-bordered grid -> Gold bar ----
+            for (int p = 0; p < 3; p++)
+            {
+                int pageIdx = p;
+                float px0 = 0.022f + p * 0.156f;
+                var pGo = CreateNormBox($"InvPage_{p}", _invModal.transform, px0, 0.865f, px0 + 0.148f, 0.914f, Color.white);
+                var pImg = pGo.GetComponent<Image>();
+                pImg.sprite = p == 0 ? (SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite) : (SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.TabIdleSprite);
+                pImg.type = Image.Type.Sliced;
+                pImg.raycastTarget = true;
+                pGo.AddComponent<Button>().onClick.AddListener(() => { _invPage = pageIdx; RefreshInvModal(); });
+                var pTxt = CreateNormText(pGo.transform, $"Page {p + 1}", 0.04f, 0.04f, 0.96f, 0.96f, 9,
+                    p == 0 ? SilkroadTheme.BlueMagicOpt : SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 11);
+                _invPageTabBgs[p] = pImg;
+                _invPageTabTexts[p] = pTxt;
+            }
+
+            var bagBox = CreateNormBox("Bag", _invModal.transform, 0.020f, 0.105f, 0.486f, 0.855f, new Color(0.02f, 0.03f, 0.04f, 0.65f));
+            _invBagArea = bagBox.GetComponent<RectTransform>();
+
+            var goldBar = CreateNormBox("InvGoldBar", _invModal.transform, 0.022f, 0.025f, 0.484f, 0.092f, Color.white);
+            var gImg = goldBar.GetComponent<Image>();
+            gImg.sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+            gImg.type = Image.Type.Sliced;
+            var coinIcon = CreateNormBox("CoinDot", goldBar.transform, 0.035f, 0.24f, 0.105f, 0.76f, SilkroadTheme.GoldBright).GetComponent<Image>();
+            coinIcon.sprite = SilkroadTheme.CrispCircleSprite;
+            var coinAsp = coinIcon.gameObject.AddComponent<AspectRatioFitter>(); coinAsp.aspectMode = AspectRatioFitter.AspectMode.FitInParent; coinAsp.aspectRatio = 1f;
+            _invStatsText = CreateNormText(goldBar.transform, "0 Gold", 0.13f, 0.06f, 0.96f, 0.94f,
+                11, SilkroadTheme.GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, 8, 13);
+            SilkroadTheme.ApplyHudTextStyle(_invStatsText, false);
+
+            // ---- RIGHT HALF: Live 3D Character (hidden until IsOutfitReady!) + 6L/6R equipment slots + Avatar toggle + Rotate arrows ----
+            var leftEq = CreateNormBox("InvLeftEquip", _invModal.transform, 0.512f, 0.165f, 0.618f, 0.895f, Color.clear);
+            _invLeftEquipArea = leftEq.GetComponent<RectTransform>();
+
+            var pBox = CreateNormBox("InvPreview3DBox", _invModal.transform, 0.624f, 0.195f, 0.866f, 0.895f, new Color(0.03f, 0.04f, 0.06f, 0.70f));
+            _char3dSpotImg = CreateNormBox("Spotlight", pBox.transform, 0.02f, 0.02f, 0.98f, 0.98f, Color.white).GetComponent<Image>();
+            _char3dSpotImg.sprite = SilkroadTheme.EquipBgSprite ?? SilkroadTheme.SpotlightBgSprite;
+            var rawGo = new GameObject("InvChar3dRaw");
+            rawGo.transform.SetParent(pBox.transform, false);
+            _char3dRaw = rawGo.AddComponent<RawImage>();
+            _char3dRaw.raycastTarget = true;
+            _char3dRaw.color = Color.clear;
+            if (_preview3D != null && _preview3D.Texture != null)
+                _char3dRaw.texture = _preview3D.Texture;
+            SetAnchors(_char3dRaw.rectTransform, 0.02f, 0.02f, 0.98f, 0.98f);
+            var cDrag = rawGo.AddComponent<PreviewDragHandler>();
+            cDrag.Preview = _preview3D;
+
+            var rightEq = CreateNormBox("InvRightEquip", _invModal.transform, 0.872f, 0.165f, 0.978f, 0.895f, Color.clear);
+            _invRightEquipArea = rightEq.GetComponent<RectTransform>();
+
+            // Bottom-left Avatar / Gear toggle button
+            var avToggle = CreateNormBox("AvatarToggleBtn", _invModal.transform, 0.514f, 0.028f, 0.620f, 0.132f, Color.white);
+            _invAvatarToggleImg = avToggle.GetComponent<Image>();
+            _invAvatarToggleImg.sprite = SilkroadTheme.TabAvatarV38Sprite ?? SilkroadTheme.SlotSilverSprite;
+            _invAvatarToggleImg.preserveAspect = true;
+            _invAvatarToggleImg.raycastTarget = true;
+            avToggle.AddComponent<Button>().onClick.AddListener(() => { _invShowAvatars = !_invShowAvatars; RefreshInvModal(); });
+            _invAvatarToggleLbl = CreateNormText(avToggle.transform, "AVATAR", 0.02f, 0f, 0.98f, 0.28f, 7, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 5, 8);
+            SilkroadTheme.ApplyHudTextStyle(_invAvatarToggleLbl, true);
+
+            // Bottom-center rotate arrows (<- o ->)
+            var rotL = CreateNormBox("RotL", _invModal.transform, 0.648f, 0.068f, 0.718f, 0.135f, Color.white);
+            rotL.GetComponent<Image>().sprite = SilkroadTheme.RotLeftSprite ?? SilkroadTheme.DarkButtonSprite;
+            rotL.GetComponent<Image>().preserveAspect = true;
+            rotL.GetComponent<Image>().raycastTarget = true;
+            rotL.AddComponent<Button>().onClick.AddListener(() => _preview3D?.AddYaw(-25f));
+
+            var rotO = CreateNormBox("RotO", _invModal.transform, 0.726f, 0.068f, 0.766f, 0.135f, Color.white);
+            rotO.GetComponent<Image>().sprite = SilkroadTheme.RotResetSprite ?? SilkroadTheme.CrispCircleSprite;
+            rotO.GetComponent<Image>().preserveAspect = true;
+            rotO.GetComponent<Image>().raycastTarget = true;
+            rotO.AddComponent<Button>().onClick.AddListener(() => _preview3D?.ResetYaw(0f));
+
+            var rotR = CreateNormBox("RotR", _invModal.transform, 0.774f, 0.068f, 0.844f, 0.135f, Color.white);
+            rotR.GetComponent<Image>().sprite = SilkroadTheme.RotRightSprite ?? SilkroadTheme.DarkButtonSprite;
+            rotR.GetComponent<Image>().preserveAspect = true;
+            rotR.GetComponent<Image>().raycastTarget = true;
+            rotR.AddComponent<Button>().onClick.AddListener(() => _preview3D?.AddYaw(25f));
+
+            // Compact bottom stats line under rotate arrows
+            _char3dStatsText = CreateNormText(_invModal.transform, "Lv.1  HP 0/0  MP 0/0", 0.628f, 0.018f, 0.978f, 0.060f,
+                8, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 10);
+            SilkroadTheme.ApplyHudTextStyle(_char3dStatsText, true);
+
+            // Slim +PTS button tucked cleanly bottom-right
+            CreateThemedButton(_invModal.transform, "+PTS", 0.872f, 0.072f, 0.978f, 0.132f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 9)
+                .onClick.AddListener(OpenStatAllocBox);
+
+            // Keep _statAllocBox parented cleanly inside _invModal
             _invModal.SetActive(false);
         }
 
@@ -174,9 +275,20 @@ namespace Elsaidy.Sro.UI
             bool next = !_invModal.activeSelf;
             CloseOtherModals(next ? _invModal : null);
             _invModal.SetActive(next);
+            if (!next && _statAllocBox != null) _statAllocBox.SetActive(false);
+            SyncPreview3DState();
             if (next)
             {
                 _ = GameCatalogs.EnsureItemTooltipCatalogLoadedAsync(_cache);
+                EnsurePreviewReadyHook();
+                if (_preview3D != null && _char3dRaw != null)
+                {
+                    if (_char3dRaw.texture == null && _preview3D.Texture != null)
+                        _char3dRaw.texture = _preview3D.Texture;
+                    // Hide preview until ApplyEquipmentAsync completes — ZERO naked flash!
+                    _char3dRaw.color = Color.clear;
+                    _preview3D.ShowEquipped(_world.SelfStyle, _world.SelfGender, _world.EquippedSlots);
+                }
                 _invModal.transform.SetAsLastSibling();
                 RefreshInvModal();
             }
@@ -184,12 +296,71 @@ namespace Elsaidy.Sro.UI
 
         private void RefreshInvModal()
         {
-            if (_world == null) return;
+            if (_world == null || _invBagArea == null) return;
             if (_invStatsText != null)
-                _invStatsText.text = $"Gold: {_world.GetDisplayGold():N0}";
+                _invStatsText.text = $"{_world.GetDisplayGold():N0} Gold";
+            if (_char3dStatsText != null)
+                _char3dStatsText.text = $"Lv.{_world.SelfLevel}  STR {_world.SelfStr}  INT {_world.SelfInt}  PTS {_world.SelfStatPoints}  Silk {_world.SelfSilk:N0}";
+            if (_invAvatarToggleImg != null)
+                _invAvatarToggleImg.sprite = _invShowAvatars
+                    ? (SilkroadTheme.TabEquipV38Sprite ?? SilkroadTheme.SlotSilverSelSprite)
+                    : (SilkroadTheme.TabAvatarV38Sprite ?? SilkroadTheme.SlotSilverSprite);
+            if (_invAvatarToggleLbl != null)
+                _invAvatarToggleLbl.text = _invShowAvatars ? "GEAR" : "AVATAR";
+
+            for (int p = 0; p < 3; p++)
+            {
+                bool active = p == _invPage;
+                if (_invPageTabBgs[p] != null)
+                    _invPageTabBgs[p].sprite = active ? (SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite) : (SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.TabIdleSprite);
+                if (_invPageTabTexts[p] != null)
+                    _invPageTabTexts[p].color = active ? SilkroadTheme.BlueMagicOpt : SilkroadTheme.MutedText;
+            }
+
             foreach (var g in _invDynamic) Destroy(g);
             _invDynamic.Clear();
 
+            // Refresh right-side 6L + 6R equipment slots (or 3 Avatar slots when Avatar toggle ON)
+            var eq = _world.EquippedSlots;
+            if (_invShowAvatars)
+            {
+                (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] avs =
+                {
+                    ("AVDR", eq?.avatarDress, "slot_dress", 8), ("AVHT", eq?.avatarHat, "slot_dress", 9), ("AVAT", eq?.avatarAttach, "slot_dress", 10)
+                };
+                for (int i = 0; i < avs.Length; i++)
+                {
+                    float y1 = 0.96f - i * 0.20f;
+                    SpawnSilverEquipCell(_invLeftEquipArea, avs[i].lbl, avs[i].it, avs[i].sil, avs[i].eqIdx, 0.04f, y1 - 0.175f, 0.96f, y1);
+                }
+            }
+            else
+            {
+                (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] left =
+                {
+                    ("WPN", eq?.weapon, "slot_weapon", 0), ("HEAD", eq?.head, "slot_head", 2),
+                    ("SHLD", eq?.shoulder, "slot_shoulder", 3), ("CHST", eq?.chest, "slot_chest", 4),
+                    ("GLOV", eq?.gloves, "slot_gloves", 5), ("PANT", eq?.pants, "slot_pants", 6)
+                };
+                for (int i = 0; i < left.Length; i++)
+                {
+                    float y1 = 0.988f - i * 0.164f;
+                    SpawnSilverEquipCell(_invLeftEquipArea, left[i].lbl, left[i].it, left[i].sil, left[i].eqIdx, 0.04f, y1 - 0.150f, 0.96f, y1);
+                }
+                (string lbl, Net.InvItemDto it, string sil, int eqIdx)[] right =
+                {
+                    ("SHD", eq?.shield, "slot_shield", 1), ("BOOT", eq?.boots, "slot_boots", 7),
+                    ("EAR", eq?.earring, "slot_earring", 11), ("NECK", eq?.necklace, "slot_necklace", 12),
+                    ("RINGL", eq?.ringL, "slot_ring_l", 13), ("RINGR", eq?.ringR, "slot_ring_r", 14)
+                };
+                for (int i = 0; i < right.Length; i++)
+                {
+                    float y1 = 0.988f - i * 0.164f;
+                    SpawnSilverEquipCell(_invRightEquipArea, right[i].lbl, right[i].it, right[i].sil, right[i].eqIdx, 0.04f, y1 - 0.150f, 0.96f, y1);
+                }
+            }
+
+            // Left-side 4x8 square black slots with crisp thin silver borders
             var bag = _world.InventoryBag;
             const int max = 32;
             var order = new List<int>(max);
@@ -212,61 +383,102 @@ namespace Elsaidy.Sro.UI
                 });
             }
 
-            // Crisp 4x8 (32-slot) square Joymax item grid
             for (int cellIdx = 0; cellIdx < max; cellIdx++)
             {
-                int slotIdx = order[cellIdx];
+                int slotIdx = _invPage == 0 ? order[cellIdx] : -1;
                 int col = cellIdx % 4;
                 int row = cellIdx / 4;
-                float x0 = 0.02f + col * 0.244f;
-                float y1 = 0.985f - row * 0.121f;
-                var item = (bag != null && slotIdx < bag.Length) ? bag[slotIdx] : null;
+                float x0 = 0.015f + col * 0.246f;
+                float y1 = 0.990f - row * 0.123f;
+                var item = (slotIdx >= 0 && bag != null && slotIdx < bag.Length) ? bag[slotIdx] : null;
                 bool has = item != null && !string.IsNullOrEmpty(item.itemId);
-                var cell = CreateOrnateSlot($"Bag_{slotIdx}", _invBagArea, x0, y1 - 0.111f, x0 + 0.228f, y1, has);
-                cell.GetComponent<Image>().raycastTarget = true;
+                var cell = CreateNormBox($"Bag_{cellIdx}", _invBagArea, x0, y1 - 0.114f, x0 + 0.232f, y1, Color.white);
+                var cImg = cell.GetComponent<Image>();
+                cImg.sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+                cImg.type = Image.Type.Sliced;
+                cImg.raycastTarget = true;
                 var bItem = item;
+                int capturedSlot = slotIdx;
                 cell.AddComponent<Button>().onClick.AddListener(() =>
                 {
+                    if (_invPage > 0) { ShowToast("Bag Page 2–3 unlocks with expansion"); return; }
                     if (!has) return;
-                    // Side-by-side Alchemy quick-drop: tap gear/elixir/stone/powder straight into Alchemy!
-                    if (_alchemyModal != null && _alchemyModal.activeSelf)
-                    {
-                        if (TryAssignBagItemToAlchemy(slotIdx, bItem))
+                    // Modular InventoryActionHook interceptors (Alchemy, Stall, Trade, etc.)
+                    for (int h = 0; h < _invTapHooks.Count; h++)
+                        if (_invTapHooks[h].interceptor != null && _invTapHooks[h].interceptor(capturedSlot, bItem))
                             return;
-                    }
                     bool isEq = GameCatalogs.IsEquippableItem(bItem.itemId);
-                    ShowItemTooltip(bItem, bItem.itemId, $"Bag Slot {slotIdx + 1}", isEq ? "EQUIP" : "USE", () =>
+                    ShowItemTooltip(bItem, bItem.itemId, $"Bag Slot {capturedSlot + 1}", isEq ? "EQUIP" : "USE", () =>
                     {
                         if (isEq)
                         {
-                            if (_world.EquipBagSlot(slotIdx))
+                            if (_world.EquipBagSlot(capturedSlot))
                                 ShowToast($"Equipped {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
                         }
                         else
                         {
-                            _world.UseBagSlot(slotIdx);
+                            _world.UseBagSlot(capturedSlot);
                             ShowToast($"Used {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
                         }
-                    });
+                    }, bagSlotForAlchemy: capturedSlot);
                 });
                 if (has)
                 {
-                    var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.12f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
+                    var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.10f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true; ico.raycastTarget = false;
                     ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
                     if (item.plus > 0)
                     {
-                        var pTxt = CreateNormText(cell.transform, $"+{item.plus}", 0.42f, 0.64f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
+                        var pTxt = CreateNormText(cell.transform, $"+{item.plus}", 0.40f, 0.64f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
                         SilkroadTheme.ApplyHudTextStyle(pTxt, true);
                     }
                     if (item.qty > 1)
                     {
-                        var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 9, SilkroadTheme.GoldBright, TextAnchor.LowerRight, FontStyle.Bold, 7, 11);
-                        SilkroadTheme.ApplyHudTextStyle(qty, false);
+                        var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 9, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 7, 11);
+                        SilkroadTheme.ApplyHudTextStyle(qty, true);
                     }
                 }
                 _invDynamic.Add(cell);
             }
+        }
+
+        private void SpawnSilverEquipCell(RectTransform parent, string label, Net.InvItemDto item, string silhouetteName, int equipIdx, float x0, float y0, float x1, float y1)
+        {
+            if (parent == null) return;
+            bool has = item != null && !string.IsNullOrEmpty(item.itemId);
+            var cell = CreateNormBox("InvEq_" + label, parent, x0, y0, x1, y1, Color.white);
+            var bg = cell.GetComponent<Image>();
+            bg.sprite = has ? (SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.SlotSilverSprite) : (SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite);
+            bg.type = Image.Type.Sliced;
+            var slotLbl = CreateNormText(cell.transform, label, 0.04f, 0.04f, 0.96f, 0.30f, 7, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 5, 9);
+            var ico = CreateNormBox("Ico", cell.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear).GetComponent<Image>();
+            ico.preserveAspect = true; ico.raycastTarget = false;
+            if (has)
+            {
+                slotLbl.gameObject.SetActive(false);
+                var eqItem = item;
+                int eqIdx = equipIdx;
+                string eqLbl = label;
+                bg.raycastTarget = true;
+                cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "UNEQUIP", () =>
+                {
+                    if (_world.UnequipSlot(eqIdx))
+                        ShowToast($"Unequipped {GameCatalogs.GetItemDisplayName(eqItem.itemId)}");
+                }, equipSlotForAlchemy: eqIdx));
+                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
+                if (eqItem.plus > 0)
+                {
+                    var pTxt = CreateNormText(cell.transform, $"+{eqItem.plus}", 0.42f, 0.62f, 0.96f, 0.96f, 8, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 6, 10);
+                    SilkroadTheme.ApplyHudTextStyle(pTxt, true);
+                }
+            }
+            else if (!string.IsNullOrEmpty(silhouetteName))
+            {
+                Sprite eqSil = GetEquipmentSilhouetteSprite(silhouetteName);
+                if (eqSil != null) { ico.sprite = eqSil; ico.color = new Color(1f, 1f, 1f, 0.85f); slotLbl.gameObject.SetActive(false); }
+                else ApplyTintedIconAsync(ico, $"ui/equip/{silhouetteName}.png", new Color(1f, 1f, 1f, 0.50f));
+            }
+            _invDynamic.Add(cell);
         }
 
         #endregion

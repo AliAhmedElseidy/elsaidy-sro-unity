@@ -147,6 +147,42 @@ namespace Elsaidy.Sro.UI
         public static Sprite EqDressSil { get; private set; }
         public static Sprite ElsaidyTitleSprite { get; private set; }
         public static bool UsingMediaV36Skins { get; private set; }
+
+        // Run #38 JOB SRO Mobile + Complete 5-PK2 Master Extract sprites
+        public static Sprite CircleRingSprite { get; private set; }
+        public static Sprite CircleRingGoldSprite { get; private set; }
+        public static Sprite CircleRingBtnSprite { get; private set; }
+        public static Sprite CircleDiscSprite { get; private set; }
+        public static Sprite BlackSilverFrameSprite { get; private set; }
+        public static Sprite SlotSilverSprite { get; private set; }
+        public static Sprite SlotSilverSelSprite { get; private set; }
+        public static Sprite NavyTooltipBgSprite { get; private set; }
+        public static Sprite BtnGoldSlimSprite { get; private set; }
+        public static Sprite ParchmentHeaderSprite { get; private set; }
+        public static Sprite AtkSwordsSprite { get; private set; }
+        public static Sprite ChatBubbleSprite { get; private set; }
+        public static Sprite UniquePinSprite { get; private set; }
+        public static Sprite AlcmWindowV38Sprite { get; private set; }
+        public static Sprite AlcmLampV38Sprite { get; private set; }
+        public static Sprite AlcmSlotOpenV38Sprite { get; private set; }
+        public static Sprite AlcmSlotClosedV38Sprite { get; private set; }
+        public static Sprite AlcmBtnV38Sprite { get; private set; }
+        public static Sprite RotLeftSprite { get; private set; }
+        public static Sprite RotRightSprite { get; private set; }
+        public static Sprite RotResetSprite { get; private set; }
+        public static Sprite TabAvatarV38Sprite { get; private set; }
+        public static Sprite TabEquipV38Sprite { get; private set; }
+        public static Sprite CosWindowV38Sprite { get; private set; }
+        public static Sprite IcoCharV38 { get; private set; }
+        public static Sprite IcoInvV38 { get; private set; }
+        public static Sprite IcoSkillV38 { get; private set; }
+        public static Sprite IcoQuestV38 { get; private set; }
+        public static Sprite IcoPartyV38 { get; private set; }
+        public static Sprite IcoActionV38 { get; private set; }
+        public static Sprite IcoMallV38 { get; private set; }
+        public static Sprite IcoMenuV38 { get; private set; }
+        public static Sprite IcoAlchemyV38 { get; private set; }
+        public static bool UsingMediaV38Skins { get; private set; }
         public static Sprite GlossyBarSprite { get; private set; }
         public static Sprite GlossyBarTrackSprite { get; private set; }
         public static Sprite OrnateCircleMedallionSprite { get; private set; }
@@ -207,7 +243,7 @@ namespace Elsaidy.Sro.UI
         public static async void LoadMediaPk2SpritesAsync(Elsaidy.Sro.World.AssetCacheManager cache, System.Action onLoaded = null, bool forceReload = false)
         {
             if (cache == null) return;
-            if (!forceReload && _mediaLoadStarted && UsingMediaV34Skins) return;
+            if (!forceReload && _mediaLoadStarted && UsingMediaV38Skins) return;
             _mediaLoadStarted = true;
             try
             {
@@ -476,6 +512,42 @@ namespace Elsaidy.Sro.UI
                 if (v36Tgt != null) { TargetFrameV36Sprite = v36Tgt; MediaTargetFrameSprite = v36Tgt; }
                 if (v36TgtHp != null) { TargetHpV36Sprite = v36TgtHp; MediaTargetHpSprite = v36TgtHp; }
                 if (v36TgtHpN != null) { TargetHpNpcV36Sprite = v36TgtHpN; MediaTargetHpNpcSprite = v36TgtHpN; }
+
+                // Run #38 JOB SRO Mobile + 5-PK2 Master Extract UI sprites
+                CircleRingSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_circle_ring.png") ?? CircleRingSprite;
+                CircleRingGoldSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_circle_ring_gold.png") ?? CircleRingGoldSprite;
+                CircleRingBtnSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_circle_ring_btn.png") ?? CircleRingBtnSprite;
+                CircleDiscSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_circle_disc.png") ?? CircleDiscSprite;
+                BlackSilverFrameSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_black_silver_frame.png", new Vector4(6, 6, 6, 6)) ?? BlackSilverFrameSprite;
+                SlotSilverSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_slot_silver.png", new Vector4(4, 4, 4, 4)) ?? SlotSilverSprite;
+                SlotSilverSelSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_slot_silver_sel.png", new Vector4(4, 4, 4, 4)) ?? SlotSilverSelSprite;
+                NavyTooltipBgSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_navy_tooltip_bg.png", new Vector4(6, 6, 6, 6)) ?? NavyTooltipBgSprite;
+                BtnGoldSlimSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_btn_gold_slim.png", new Vector4(8, 6, 8, 6)) ?? BtnGoldSlimSprite;
+                ParchmentHeaderSprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_parchment_header.png", new Vector4(12, 8, 12, 8)) ?? ParchmentHeaderSprite;
+                AtkSwordsSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_atk_swords.png") ?? AtkSwordsSprite;
+                ChatBubbleSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_chat_bubble.png") ?? ChatBubbleSprite;
+                UniquePinSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_unique_pin.png") ?? UniquePinSprite;
+                AlcmWindowV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_alcm_window.png") ?? AlcmWindowV38Sprite;
+                AlcmLampV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_alcm_lamp.png") ?? AlcmLampV38Sprite;
+                AlcmSlotOpenV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_alcm_slot_open.png") ?? AlcmSlotOpenV38Sprite;
+                AlcmSlotClosedV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_alcm_slot_closed.png") ?? AlcmSlotClosedV38Sprite;
+                AlcmBtnV38Sprite = await cache.LoadNineSliceSpriteAsync("ui/sro_ui/v38_alcm_btn.png", new Vector4(14, 6, 14, 6)) ?? AlcmBtnV38Sprite;
+                RotLeftSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_rot_l.png") ?? RotLeftSprite;
+                RotRightSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_rot_r.png") ?? RotRightSprite;
+                RotResetSprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_rot_reset.png") ?? RotResetSprite;
+                TabAvatarV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_tab_avatar.png") ?? TabAvatarV38Sprite;
+                TabEquipV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_tab_equip.png") ?? TabEquipV38Sprite;
+                CosWindowV38Sprite = await cache.LoadSpriteAsync("ui/sro_ui/v38_cos_window.png") ?? CosWindowV38Sprite;
+                IcoCharV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_char.png") ?? IcoCharV38;
+                IcoInvV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_inv.png") ?? IcoInvV38;
+                IcoSkillV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_skill.png") ?? IcoSkillV38;
+                IcoQuestV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_quest.png") ?? IcoQuestV38;
+                IcoPartyV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_party.png") ?? IcoPartyV38;
+                IcoActionV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_action.png") ?? IcoActionV38;
+                IcoMallV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_mall.png") ?? IcoMallV38;
+                IcoMenuV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_menu.png") ?? IcoMenuV38;
+                IcoAlchemyV38 = await cache.LoadSpriteAsync("ui/sro_ui/v38_ico_alchemy.png") ?? IcoAlchemyV38;
+                if (CircleRingSprite != null) UsingMediaV38Skins = true;
 
                 onLoaded?.Invoke();
             }

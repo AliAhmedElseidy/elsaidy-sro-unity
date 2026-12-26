@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #37** (`2026-12-25`)
+> Last updated: **Run #38** (`2026-12-26`)
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---
@@ -265,7 +265,14 @@ const cfg = JSON.parse(fs.readFileSync("/opt/sro-mobile/app/server/config.json",
   - **Auto-Sized Compact Item Details Tooltip (`RuntimeSystemsModals.cs`)**: Width `32%` (`0.34..0.66`), dynamic vertical height `Clamp(0.235 + wrappedLines * 0.027, 0.29, 0.68)` with pixel-proportional header/icon/action bands — zero empty black void at bottom.
   - **Compact PC Floating Sizes for ALL Remaining Modals**: `MENU` `46%×62%` (subtle borderless-gold Joymax tiles, no thick yellow boxes), `SETTINGS` `46%×52%`, `SKILLS` `66%×74%`, `F10 MALL` `66%×74%`, `NPC` `58%×68%`, `MACRO` `62%×72%`, `MAP` `62%×72%`, `STORAGE` `62%×70%`, `PETS` `54%×66%`, `UNIQUES` `54%×66%`, `GUILD` `62%×72%`, `PARTY` `58%×68%`, `TRADE` `62%×70%`, `STALL` `62%×72%`, `QUESTS` `62%×72%`.
 
-### Next Roadmap (Run #38+)
+- **Run #38 (latest)**: **Complete 5-PK2 Master Index, Real Ping Fix, Modular Hooks, `MODULE_MAP.md` & Exact 1:1 JOB SRO Mobile UI** (`/opt/sro-mobile/tools/dump_all_pk2_master.py`, `/opt/sro-mobile/tools/build_v38_master_ui.py`):
+  - **Complete 5-PK2 Master Index (`/opt/sro-mobile/extracted_pk2/pk2_master_index.json`, `6.06 MB`, `86,657` files, `0` failures in `88.9s`)**: `Media.pk2` (`19,499` files / `668.7 MB` — extracted `7,785` `interface/` DDJ→PNG + `247` `resinfo/`), `Particles.pk2` (`3,292` files / `76.4 MB` — extracted all `3,292`, `868` DDJ→PNG), `Data.pk2` (`49,467` files / `2,027.6 MB` — indexed), `Map.pk2` (`14,354` files / `883.0 MB` — indexed), `Music.pk2` (`45` files / `57.3 MB` — extracted all `45`).
+  - **Delta Pack `vsro_master_ui_v38.zip`**: `37` files, `412,850` bytes (`403.2 KB`), CRC PASS, `packs.json` **`version: 15`** (base + `v31..v36b` + `v38`), stamp `vsro_master_ui_v38.done`, Cloudflare `HTTP/2 200 immutable`.
+  - **Real-Time Ping RTT Fix (`SroWsClient.cs`)**: Outgoing ping timestamped with `Stopwatch.GetTimestamp()`; RTT measured immediately inside `_ws.OnMessage` with `volatile int LatestPingMs` + EMA smoothing (`0.65 / 0.35`), eliminating Unity `Update()` frame delay.
+  - **Modular Hooks & `MODULE_MAP.md`**: Added `RightOverlayAnchor`, `ActionBarHookRoot`/`RegisterActionBarHook`, `RegisterInventoryActionHook`, `RegisterInventoryTooltipAction`, and documented every module/file/PK2 asset/hook/LOCKED status in **`MODULE_MAP.md`**.
+  - **Exact 1:1 JOB SRO Mobile UI**: Boxless bottom-left status line (`EXP %   FPS   ▂▄▆ XXms`, removed top Ping pill & bottom EXP bar), borderless translucent chat + circular chat bubble (`[Notice]` gold, `[World]` magenta, inline `[SOS]` red), top-center gold announcement strip + Transport/Mount bar, vivid circular skill cluster (`v38_circle_ring*`, 2×4 skills w/ `6.5` decimal CDs, 4 potion/pill/pick circles, 4 `F1–F4` circles, crossed-swords Basic Attack, Imbue + Zerk, draggable 5-slot Quick-Buff bar), minimap + 5 far-right edge circular Joymax icons + 3 square utility icons + `"CH 1 · Classic"` pill, Pet portrait + 2×6 multi-row buff bar + left-edge Party HUD, split `56%×88%` `"Inventory"` (`Page 1-3`, `4×8` silver grid, `Auto Stack`, Gold bar | 3D Hero zero naked flash, 6L+6R, Avatar toggle, `← ○ →`), translucent navy-glass Tooltip (`[Equip/Use]` `[Alchemy]` `[Sell]`), authentic parchment `"ALCHEMY"` (`78%×66%`, `v38_alcm_window`, wheel + 4 stone sockets + `Fuse` | `8×5` `BAG` grid), and clean edge-to-edge `"World Map"` (`76%×84%`, purple Unique countdown pins, `[Mini] [Town map] [World] [Center]`).
+
+### Next Roadmap (Run #39+)
 1. **Unique Bosses UI**: Spawn/kill announcements, boss tracker tab on Map/Menu, crown nameplate badge & drop banner for Tiger Girl / Uruchi / Isyutaru / Lord Yarkan / Demon Shaitan.
 2. **Job System (Trader / Hunter / Thief)**: Job suit visual switching via `CharacterVisualComposer`, caravan/NPC trade UI, wanted star/rank HUD badges.
 3. **Alchemy +1..+12 Weapon/Armor Glow**: Socketed/additive particle & emissive shader glow tiers matched to item `optLevel` (using lightweight particle/unlit materials — never `Standard`!).

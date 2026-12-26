@@ -236,12 +236,14 @@ public static class BuildScript
             "Unlit/Transparent Cutout",
             "Mobile/Diffuse",
             "Mobile/Particles/Additive",
-            "Mobile/Particles/Alpha Blended"
+            "Mobile/Particles/Alpha Blended",
+            "Elsaidy/SroTerrainDetail"
         };
 
         var excludedNames = new[]
         {
             "Standard",
+            "StandardSpecular",
             "Legacy Shaders/Diffuse",
             "Particles/Standard Surface"
         };

@@ -30,7 +30,8 @@ namespace Elsaidy.Sro.World
             if (_opaqueTextured == null)
                 _opaqueTextured = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
             if (_cutoutTextured == null)
-                _cutoutTextured = Shader.Find("Unlit/Transparent Cutout") ?? _opaqueTextured;
+                // Run #46 Part 2: Lit cutout foliage reacts to directional sunlight & fog (1 custom shader, 9 total!)
+                _cutoutTextured = Shader.Find("Elsaidy/SroTerrainDetail") ?? Shader.Find("Unlit/Transparent Cutout") ?? _opaqueTextured;
             if (_unlitColor == null)
                 _unlitColor = Shader.Find("Unlit/Color") ?? _opaqueTextured;
         }
@@ -161,11 +162,20 @@ namespace Elsaidy.Sro.World
         private const int HeightsHeaderSize = 32;
         private const float HeightIntToWorld = 0.01f; // verified against spawns.json (~100 int32 per world Y unit)
 
-        // Terrain chunk streaming (512x512 crisp textures + 64x64 tile patterns + mipmaps + anisoLevel=4)
+        // Terrain chunk streaming (VRAM-safe: 1024x1024 ONLY on immediate 3x3 near chunks, 512x512 distant + tex.Apply(true, true)!)
         private const int ChunkCells = 32; // 32 * 3 = 96m per chunk
         private const int TerrainLoadRadiusChunks = 2;
         private const int TerrainUnloadRadiusChunks = 3;
-        private const int ChunkTexSize = 512; // ~5.33 texels/m (16x sharper than 128!)
+        private const int ChunkTexSizeNear = 1024;
+        private const int ChunkTexSizeFar = 512;
+        private const float TileTexPixelsPerCell = 32f; // Continuous 128px tile every 4 cells (12m) — ZERO 3m cell seam!
+        private bool _shadowsEnabled;
+        private Transform _waterRoot;
+        private Material _waterMat;
+        private Texture2D _waterTex;
+        private float _waterScrollU;
+        private float _waterScrollV;
+        private readonly HashSet<int> _majorBuildingIndices = new HashSet<int>();
 
         // Static prop streaming (Run #31: higher local-disk budgets eliminate Jangan pop-in!)
         private const float BucketSize = 64f;
@@ -286,7 +296,14 @@ namespace Elsaidy.Sro.World
 
         private void Update()
         {
-            if (!_isLoaded || _pendingStaticSpawns.Count == 0) return;
+            if (!_isLoaded) return;
+            if (_waterMat != null)
+            {
+                _waterScrollU = (_waterScrollU + Time.deltaTime * 0.032f) % 1f;
+                _waterScrollV = (_waterScrollV + Time.deltaTime * 0.018f) % 1f;
+                _waterMat.mainTextureOffset = new Vector2(_waterScrollU, _waterScrollV);
+            }
+            if (_pendingStaticSpawns.Count == 0) return;
             int spawned = 0;
             while (spawned < MaxStaticOpsPerFrame && _pendingStaticSpawns.Count > 0)
             {
@@ -680,6 +697,8 @@ namespace Elsaidy.Sro.World
                 OnLoadingProgress?.Invoke(true, 0.94f, $"Building {zLabel} terrain...");
                 _isLoaded = true;
                 StreamAround(initialPlayerPos, true);
+                // 4b. Spawn animated water planes at exact Map.pk2 (.m) heights from server/world.json
+                _ = SpawnZoneWaterAsync(zoneId);
 
                 // Fetch real PNG tile colors around spawn in background to upgrade chunk textures
                 _ = WarmPaletteColorsNearAsync(initialPlayerPos);
@@ -714,15 +733,149 @@ namespace Elsaidy.Sro.World
 
             foreach (var kv in _chunks)
             {
-                if (kv.Value != null) Destroy(kv.Value);
+                DestroyChunkObject(kv.Value);
             }
             _chunks.Clear();
+
+            DestroyWaterPlanes();
+            _majorBuildingIndices.Clear();
 
             foreach (var kv in _activeStatics)
             {
                 if (kv.Value != null) Destroy(kv.Value);
             }
             _activeStatics.Clear();
+        }
+
+        private static void DestroyChunkObject(GameObject go)
+        {
+            if (go == null) return;
+            var mf = go.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr != null && mr.sharedMaterial != null)
+            {
+                if (mr.sharedMaterial.mainTexture != null) Destroy(mr.sharedMaterial.mainTexture);
+                Destroy(mr.sharedMaterial);
+            }
+            Destroy(go);
+        }
+
+        private void DestroyWaterPlanes()
+        {
+            if (_waterRoot != null) { Destroy(_waterRoot.gameObject); _waterRoot = null; }
+            if (_waterMat != null) { Destroy(_waterMat); _waterMat = null; }
+            if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
+        }
+
+        private static bool IsMajorBuildingKey(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            string l = key.ToLowerInvariant();
+            if (l.Contains("crate") || l.Contains("box") || l.Contains("barrel") || l.Contains("cart") || l.Contains("jar") ||
+                l.Contains("grass") || l.Contains("flower") || l.Contains("weed")) return false;
+            return l.Contains("wall") || l.Contains("gate") || l.Contains("palace") || l.Contains("bld_") ||
+                   l.Contains("tower") || l.Contains("house") || l.Contains("fort") || l.Contains("statue") || l.Contains("dragon");
+        }
+
+        public void SetShadowsEnabled(bool highQuality)
+        {
+            _shadowsEnabled = highQuality;
+            foreach (var kv in _activeStatics)
+            {
+                if (kv.Value == null) continue;
+                bool cast = highQuality && _majorBuildingIndices.Contains(kv.Key);
+                var rends = kv.Value.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < rends.Length; r++)
+                {
+                    if (rends[r] == null) continue;
+                    rends[r].shadowCastingMode = cast ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                    rends[r].receiveShadows = cast;
+                }
+            }
+        }
+
+        // Exact Map.pk2 (.m) water rects extracted from /opt/sro-mobile/app/server/world.json (ZERO guessed Y heights!)
+        private static readonly (float x0, float z0, float x1, float z1, float y)[] JanganWaterRects =
+        {
+            (9168f, 1344f, 9600f, 1392f, -3.0f), (9696f, 1344f, 10080f, 1392f, -3.0f),
+            (9168f, 1392f, 9216f, 1680f, -3.0f), (10032f, 1392f, 10080f, 1680f, -3.0f),
+            (9600f, 1536f, 9696f, 1584f, -4.95f), (9936f, 1536f, 9984f, 1584f, -3.0f),
+            (9264f, 1632f, 9504f, 1680f, -3.0f), (9504f, 1728f, 9600f, 1824f, -0.45f),
+            (9888f, 1728f, 9936f, 1824f, -4.5f), (9168f, 1776f, 9216f, 2064f, -3.0f),
+            (9792f, 1776f, 9888f, 1824f, -4.5f), (10032f, 1776f, 10080f, 2064f, -3.0f),
+            (9216f, 2016f, 10032f, 2064f, -3.0f),
+        };
+        private static readonly (float x0, float z0, float x1, float z1, float y)[] DonwhangWaterRects =
+        {
+            (5280f, 3120f, 5376f, 3168f, -18.0f),
+            (5280f, 3168f, 5328f, 3216f, -18.0f),
+            (5712f, 3552f, 5760f, 3600f, -25.5f),
+        };
+
+        private async Task SpawnZoneWaterAsync(string zoneId)
+        {
+            DestroyWaterPlanes();
+            bool isDw = !string.IsNullOrEmpty(zoneId) && zoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
+            var rects = isDw ? DonwhangWaterRects : JanganWaterRects;
+            if (rects == null || rects.Length == 0) return;
+
+            var rootGo = new GameObject($"[Water_{zoneId}]");
+            rootGo.transform.SetParent(transform, false);
+            _waterRoot = rootGo.transform;
+
+            var sh = Shader.Find("Mobile/Particles/Alpha Blended") ?? Shader.Find("Sprites/Default");
+            _waterMat = new Material(sh);
+            Color tint = isDw ? new Color(0.16f, 0.56f, 0.62f, 0.56f) : new Color(0.14f, 0.48f, 0.62f, 0.54f);
+            if (_waterMat.HasProperty("_TintColor")) _waterMat.SetColor("_TintColor", tint);
+            if (_waterMat.HasProperty("_Color")) _waterMat.color = tint;
+
+            // Load cached authentic ground/tiles/oaho_water_01.png (ships inside jangan_full_v5.zip)
+            if (_cache != null)
+            {
+                byte[] wb = await _cache.LoadBytesAsync("ground/tiles/oaho_water_01.png");
+                if (wb != null && wb.Length > 0 && _waterMat != null)
+                {
+                    _waterTex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+                    if (_waterTex.LoadImage(wb, false))
+                    {
+                        _waterTex.Apply(false, true);
+                        _waterMat.mainTexture = _waterTex;
+                    }
+                    else { Destroy(_waterTex); _waterTex = null; }
+                }
+            }
+            if (_waterRoot == null || _waterMat == null) return;
+
+            for (int i = 0; i < rects.Length; i++)
+            {
+                var r = rects[i];
+                float w = Mathf.Max(1f, r.x1 - r.x0);
+                float h = Mathf.Max(1f, r.z1 - r.z0);
+                var mesh = new Mesh { name = $"WaterPlane_{i}" };
+                mesh.vertices = new[]
+                {
+                    new Vector3(r.x0, r.y, r.z0),
+                    new Vector3(r.x1, r.y, r.z0),
+                    new Vector3(r.x1, r.y, r.z1),
+                    new Vector3(r.x0, r.y, r.z1),
+                };
+                mesh.uv = new[]
+                {
+                    new Vector2(0f, 0f), new Vector2(w / 12f, 0f),
+                    new Vector2(w / 12f, h / 12f), new Vector2(0f, h / 12f),
+                };
+                mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                mesh.RecalculateNormals();
+
+                var go = new GameObject($"Water_{i}");
+                go.transform.SetParent(_waterRoot, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.sharedMaterial = _waterMat;
+            }
         }
 
         public void UpdateStreaming(Vector3 playerPos)
@@ -869,7 +1022,8 @@ namespace Elsaidy.Sro.World
                     var key = new Vector2Int(cx, cz);
                     if (!_chunks.ContainsKey(key))
                     {
-                        var go = BuildTerrainChunk(cx, cz);
+                        bool isNear = Mathf.Abs(dx) <= 1 && Mathf.Abs(dz) <= 1;
+                        var go = BuildTerrainChunk(cx, cz, isNear);
                         if (go != null) _chunks[key] = go;
                     }
                 }
@@ -880,14 +1034,14 @@ namespace Elsaidy.Sro.World
                 OnFirstTerrainReady?.Invoke();
             }
 
-            // Unload distant chunks
+            // Unload distant chunks and explicitly Destroy() mesh/texture/material to guard mobile VRAM!
             var toRemove = new List<Vector2Int>();
             foreach (var kv in _chunks)
             {
                 if (Mathf.Abs(kv.Key.x - centerCx) > TerrainUnloadRadiusChunks ||
                     Mathf.Abs(kv.Key.y - centerCz) > TerrainUnloadRadiusChunks)
                 {
-                    if (kv.Value != null) Destroy(kv.Value);
+                    DestroyChunkObject(kv.Value);
                     toRemove.Add(kv.Key);
                 }
             }
@@ -895,7 +1049,7 @@ namespace Elsaidy.Sro.World
                 _chunks.Remove(toRemove[i]);
         }
 
-        private GameObject BuildTerrainChunk(int cx, int cz)
+        private GameObject BuildTerrainChunk(int cx, int cz, bool isNearChunk)
         {
             int startX = cx * ChunkCells;
             int startZ = cz * ChunkCells;
@@ -960,7 +1114,8 @@ namespace Elsaidy.Sro.World
             mf.sharedMesh = mesh;
 
             var mr = go.AddComponent<MeshRenderer>();
-            var mat = CreateTerrainMaterial(BuildChunkTexture(startX, startZ, cellsX, cellsZ));
+            int texSz = isNearChunk ? ChunkTexSizeNear : ChunkTexSizeFar;
+            var mat = CreateTerrainMaterial(BuildChunkTexture(startX, startZ, cellsX, cellsZ, texSz));
             mr.sharedMaterial = mat;
 
             var mc = go.AddComponent<MeshCollider>();
@@ -969,17 +1124,19 @@ namespace Elsaidy.Sro.World
             return go;
         }
 
-        private Color32 SampleTilePixel(int tileIdx, int px, int py, int gx, int gz)
+        private Color32 SampleTilePixel(int tileIdx, float wx, float wz, int gx, int gz)
         {
             Color32[] pat = _tilePatterns[tileIdx];
             if (pat != null)
             {
-                // Authentic 128x128 Map.pk2 tile pattern seamlessly tiled across each 3m cell
-                int u = (px * 2 + gx * 32) & (TilePatternSize - 1);
-                int v = (py * 2 + gz * 32) & (TilePatternSize - 1);
+                // Run #46 Part 2 FIX: Continuous world-space cell sampling — ZERO 3m cell jump/seam!
+                int u = Mathf.FloorToInt(wx * TileTexPixelsPerCell) & (TilePatternSize - 1);
+                int v = Mathf.FloorToInt(wz * TileTexPixelsPerCell) & (TilePatternSize - 1);
                 return pat[v * TilePatternSize + u];
             }
             Color32 baseCol = _tileColors[tileIdx];
+            int px = Mathf.FloorToInt(wx * 8f);
+            int py = Mathf.FloorToInt(wz * 8f);
             int hash = ((gx * 73856093) ^ (gz * 19349663) ^ (px * 13) ^ (py * 29)) & 15;
             int delta = hash - 8;
             return new Color32(
@@ -1009,43 +1166,45 @@ namespace Elsaidy.Sro.World
                 255);
         }
 
-        private Texture2D BuildChunkTexture(int startX, int startZ, int cellsX, int cellsZ)
+        private Texture2D BuildChunkTexture(int startX, int startZ, int cellsX, int cellsZ, int texSize)
         {
-            var tex = new Texture2D(ChunkTexSize, ChunkTexSize, TextureFormat.RGBA32, true);
+            var tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.filterMode = FilterMode.Bilinear;
             tex.anisoLevel = 4;
 
             // Pre-fill with warm desert sand (Donwhang) or neutral olive/earth (Jangan) so chunks never flash bright white
             bool isDwZone = !string.IsNullOrEmpty(_loadedZoneId) && _loadedZoneId.IndexOf("donwhang", StringComparison.OrdinalIgnoreCase) >= 0;
-            var pixels = new Color32[ChunkTexSize * ChunkTexSize];
+            var pixels = new Color32[texSize * texSize];
             var neutralGround = isDwZone ? new Color32(184, 152, 108, 255) : new Color32(94, 108, 66, 255);
             for (int i = 0; i < pixels.Length; i++) pixels[i] = neutralGround;
-            for (int py = 0; py < ChunkTexSize; py++)
+            for (int py = 0; py < texSize; py++)
             {
-                float tz = (float)py / (ChunkTexSize - 1) * cellsZ;
+                float tz = (float)py / (texSize - 1) * cellsZ;
+                float wz = startZ + tz;
                 int gz0 = Mathf.Clamp(startZ + Mathf.FloorToInt(tz - 0.5f), 0, _rows);
                 int gz1 = Mathf.Clamp(gz0 + 1, 0, _rows);
                 float fz = Mathf.Clamp01((tz - 0.5f) - Mathf.Floor(tz - 0.5f));
-                // Smoothstep feather (~16-24px transition band across natural ground borders)
+                // Smoothstep feather across natural ground borders
                 float sz = fz * fz * (3f - 2f * fz);
                 int gzNearest = Mathf.Clamp(startZ + Mathf.FloorToInt(tz), 0, _rows);
 
-                for (int px = 0; px < ChunkTexSize; px++)
+                for (int px = 0; px < texSize; px++)
                 {
-                    float tx = (float)px / (ChunkTexSize - 1) * cellsX;
+                    float tx = (float)px / (texSize - 1) * cellsX;
+                    float wx = startX + tx;
                     int gxNearest = Mathf.Clamp(startX + Mathf.FloorToInt(tx), 0, _cols);
                     int centerTile = GetSplatTile(gxNearest, gzNearest);
 
                     Color32 c;
                     if (_tileIsSharpCourtyard[centerTile])
                     {
-                        // Keep Jangan stone/marble courtyard crisp with sharp tile seams
-                        c = SampleTilePixel(centerTile, px, py, gxNearest, gzNearest);
+                        // Keep Jangan stone/marble courtyard crisp with seamless world-space tile UV
+                        c = SampleTilePixel(centerTile, wx, wz, gxNearest, gzNearest);
                     }
                     else
                     {
-                        // Smooth 4-neighbor bilinear splat blending (zero checkerboard squares!)
+                        // Smooth 4-neighbor bilinear splat blending (zero checkerboard squares & zero cell seams!)
                         int gx0 = Mathf.Clamp(startX + Mathf.FloorToInt(tx - 0.5f), 0, _cols);
                         int gx1 = Mathf.Clamp(gx0 + 1, 0, _cols);
                         float fx = Mathf.Clamp01((tx - 0.5f) - Mathf.Floor(tx - 0.5f));
@@ -1058,25 +1217,26 @@ namespace Elsaidy.Sro.World
 
                         if (t00 == t10 && t00 == t01 && t00 == t11)
                         {
-                            c = SampleTilePixel(t00, px, py, gxNearest, gzNearest);
+                            c = SampleTilePixel(t00, wx, wz, gxNearest, gzNearest);
                         }
                         else
                         {
-                            Color32 c00 = SampleTilePixel(t00, px, py, gxNearest, gzNearest);
-                            Color32 c10 = (t10 == t00) ? c00 : SampleTilePixel(t10, px, py, gxNearest, gzNearest);
-                            Color32 c01 = (t01 == t00) ? c00 : SampleTilePixel(t01, px, py, gxNearest, gzNearest);
-                            Color32 c11 = (t11 == t00) ? c00 : (t11 == t10) ? c10 : (t11 == t01) ? c01 : SampleTilePixel(t11, px, py, gxNearest, gzNearest);
+                            Color32 c00 = SampleTilePixel(t00, wx, wz, gxNearest, gzNearest);
+                            Color32 c10 = (t10 == t00) ? c00 : SampleTilePixel(t10, wx, wz, gxNearest, gzNearest);
+                            Color32 c01 = (t01 == t00) ? c00 : SampleTilePixel(t01, wx, wz, gxNearest, gzNearest);
+                            Color32 c11 = (t11 == t00) ? c00 : (t11 == t10) ? c10 : (t11 == t01) ? c01 : SampleTilePixel(t11, wx, wz, gxNearest, gzNearest);
                             Color32 top = LerpC32(c00, c10, sx);
                             Color32 bot = LerpC32(c01, c11, sx);
                             c = LerpC32(top, bot, sz);
                         }
                     }
-                    pixels[py * ChunkTexSize + px] = c;
+                    pixels[py * texSize + px] = c;
                 }
             }
 
             tex.SetPixels32(pixels);
-            tex.Apply(true, false);
+            // VRAM Guard: generate mipmaps AND pass makeNoLongerReadable=true to immediately free CPU copy!
+            tex.Apply(true, true);
             return tex;
         }
 
@@ -1163,7 +1323,10 @@ namespace Elsaidy.Sro.World
 
             if (updatedAny && _isLoaded)
             {
-                // Refresh loaded chunk textures with real sampled tile colors from Jangan PNGs
+                float chunkWorldSize = ChunkCells * _cellSizeU;
+                int centerCx = Mathf.FloorToInt((pos.x - _originX) / chunkWorldSize);
+                int centerCz = Mathf.FloorToInt((pos.z - _originZ) / chunkWorldSize);
+                // Refresh loaded chunk textures with real sampled tile colors from Jangan/Donwhang PNGs (VRAM-safe near-1024 / far-512)
                 foreach (var kv in _chunks)
                 {
                     if (kv.Value == null) continue;
@@ -1173,8 +1336,9 @@ namespace Elsaidy.Sro.World
                     int startZ = kv.Key.y * ChunkCells;
                     int cellsX = Mathf.Min(ChunkCells, _cols - startX);
                     int cellsZ = Mathf.Min(ChunkCells, _rows - startZ);
+                    int texSz = (Mathf.Abs(kv.Key.x - centerCx) <= 1 && Mathf.Abs(kv.Key.y - centerCz) <= 1) ? ChunkTexSizeNear : ChunkTexSizeFar;
                     var oldTex = mr.sharedMaterial.mainTexture;
-                    mr.sharedMaterial.mainTexture = BuildChunkTexture(startX, startZ, cellsX, cellsZ);
+                    mr.sharedMaterial.mainTexture = BuildChunkTexture(startX, startZ, cellsX, cellsZ, texSz);
                     if (oldTex != null) Destroy(oldTex);
                 }
             }
@@ -1298,7 +1462,10 @@ namespace Elsaidy.Sro.World
                 }
             }
             for (int i = 0; i < toUnload.Count; i++)
+            {
                 _activeStatics.Remove(toUnload[i]);
+                _majorBuildingIndices.Remove(toUnload[i]);
+            }
 
             // Spawn nearby statics (instant burst for already-cached RAM prototypes on zone entry -> zero pop-in!)
             int burstSpawned = 0;
@@ -1461,13 +1628,16 @@ namespace Elsaidy.Sro.World
                     _walkableSpawnDirty = true;
                 }
             }
-            // Run #42: Disable shadow casting/receiving on static props (grounded Contact Shadows stay active!)
+            // Run #46 Part 2: Optional soft shadows ONLY on major buildings in High graphics quality (OFF on Low/Med!)
+            bool isMajor = IsMajorBuildingKey(p.modelKey);
+            if (isMajor) _majorBuildingIndices.Add(idx);
+            bool castSh = _shadowsEnabled && isMajor;
             var rends = go.GetComponentsInChildren<Renderer>(true);
             for (int r = 0; r < rends.Length; r++)
             {
                 if (rends[r] == null) continue;
-                rends[r].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rends[r].receiveShadows = false;
+                rends[r].shadowCastingMode = castSh ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                rends[r].receiveShadows = castSh;
             }
             go.SetActive(true);
             _activeStatics[idx] = go;
@@ -1589,11 +1759,13 @@ namespace Elsaidy.Sro.World
         private static Material CreateTerrainMaterial(Texture2D mainTex)
         {
             if (_safeTerrainShader == null)
-                _safeTerrainShader = Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
+                _safeTerrainShader = Shader.Find("Elsaidy/SroTerrainDetail") ?? Shader.Find("Mobile/Diffuse") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Unlit/Color");
 
             var mat = new UnityEngine.Material(_safeTerrainShader);
             if (mainTex != null)
                 mat.mainTexture = mainTex;
+            if (mat.HasProperty("_Cutoff"))
+                mat.SetFloat("_Cutoff", 0f);
             return mat;
         }
 

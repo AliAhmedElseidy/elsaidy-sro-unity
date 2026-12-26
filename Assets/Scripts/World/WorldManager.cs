@@ -688,6 +688,8 @@ namespace Elsaidy.Sro.World
             LobbyStage = mode;
             EnsureLightingAndCamera();
             EnsureAudioAndVfx();
+            float drawDist = GraphicsQuality == 0 ? 65f : GraphicsQuality == 1 ? 105f : 150f;
+            SyncFogToCull(drawDist);
             _vfx?.EnsureSilkroadSkyDome(_mainCam);
 
             if (_lobbyHeroRoot != null)
@@ -2048,9 +2050,25 @@ namespace Elsaidy.Sro.World
             QualitySettings.vSyncCount = 0;
             int fps = GraphicsQuality == 0 ? 30 : 60;
             float drawDist = GraphicsQuality == 0 ? 65f : GraphicsQuality == 1 ? 105f : 150f;
+            bool high = GraphicsQuality == 2;
             Application.targetFrameRate = fps;
             _janganLoader?.SetStaticLoadDistance(drawDist);
+            _janganLoader?.SetShadowsEnabled(high);
+            if (_sunLight != null)
+            {
+                _sunLight.shadows = high ? LightShadows.Soft : LightShadows.None;
+                _sunLight.shadowStrength = high ? 0.48f : 0f;
+            }
             if (_vfx != null) _vfx.LowParticles = (GraphicsQuality == 0);
+            SyncFogToCull(drawDist);
+        }
+
+        private static void SyncFogToCull(float cullDist)
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = cullDist * 0.52f;
+            RenderSettings.fogEndDistance = cullDist * 0.94f;
         }
 
         // Gate-aware Auto-Walk waypoints for Jangan City walls (avoids walking straight into city walls)
@@ -4314,6 +4332,7 @@ namespace Elsaidy.Sro.World
             // Crisp daytime Silkroad sky (#5E7EA3), balanced sunlight, ambient & atmospheric horizon fog
             _mainCam.clearFlags = CameraClearFlags.SolidColor;
             _mainCam.backgroundColor = new Color(0.369f, 0.494f, 0.639f, 1f);
+            _mainCam.fieldOfView = 48f; // Classic Silkroad PC Camera FOV (preserves SphereCast 0.35f & minDistance 2.2f)
             _mainCam.nearClipPlane = 0.2f;
             _mainCam.farClipPlane = 600f;
             _mainCam.transform.position = new Vector3(0f, 10f, -16f);
@@ -4343,12 +4362,13 @@ namespace Elsaidy.Sro.World
             }
             else _fillLight = fillGoFound.GetComponent<Light>();
 
+            bool high = GraphicsQuality == 2;
+            if (_sunLight != null)
+            {
+                _sunLight.shadows = high ? LightShadows.Soft : LightShadows.None;
+                _sunLight.shadowStrength = high ? 0.48f : 0f;
+            }
             ApplyZoneLighting("jangan_province");
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.82f, 0.77f, 0.64f);
-            RenderSettings.fogStartDistance = 75f;
-            RenderSettings.fogEndDistance = 195f;
         }
 
         private void ApplyZoneLighting(string zoneId)
@@ -4375,6 +4395,8 @@ namespace Elsaidy.Sro.World
                 RenderSettings.ambientGroundColor = new Color(0.50f, 0.46f, 0.39f);
                 RenderSettings.fogColor = new Color(0.722f, 0.788f, 0.847f);            // #B8C9D8 matched to JG azure horizon
             }
+            float drawDist = GraphicsQuality == 0 ? 65f : GraphicsQuality == 1 ? 105f : 150f;
+            SyncFogToCull(drawDist);
             _vfx?.EnsureSilkroadSkyDome(_mainCam);
         }
 

@@ -1535,28 +1535,30 @@ namespace Elsaidy.Sro.UI
             }
             else if (_settingsTab == "graphics")
             {
-                AddSettingsRow("Low  (30 FPS • 65m cull • 50% FX)", _world.GraphicsQuality == 0 ? "ACTIVE" : "SELECT", 0.82f, 0.96f,
+                AddSettingsRow("Low  (30 FPS • 65m cull • 50% FX)", _world.GraphicsQuality == 0 ? "ACTIVE" : "SELECT", 0.855f, 0.975f,
                     () => _world.SetGraphicsQuality(0), _world.GraphicsQuality == 0);
-                AddSettingsRow("Medium  (60 FPS • 105m • Full FX)", _world.GraphicsQuality == 1 ? "ACTIVE" : "SELECT", 0.66f, 0.80f,
+                AddSettingsRow("Medium  (60 FPS • 105m • Full FX)", _world.GraphicsQuality == 1 ? "ACTIVE" : "SELECT", 0.715f, 0.835f,
                     () => _world.SetGraphicsQuality(1), _world.GraphicsQuality == 1);
-                AddSettingsRow("High  (60 FPS • 150m • Full FX)", _world.GraphicsQuality == 2 ? "ACTIVE" : "SELECT", 0.50f, 0.64f,
+                AddSettingsRow("High  (60 FPS • 150m • Shadows)", _world.GraphicsQuality == 2 ? "ACTIVE" : "SELECT", 0.575f, 0.695f,
                     () => _world.SetGraphicsQuality(2), _world.GraphicsQuality == 2);
                 int hpT = _world.AutoHpThreshold;
-                AddSettingsRow($"Auto-Pot HP ({(_world.AutoHpPotEnabled && hpT > 0 ? $"< {hpT}%" : "OFF")})", "CYCLE", 0.34f, 0.48f, () =>
+                AddSettingsRow($"Auto-Pot HP ({(_world.AutoHpPotEnabled && hpT > 0 ? $"< {hpT}%" : "OFF")})", "CYCLE", 0.435f, 0.555f, () =>
                 {
                     int next = (!_world.AutoHpPotEnabled || hpT <= 0) ? 50 : (hpT < 60 ? 70 : (hpT < 80 ? 85 : 0));
                     _world.SetMacroPotions(next > 0, next > 0 ? next : 70, _world.AutoMpPotEnabled, _world.AutoMpThreshold, _world.AutoUniPillEnabled, _world.AutoPetRecoveryEnabled);
                     RefreshSettingsModal();
                 }, _world.AutoHpPotEnabled && hpT > 0);
                 int mpT = _world.AutoMpThreshold;
-                AddSettingsRow($"Auto-Pot MP ({(_world.AutoMpPotEnabled && mpT > 0 ? $"< {mpT}%" : "OFF")})", "CYCLE", 0.18f, 0.32f, () =>
+                AddSettingsRow($"Auto-Pot MP ({(_world.AutoMpPotEnabled && mpT > 0 ? $"< {mpT}%" : "OFF")})", "CYCLE", 0.295f, 0.415f, () =>
                 {
                     int next = (!_world.AutoMpPotEnabled || mpT <= 0) ? 40 : (mpT < 50 ? 60 : (mpT < 70 ? 80 : 0));
                     _world.SetMacroPotions(_world.AutoHpPotEnabled, _world.AutoHpThreshold, next > 0, next > 0 ? next : 60, _world.AutoUniPillEnabled, _world.AutoPetRecoveryEnabled);
                     RefreshSettingsModal();
                 }, _world.AutoMpPotEnabled && mpT > 0);
-                AddSettingsRow("Hide Other Players' VFX (Anti-Lag)", _world.HideOtherPlayersVfx ? "ON" : "OFF", 0.02f, 0.16f,
+                AddSettingsRow("Hide Other Players' VFX (Anti-Lag)", _world.HideOtherPlayersVfx ? "ON" : "OFF", 0.155f, 0.275f,
                     () => { _world.SetHideOtherPlayersVfx(!_world.HideOtherPlayersVfx); RefreshSettingsModal(); }, _world.HideOtherPlayersVfx);
+                AddSettingsRow("Show My Name (Overhead)", _world.ShowMyName ? "ON" : "OFF", 0.015f, 0.135f,
+                    () => { _world.SetShowMyName(!_world.ShowMyName); RefreshSettingsModal(); }, _world.ShowMyName);
             }
             else if (_settingsTab == "packs")
             {

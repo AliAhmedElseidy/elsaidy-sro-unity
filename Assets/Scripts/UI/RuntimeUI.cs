@@ -1955,10 +1955,13 @@ namespace Elsaidy.Sro.UI
                 var root = new GameObject($"NP_{i}");
                 root.transform.SetParent(_worldUiLayer, false);
                 var rt = root.AddComponent<RectTransform>();
-                rt.sizeDelta = new Vector2(128f, 28f);
-                var lbl = CreateNormText(root.transform, string.Empty, 0f, 0.36f, 1f, 1f, 11, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 13);
+                rt.sizeDelta = new Vector2(196f, 52f);
+                var lbl = CreateNormText(root.transform, string.Empty, 0f, 0.28f, 1f, 1f, 12, Color.white, TextAnchor.LowerCenter, FontStyle.Bold, 8, 14);
+                lbl.supportRichText = true;
+                lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                lbl.verticalOverflow = VerticalWrapMode.Overflow;
                 SilkroadTheme.ApplyHudTextStyle(lbl, true);
-                var hpBg = CreateNormBox("HpBg", root.transform, 0.14f, 0.08f, 0.86f, 0.32f, Color.white);
+                var hpBg = CreateNormBox("HpBg", root.transform, 0.20f, 0.06f, 0.80f, 0.24f, Color.white);
                 var hpBgImg = hpBg.GetComponent<Image>(); hpBgImg.sprite = SilkroadTheme.GlossyBarTrackSprite; hpBgImg.type = Image.Type.Sliced;
                 var hpFill = CreateNormBox("Fill", hpBg.transform, 0.02f, 0.12f, 0.98f, 0.88f, SilkroadTheme.CrimsonHp).GetComponent<Image>();
                 hpFill.sprite = SilkroadTheme.GlossyBarSprite; hpFill.type = Image.Type.Sliced;
@@ -3783,49 +3786,84 @@ namespace Elsaidy.Sro.UI
             }
         }
 
+        private int PlaceNameplate(Camera cam, int npUsed, WorldEntity e, Vector3 self, bool isSelf)
+        {
+            if (npUsed >= _nameplates.Count || e == null || e.Dead || e.Kind == "ground_item") return npUsed;
+            float distSq = isSelf ? 0f : (e.Position - self).sqrMagnitude;
+            if (!isSelf && distSq > 42f * 42f) return npUsed;
+
+            bool isPlayer = e.Kind == "player";
+            string gName = !string.IsNullOrEmpty(e.GuildName)
+                ? e.GuildName
+                : (isSelf && _world.CurrentGuild != null ? _world.CurrentGuild.name : string.Empty);
+            string cape = (isSelf && !string.IsNullOrEmpty(_world.SelfCape) ? _world.SelfCape : (e.Cape ?? "none")).ToLowerInvariant();
+            bool hasCape = isPlayer && cape != "none" && !string.IsNullOrEmpty(cape);
+            bool hasGuild = isPlayer && !string.IsNullOrEmpty(gName);
+
+            // Lift smoothly so multi-line Guild / PvP Cape never overlaps the character's head
+            float lift = isPlayer ? (2.55f + (hasGuild ? 0.18f : 0f) + (hasCape ? 0.18f : 0f)) : 2.85f;
+            Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * lift);
+            if (sp.z <= 0.1f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_worldUiLayer, sp, null, out Vector2 lp)) return npUsed;
+
+            // Clamp floating nameplates away from BOTH top-left pmi_window AND top-right minimap/buttons
+            float nx = sp.x / Mathf.Max(1f, Screen.width);
+            float ny = sp.y / Mathf.Max(1f, Screen.height);
+            if (!isSelf && nx < 0.34f && ny > 0.72f) return npUsed;
+            if (!isSelf && nx > 0.75f && ny > 0.48f) return npUsed;
+
+            int slot = npUsed;
+            var np = _nameplates[slot];
+            np.Rt.anchoredPosition = lp;
+            float dist = isSelf ? 8f : Mathf.Sqrt(distSq);
+            float scale = Mathf.Clamp(1.08f - dist * 0.011f, 0.74f, 1.04f);
+            np.Rt.localScale = new Vector3(scale, scale, 1f);
+
+            string dispName = e.Name;
+            if (isPlayer)
+            {
+                string capeHex = cape == "red" ? "#FF4A4A" : cape == "blue" ? "#4DA6FF" : cape == "yellow" ? "#FFE044" : cape == "black" ? "#B8C0CE" : null;
+                string pvpLine = (hasCape && capeHex != null) ? $"<color={capeHex}>⚔ [PvP {cape.ToUpperInvariant()}]</color>\n" : string.Empty;
+                string guildLine = hasGuild ? $"<color=#FFD966><{gName}></color>\n" : string.Empty;
+                dispName = $"{pvpLine}{guildLine}<color=#FFFFFF>{e.Name}</color>";
+            }
+            else if ((e.Kind == "pet" || e.Kind == "gpet" || e.Kind == "cos") && !string.IsNullOrEmpty(e.GuildName))
+            {
+                dispName = $"{e.Name}\n<color=#b6c2d2><{e.GuildName}></color>";
+            }
+
+            if (_lastNameplateTexts[slot] != dispName)
+            {
+                _lastNameplateTexts[slot] = dispName;
+                np.Label.supportRichText = true;
+                np.Label.text = dispName;
+            }
+            np.Label.color = e.Kind == "npc" ? new Color(0.55f, 0.98f, 0.72f) : isPlayer ? Color.white : new Color(1f, 0.86f, 0.72f);
+            bool showHp = e.Kind == "monster" && e.MaxHp > 0;
+            np.HpBg.SetActive(showHp);
+            if (showHp) SetBarFill(np.HpFill, Mathf.Clamp01((float)e.Hp / Mathf.Max(1, e.MaxHp)));
+            np.Root.SetActive(true);
+            return npUsed + 1;
+        }
+
         private void UpdateNameplates()
         {
             Camera cam = _world != null ? _world.MainCamera : null;
             if (cam == null || _worldUiLayer == null) return;
             Vector3 self = _world.SelfPosition;
             int npUsed = 0;
+
+            // Run #46 Part 1: Render local player's overhead nameplate FIRST when ShowMyName is ON
+            if (_world.ShowMyName && _world.Entities.TryGetValue(_world.SelfEntityId, out var selfEntNp))
+            {
+                npUsed = PlaceNameplate(cam, npUsed, selfEntNp, self, true);
+            }
+
             foreach (var kv in _world.Entities)
             {
                 if (npUsed >= _nameplates.Count) break;
                 var e = kv.Value;
                 if (e == null || e.Dead || e.Id == _world.SelfEntityId || e.Kind == "ground_item") continue;
-                if ((e.Position - self).sqrMagnitude > 42f * 42f) continue;
-                Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * 2.9f);
-                if (sp.z <= 0.1f || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_worldUiLayer, sp, null, out Vector2 lp)) continue;
-                // Clamp floating nameplates away from BOTH top-left pmi_window AND top-right minimap/buttons
-                float nx = sp.x / Mathf.Max(1f, Screen.width);
-                float ny = sp.y / Mathf.Max(1f, Screen.height);
-                if (nx < 0.34f && ny > 0.72f) continue;
-                if (nx > 0.75f && ny > 0.48f) continue;
-                int slot = npUsed++;
-                var np = _nameplates[slot];
-                np.Rt.anchoredPosition = lp;
-                string dispName = e.Name;
-                if (e.Kind == "player")
-                {
-                    string capeHex = e.Cape == "red" ? "#FF4444" : e.Cape == "blue" ? "#4499FF" : e.Cape == "yellow" ? "#FFE044" : e.Cape == "black" ? "#B0B8C8" : null;
-                    string capeTag = capeHex != null ? $"<color={capeHex}>[{e.Cape.ToUpperInvariant()} CAPE]</color> " : string.Empty;
-                    string gTag = !string.IsNullOrEmpty(e.GuildName) ? $"<color=#FFD770>[{e.GuildName}]</color> " : string.Empty;
-                    dispName = $"{capeTag}{gTag}{e.Name}";
-                }
-                else if ((e.Kind == "pet" || e.Kind == "gpet" || e.Kind == "cos") && !string.IsNullOrEmpty(e.GuildName))
-                    dispName = $"{e.Name}\n<color=#b6c2d2><{e.GuildName}></color>";
-                if (_lastNameplateTexts[slot] != dispName)
-                {
-                    _lastNameplateTexts[slot] = dispName;
-                    np.Label.supportRichText = true;
-                    np.Label.text = dispName;
-                }
-                np.Label.color = e.Kind == "npc" ? new Color(0.55f, 0.98f, 0.72f) : e.Kind == "player" ? new Color(0.65f, 0.85f, 1f) : new Color(1f, 0.86f, 0.72f);
-                bool showHp = e.Kind == "monster" && e.MaxHp > 0;
-                np.HpBg.SetActive(showHp);
-                if (showHp) SetBarFill(np.HpFill, Mathf.Clamp01((float)e.Hp / Mathf.Max(1, e.MaxHp)));
-                np.Root.SetActive(true);
+                npUsed = PlaceNameplate(cam, npUsed, e, self, false);
             }
             for (int i = npUsed; i < _nameplates.Count; i++)
                 if (_nameplates[i].Root.activeSelf) _nameplates[i].Root.SetActive(false);

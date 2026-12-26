@@ -200,6 +200,7 @@ namespace Elsaidy.Sro.World
         public bool SelfHeroReady { get; private set; }
         public bool IsReconnecting { get; private set; }
         public bool HideOtherPlayersVfx { get; private set; }
+        public bool ShowMyName { get; private set; } = true;
         public string SelfRace { get; private set; } = "chinese";
         public string SelfGender { get; private set; } = "male";
         public string SelfStyle { get; private set; } = "chinaman_warrior";
@@ -1761,6 +1762,15 @@ namespace Elsaidy.Sro.World
             SfxEnabled = PlayerPrefs.GetInt("elsaidy_sfx_on", 1) != 0;
             GraphicsQuality = Mathf.Clamp(PlayerPrefs.GetInt("elsaidy_gfx_q", 1), 0, 2);
             HideOtherPlayersVfx = PlayerPrefs.GetInt("elsaidy_hide_other_vfx", 0) != 0;
+            ShowMyName = PlayerPrefs.GetInt("elsaidy_show_my_name", 1) != 0;
+        }
+
+        public void SetShowMyName(bool show)
+        {
+            ShowMyName = show;
+            PlayerPrefs.SetInt("elsaidy_show_my_name", show ? 1 : 0);
+            PlayerPrefs.Save();
+            OnWorldStateChanged?.Invoke();
         }
 
         public void SetHideOtherPlayersVfx(bool hide)

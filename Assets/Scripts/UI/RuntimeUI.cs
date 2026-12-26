@@ -383,7 +383,6 @@ namespace Elsaidy.Sro.UI
 
         // Bottom-left EXP + Bottom-right hotbar (4 pages x 8 slots persisted in PlayerPrefs)
         private Text _hudExpLabel;
-        private Image _hudExpFill;
         private Image _expBarBgImg;
         private readonly List<Image> _skillWheelRings = new List<Image>();
         private Text _hpPotQtyText;
@@ -1769,7 +1768,6 @@ namespace Elsaidy.Sro.UI
 
             // Legacy EXP bar removed per Run #38 (EXP% now renders in bottom-left boxless status line)
             _expBarBgImg = null;
-            _hudExpFill = null;
 
             BuildChatDrawer();
         }

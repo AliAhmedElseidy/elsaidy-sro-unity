@@ -761,22 +761,22 @@ namespace Elsaidy.Sro.World
 
         public static readonly MapPinDef[] DonwhangNpcPins =
         {
-            new MapPinDef("npc_wc_smith", "Blacksmith (DW)", 5364f, 3063f, "npc"),
-            new MapPinDef("npc_wc_armor", "Protector Shop (DW)", 5363f, 3015f, "npc"),
-            new MapPinDef("npc_wc_potion", "Potion Shop (DW)", 5274f, 3050f, "npc"),
-            new MapPinDef("npc_wc_accessory", "Accessory Shop (DW)", 5268f, 2991f, "npc"),
-            new MapPinDef("npc_wc_horse", "Stable Keeper (DW)", 5396f, 3128f, "npc"),
-            new MapPinDef("npc_wc_warehouse", "Storage Keeper (DW)", 5373f, 2985f, "npc"),
-            new MapPinDef("npc_wc_special", "Special Trader (DW)", 5243f, 3114f, "npc")
+            new MapPinDef("npc_wc_smith", "Blacksmith (DW)", "npc", 0, 5364f, 3063f),
+            new MapPinDef("npc_wc_armor", "Protector Shop (DW)", "npc", 0, 5363f, 3015f),
+            new MapPinDef("npc_wc_potion", "Potion Shop (DW)", "npc", 0, 5274f, 3050f),
+            new MapPinDef("npc_wc_accessory", "Accessory Shop (DW)", "npc", 0, 5268f, 2991f),
+            new MapPinDef("npc_wc_horse", "Stable Keeper (DW)", "npc", 0, 5396f, 3128f),
+            new MapPinDef("npc_wc_warehouse", "Storage Keeper (DW)", "npc", 0, 5373f, 2985f),
+            new MapPinDef("npc_wc_special", "Special Trader (DW)", "npc", 0, 5243f, 3114f)
         };
 
         public static readonly MapPinDef[] DonwhangMonsterPins =
         {
-            new MapPinDef("mob_devilbug", "Devil Bug", 7263f, 3221f, "monster", 22),
-            new MapPinDef("mob_earthghost", "Earth Ghost", 4800f, 3600f, "monster", 26),
-            new MapPinDef("mob_blackrobber", "Black Robber", 4250f, 2650f, "monster", 30),
-            new MapPinDef("mob_demonhorse", "Demon Horse", 3485f, 688f, "monster", 34),
-            new MapPinDef("mob_deserttrunkz", "Desert Trunk", 4082f, -136f, "monster", 36)
+            new MapPinDef("mob_devilbug", "Devil Bug", "monster", 22, 7263f, 3221f),
+            new MapPinDef("mob_earthghost", "Earth Ghost", "monster", 26, 4800f, 3600f),
+            new MapPinDef("mob_blackrobber", "Black Robber", "monster", 30, 4250f, 2650f),
+            new MapPinDef("mob_demonhorse", "Demon Horse", "monster", 34, 3485f, 688f),
+            new MapPinDef("mob_deserttrunkz", "Desert Trunk", "monster", 36, 4082f, -136f)
         };
 
         public static bool IsStorageNpcId(string npcId)

@@ -1093,7 +1093,7 @@ namespace Elsaidy.Sro.UI
             _zoneMapModal.transform.SetAsLastSibling();
             _mapZoom = 1f;
             _mapCenterUv = new Vector2(0.5f, 0.5f);
-            if (_world != null && string.Equals(_world.CurrentZoneId, "donwhang_province", StringComparison.OrdinalIgnoreCase))
+            if (_world != null && string.Equals(_world.ZoneId, "donwhang_province", StringComparison.OrdinalIgnoreCase))
                 _mapTab = "donwhang";
             else
                 _mapTab = "monsters";

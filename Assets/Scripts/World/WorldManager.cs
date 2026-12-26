@@ -1104,7 +1104,7 @@ namespace Elsaidy.Sro.World
             {
                 if (target == null || target.Dead || target.Hp <= 0 || (target.Kind != "monster" && !IsHostilePlayer(target)))
                 {
-                    target = TargetNearestHostile(25f);
+                    target = TargetNearestHostile(30f);
                 }
                 if (target == null || target.Dead || target.Hp <= 0)
                 {
@@ -1664,7 +1664,13 @@ namespace Elsaidy.Sro.World
 
         private void HandleSysNotice(SysNoticeDto dto)
         {
-            if (dto == null || string.IsNullOrEmpty(dto.key)) return;
+            if (dto == null) return;
+            if (string.IsNullOrEmpty(dto.key))
+            {
+                if (!string.IsNullOrEmpty(dto.text))
+                    OnStatusMessage?.Invoke(dto.text);
+                return;
+            }
             var p = dto.@params;
             switch (dto.key)
             {
@@ -2658,7 +2664,7 @@ namespace Elsaidy.Sro.World
             return c1 != "none" && c2 != "none" && c1 != c2;
         }
 
-        public WorldEntity TargetNearestHostile(float maxRange = 25f)
+        public WorldEntity TargetNearestHostile(float maxRange = 30f)
         {
             if (!InWorld) return null;
             WorldEntity best = null;
@@ -2667,9 +2673,13 @@ namespace Elsaidy.Sro.World
             {
                 var e = kv.Value;
                 if (e == null || e.Dead || e.Id == SelfEntityId) continue;
+                if (e.MaxHp > 0 && e.Hp <= 0) continue;
+                if (e.Root != null && !e.Root.activeInHierarchy) continue;
                 if (e.Kind != "monster" && !IsHostilePlayer(e)) continue;
-                float dSq = (e.Position - SelfPosition).sqrMagnitude;
-                if (dSq < bestSq) { bestSq = dSq; best = e; }
+                float dx = e.Position.x - SelfPosition.x;
+                float dz = e.Position.z - SelfPosition.z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq <= bestSq) { bestSq = dSq; best = e; }
             }
             if (best != null)
             {
@@ -2716,23 +2726,54 @@ namespace Elsaidy.Sro.World
             if (ent.CapeAuraGo != null) { Destroy(ent.CapeAuraGo); ent.CapeAuraGo = null; }
             string c = (ent.Cape ?? "none").ToLowerInvariant();
             if (c == "none" || string.IsNullOrEmpty(c)) return;
-            Color col = c == "red" ? new Color(1f, 0.22f, 0.22f, 0.50f)
-                : c == "blue" ? new Color(0.24f, 0.58f, 1f, 0.50f)
-                : c == "yellow" ? new Color(1f, 0.86f, 0.22f, 0.50f)
-                : new Color(0.28f, 0.28f, 0.34f, 0.58f);
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = "CapeAura";
+
+            // Run #44 Fix 2 (41197.mp4): Subtle hollow colored ring (alpha 0.35), NEVER a solid white disc!
+            Color col = c == "red" ? new Color(0.95f, 0.16f, 0.16f, 0.35f)
+                : c == "blue" ? new Color(0.18f, 0.50f, 1.00f, 0.35f)
+                : c == "yellow" ? new Color(1.00f, 0.84f, 0.14f, 0.35f)
+                : new Color(0.16f, 0.16f, 0.22f, 0.42f);
+
+            var go = new GameObject("CapeAura");
             go.transform.SetParent(ent.Root.transform, false);
-            go.transform.localPosition = new Vector3(0f, 0.14f, 0f);
-            go.transform.localScale = new Vector3(1.1f, 0.04f, 1.1f);
-            var colC = go.GetComponent<Collider>(); if (colC != null) Destroy(colC);
-            var mr = go.GetComponent<MeshRenderer>();
-            mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
-            var mat = new Material(Shader.Find("Mobile/Particles/Additive") ?? Shader.Find("Sprites/Default"));
+            go.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetSharedCapeRingMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var shader = Shader.Find("Mobile/Particles/Alpha Blended") ?? Shader.Find("Sprites/Default");
+            var mat = new Material(shader);
             if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", col);
             if (mat.HasProperty("_Color")) mat.color = col;
             mr.material = mat;
             ent.CapeAuraGo = go;
+        }
+
+        private static Mesh _sharedCapeRingMesh;
+        private static Mesh GetSharedCapeRingMesh()
+        {
+            if (_sharedCapeRingMesh != null) return _sharedCapeRingMesh;
+            const int segs = 36;
+            const float innerR = 0.58f;
+            const float outerR = 0.78f;
+            var verts = new Vector3[segs * 2];
+            var tris = new int[segs * 6];
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+                verts[i * 2] = new Vector3(cs * innerR, 0f, sn * innerR);
+                verts[i * 2 + 1] = new Vector3(cs * outerR, 0f, sn * outerR);
+                int ni = ((i + 1) % segs) * 2;
+                int t = i * 6;
+                tris[t] = i * 2; tris[t + 1] = i * 2 + 1; tris[t + 2] = ni + 1;
+                tris[t + 3] = i * 2; tris[t + 4] = ni + 1; tris[t + 5] = ni;
+            }
+            _sharedCapeRingMesh = new Mesh { name = "CapeAuraRing" };
+            _sharedCapeRingMesh.vertices = verts;
+            _sharedCapeRingMesh.triangles = tris;
+            _sharedCapeRingMesh.RecalculateNormals();
+            return _sharedCapeRingMesh;
         }
 
         private void HandleDuelIncoming(DuelIncomingDto dto) { OnDuelInviteReceived?.Invoke(dto); }
@@ -3196,13 +3237,15 @@ namespace Elsaidy.Sro.World
         private void HandleServerError(ErrDto dto)
         {
             if (dto == null) return;
-            if (AutoHuntEnabled && (dto.code == "ERR_NOT_FOUND" || dto.code == "ERR_COOLDOWN"))
+            if (dto.code == "ERR_COOLDOWN" || dto.code == "ERR_BUSY")
             {
-                if (dto.code == "ERR_NOT_FOUND")
-                {
-                    SelectedTargetId = 0;
-                    _pendingCastGroup = null;
-                }
+                // Run #44 Fix 5 (41197.mp4): Suppress repetitive "Please wait" / cooldown toast spam during normal taps!
+                return;
+            }
+            if (AutoHuntEnabled && dto.code == "ERR_NOT_FOUND")
+            {
+                SelectedTargetId = 0;
+                _pendingCastGroup = null;
                 return;
             }
             if (dto.code == "ERR_RANGE")
@@ -3224,15 +3267,27 @@ namespace Elsaidy.Sro.World
                 OnStatusMessage?.Invoke("Session expired — please reconnect.");
                 return;
             }
-            OnStatusMessage?.Invoke(FormatServerErrorToast(dto.code));
+            OnStatusMessage?.Invoke(FormatServerErrorToast(dto.code, dto.key));
         }
 
-        private static string FormatServerErrorToast(string code)
+        private static string FormatServerErrorToast(string code, string key = null)
         {
+            if (!string.IsNullOrEmpty(key))
+            {
+                switch (key)
+                {
+                    case "err.skill.requires_downed": return "Target must be knocked down first";
+                    case "err.skill.requires_shield": return "Equip a shield first";
+                    case "err.skill.shield_broken": return "Your shield is broken";
+                    case "err.skill.weapon_broken": return "Your weapon is broken";
+                    case "err.profession.tool_no_combat": return "Unequip gathering tool first";
+                }
+            }
             if (string.IsNullOrEmpty(code)) return "Action unavailable right now.";
             switch (code)
             {
-                case "ERR_VALIDATION": return "Equip required weapon or shield first";
+                case "ERR_VALIDATION": return "Action requirements not met";
+                case "ERR_REQ_WEAPON": return "Equip required weapon or shield first";
                 case "ERR_NO_GOLD": return "Not enough Gold";
                 case "ERR_NO_JADE": return "Not enough Silk";
                 case "ERR_BAG_FULL": return "Inventory bag is full";

@@ -1740,9 +1740,9 @@ namespace Elsaidy.Sro.UI
             _zerkBtnText = CreateNormText(zerkGo.transform, "0/5", 0.10f, 0.14f, 0.90f, 0.86f, 8, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
             SilkroadTheme.ApplyHudTextStyle(_zerkBtnText, true);
 
-            // Run #42: Compact Target Assist button near attack cluster (nearest hostile mob or PvP player within 25m)
+            // Run #44 Fix 3 (41197.mp4): Target Assist button locks onto nearest hostile mob or PvP player within 30m
             CreateVividCircleButton(_staticHudRoot, "BtnTargetAssist", "TGT", 0.880f, 0.412f, 0.934f, 0.506f,
-                "ui/sro_menu/menu_npc.png", () => _world.TargetNearestHostile(25f), true, 8, out _, out _, true);
+                "ui/sro_menu/menu_npc.png", () => _world.TargetNearestHostile(30f), true, 8, out _, out _, true);
 
             // Big circular crossed-swords Basic Attack button in bottom-right corner
             var atkBtn = CreateVividCircleButton(_staticHudRoot, "AttackButton", "ATK", 0.868f, 0.024f, 0.980f, 0.194f,
@@ -3768,8 +3768,8 @@ namespace Elsaidy.Sro.UI
                 string dispName = e.Name;
                 if (e.Kind == "player")
                 {
-                    string capeHex = e.Cape == "red" ? "#FF4444" : e.Cape == "blue" ? "#4499FF" : e.Cape == "yellow" ? "#FFE044" : e.Cape == "black" ? "#A8B0C0" : null;
-                    string capeTag = capeHex != null ? $"<color={capeHex}>[{e.Cape.ToUpperInvariant()}]</color> " : string.Empty;
+                    string capeHex = e.Cape == "red" ? "#FF4444" : e.Cape == "blue" ? "#4499FF" : e.Cape == "yellow" ? "#FFE044" : e.Cape == "black" ? "#B0B8C8" : null;
+                    string capeTag = capeHex != null ? $"<color={capeHex}>[{e.Cape.ToUpperInvariant()} CAPE]</color> " : string.Empty;
                     string gTag = !string.IsNullOrEmpty(e.GuildName) ? $"<color=#FFD770>[{e.GuildName}]</color> " : string.Empty;
                     dispName = $"{capeTag}{gTag}{e.Name}";
                 }

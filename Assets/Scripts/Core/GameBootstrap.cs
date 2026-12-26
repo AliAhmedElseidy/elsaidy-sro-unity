@@ -53,6 +53,14 @@ namespace Elsaidy.Sro.Core
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
 
+            // Run #44 Fix 1 (41194.jpg): Set sky-blue camera clear BEFORE patching starts so Dragon Statue sky is never solid white.
+            var bootCam = Camera.main;
+            if (bootCam != null)
+            {
+                bootCam.clearFlags = CameraClearFlags.SolidColor;
+                bootCam.backgroundColor = new Color(0.37f, 0.49f, 0.64f, 1f);
+            }
+
             try { EnsureEventSystem(); }
             catch (System.Exception ex) { Debug.LogError($"[GameBootstrap] EventSystem init failed: {ex.Message}"); }
 

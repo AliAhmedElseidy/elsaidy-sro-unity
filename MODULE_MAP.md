@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #43** (`2026-12-26`)
+> Last updated: **Run #44 — Open Beta v1.0 Launch Ready** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -60,7 +60,8 @@
 | **5×4 Menu, Macro, Settings, NPC** | `Assets/Scripts/UI/RuntimeSromPanels.cs`, `RuntimeModals.cs` | `ui/sro_menu/*`, `v32_ico_*`, `v36_*` | Central launcher for all modals | **LOCKED** |
 | **2-Side 4×8 Storage, Pets, Uniques, Death** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | Dual `4×8` icon grids (Bag\|Storage), drag deposit/withdraw/reorder, `+1M`/`-1M`/`ALL IN` Gold bar | Live server WS handlers | **LOCKED** |
 | **Guild, Party HUD, Trade, Stall, Quests** | `Assets/Scripts/UI/RuntimeSocialModals.cs` | `v32_ico_*`, `v35_stall_*`, `data/quests_catalog_all.json` | Left-edge Party HP/MP strip strictly below Hero+Pet | **LOCKED** |
-| **Player Actions, Inspect, PvP Cape & 1v1 Duel** | `Assets/Scripts/UI/RuntimePvpModals.cs`, server `sistem_pvp.js` | `ui/sro_pvp/frpvp_*.png`, `data/vsro_runtime_data_v42.json` (`542` skills / `22` potions from `SRO_VT_SHARD`) | `[EXG][TRACE][PARTY][PM][INSPECT][DUEL]`, registers `"cape"` via `RegisterActionBarHook` | **LOCKED** |
+| **Player Actions, Inspect, PvP Cape & 1v1 Duel** | `Assets/Scripts/UI/RuntimePvpModals.cs`, `WorldManager.cs`, server `sistem_pvp.js` | `ui/sro_pvp/frpvp_*.png`, `data/vsro_runtime_data_v42.json`; hollow `0.35` alpha Cape ring + `[COLOR CAPE]` badge | `[EXG][TRACE][PARTY][PM][INSPECT][DUEL]`, registers `"cape"` via `RegisterActionBarHook` | **LOCKED** |
+| **Open Beta v1.0 Launch Suite (Run #44)** | `GameBootstrap.cs`, `WorldManager.cs`, `RuntimeUI.cs`, `SroWsClient.cs`, server `routes_auth.js`, `sistem_beceri.js`, `sistem_dirilis-unique.js`, `/download` | Sky `#5E7EA3` clear in `Awake()`, `30m` XZ Target Assist, quiet `ERR_COOLDOWN`/`ERR_BUSY`, `err.skill.requires_downed` toast + Bicheon sword/blade guard, Starter Pack (`50k` Gold, `200 HP/MP`, `10 Reverse`), Unique Gold+Silk rewards, bilingual `/download` page | `https://hag.elsaidy.org/download` | **LOCKED** |
 
 ---
 

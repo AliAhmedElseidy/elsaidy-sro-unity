@@ -1,6 +1,18 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #43** (`2026-12-26`)
+> Last updated: **Run #44 — Open Beta v1.0 Launch Ready** (`2026-12-26`)
+>
+> **Run #44 Summary (Open Beta v1.0 Launch Ready — 5 Live-Video Fixes, Starter Pack, Unique Rewards & Official `/download` Page):**
+> - **5 Live Polish Fixes (`41197.mp4` & `41194.jpg`):**
+>   1. `GameBootstrap.cs`: Forces `Camera.main.clearFlags = SolidColor` + sky-blue `#5E7EA3` in `Awake()` BEFORE patching starts (zero white sky behind Dragon Statue).
+>   2. `WorldManager.cs` & `RuntimeUI.cs`: Replaced solid white Cape cylinder with procedural hollow 36-segment colored ring mesh (`alpha 0.35`, `Mobile/Particles/Alpha Blended`) + `[RED CAPE]` / `[BLUE CAPE]` / `[YELLOW CAPE]` / `[BLACK CAPE]` nameplate badge.
+>   3. `WorldManager.cs` & `RuntimeUI.cs`: Upgraded `TargetNearestHostile` to `30m` horizontal XZ distance checking live active entities (`!Dead && Hp > 0`).
+>   4. `sistem_beceri.js` & `WorldManager.cs`: Explicit Bicheon `sword`/`blade` allowance + `SysNoticeDto.text`/`display` + `HandleServerError` now parses `dto.key` (`err.skill.requires_downed` → `"Target must be knocked down first"` instead of misleading weapon error!).
+>   5. `WorldManager.cs`: Quietly suppresses repetitive `ERR_COOLDOWN` / `ERR_BUSY` toast spam during normal taps.
+> - **Open Beta v1.0 Server & Launch Experience (`.bak_v44` backups, `pm2 sro-mobile` `SQL -> bagli`, `0` errors):**
+>   - `routes_auth.js`: Every new character spawns in `jangan_province` with **`50,000` Gold**, **`200` HP Potions** (`hp_potion_02`), **`200` MP Potions** (`mp_potion_02`), **`10` Reverse Return Scrolls**, plus starter weapon, shield & 8-piece armor.
+>   - `sistem_dirilis-unique.js`: Tiger Girl (`mob_tigerwoman`, Jangan) & Uruchi (`mob_uruchi`, Donwhang) live with announcements & **Gold + Silk killer rewards** (`+100k Gold / +10 Silk` TG, `+250k Gold / +20 Silk` Uruchi; live timers wired to Unity `UNIQUES` modal).
+>   - **Official Bilingual Download Page**: [`https://hag.elsaidy.org/download`](https://hag.elsaidy.org/download) (`/opt/sro-mobile/app/client/download/index.html` + Nginx `location ~* ^/download/?$`, `.bak_v44` backup, `app-version.json` live version readout, direct `Elsaidy.apk` link, Arabic RTL + English LTR 3-step install guide).
 >
 > **Run #43 Summary (`packs.json` v21 — Complete Authentic Silkroad `Media/resinfo` & `Media/interface` UI Engine + `RESINFO_BINDING_MAP.md`):**
 > - **Exhaustive Parse & CDN Pack `vsro_resinfo_ui_v43_r2.zip`** (`required: true`, `stamp: vsro_resinfo_ui_v43.done`, `110` files, **`661,120` B / `645.6 KB`**, `CRC=PASS`, `HTTP/2 200 immutable`; built via `/opt/sro-mobile/tools/build_v43_resinfo_ui.py`):
@@ -51,6 +63,7 @@
 > | Anti-Regression Verifier (`verify_unity_all.py`) | `/opt/sro-mobile/tools/verify_unity_all.py` | **LOCKED** |
 > | `SRO_VT_SHARD` Bridge, 60 FPS, Regen/Auto-Pot, Player Actions, Cape & Duel | `RuntimePvpModals.cs`, `WorldManager.cs`, `VfxManager.cs`, `SroWsClient.cs`, server `sistem_pvp.js` | **LOCKED** |
 > | Complete ResInfo & Entry-to-Endgame UI Engine + `RESINFO_BINDING_MAP.md` | `ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`, `vsro_resinfo_ui_v43_r2.zip` | **LOCKED** |
+> | Open Beta v1.0 Launch Ready (5 Fixes, Starter Pack, Unique Rewards, `/download`) | `GameBootstrap.cs`, `WorldManager.cs`, `RuntimeUI.cs`, `SroWsClient.cs`, server `routes_auth.js`, `sistem_beceri.js`, `sistem_dirilis-unique.js` | **LOCKED** |
 >
 >
 > **Run #40 Summary (`packs.json` v17 — Zero-Filter Media + Particles Copy-Paste, 4 Live `40947.mp4` Fixes & AAA Polish):**

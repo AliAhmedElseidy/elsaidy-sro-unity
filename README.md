@@ -1,5 +1,10 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #44 — Open Beta v1.0 Launch Ready**
+  - **5 Live Fixes (`41197.mp4` & `41194.jpg`)**: Sky-blue `#5E7EA3` clear in `GameBootstrap.Awake()`, hollow `0.35` alpha PvP Cape ring + `[COLOR CAPE]` badge, `30m` XZ Target Assist, Bicheon sword/blade guard + accurate `err.skill.requires_downed` toast, quiet `ERR_COOLDOWN`/`ERR_BUSY` suppression
+  - **Open Beta Server (`routes_auth.js`, `sistem_beceri.js`, `sistem_dirilis-unique.js`)**: New characters spawn in Jangan w/ Starter Pack (`50,000 Gold`, `200 HP/MP pots`, `10 Reverse Return Scrolls`, starter gear); Tiger Girl & Uruchi live w/ server-wide notices + Gold/Silk killer rewards
+  - **Official APK Download Page**: Bilingual AR/EN mobile-first page at [`https://hag.elsaidy.org/download`](https://hag.elsaidy.org/download) reading live `app-version.json`
+
 - [x] **Run #43 — Complete Authentic Silkroad `Media/resinfo` & `Media/interface` UI Engine (`packs.json` v21)**
   - **CDN Pack `vsro_resinfo_ui_v43_r2.zip`** (`required: true`, `110` files, `645.6 KB`, `CRC=PASS`, `HTTP/2 200 immutable`): parsed all `247` `Media/resinfo/*.txt` files (`407` unique `.ddj` refs, `397` PNGs), packed `109` crisp zero-copyright 9-sliced PNGs + `data/resinfo_skin_manifest_v43.json` across `23` screens
   - **Unity Engine (`ResInfoSkinLoader.cs`, `SilkroadTheme.cs`, `RuntimeUI.cs`)**: Entry-to-endgame 9-slice skinning (Login, Char Select, Char Create, Loading bar, Minimap bezel, Player/Target HUD, Action Bar, Chat, all in-game modals) with Dark Obsidian fallback & zero `Mask`/`LayoutGroup`/`ScrollRect`

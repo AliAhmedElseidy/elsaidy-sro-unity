@@ -369,6 +369,8 @@ namespace Elsaidy.Sro.Net
     public class SysNoticeDto
     {
         public string key;
+        public string text;
+        public string display;
         public SysNoticeParamsDto @params;
     }
 

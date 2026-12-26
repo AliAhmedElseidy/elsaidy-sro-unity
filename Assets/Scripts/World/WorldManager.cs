@@ -345,6 +345,10 @@ namespace Elsaidy.Sro.World
         public string ReturnKind { get; private set; } = "return";
         public float ReturnEndUnscaledTime { get; private set; }
         public float ReturnDurationSec { get; private set; } = 1f;
+        public bool HasLastRecall { get; private set; }
+        public Vector3 LastRecallPos { get; private set; }
+        public bool HasLastDeath { get; private set; }
+        public Vector3 LastDeathPos { get; private set; }
 
         public ReviveOfferDto PendingReviveOffer { get; private set; }
 
@@ -387,6 +391,8 @@ namespace Elsaidy.Sro.World
             if (_janganLoader != null)
             {
                 _janganLoader.OnFirstTerrainReady += HandleFirstTerrainReady;
+                _janganLoader.OnCenterChunkReady += HandleCenterChunkReady;
+                _janganLoader.OnWalkableStaticsSpawned += HandleWalkableStaticsSpawned;
             }
 
             _ws.OnZoneInit += HandleZoneInit;
@@ -468,46 +474,52 @@ namespace Elsaidy.Sro.World
             OnWorldStateChanged?.Invoke();
         }
 
-        private static readonly RaycastHit[] _groundHits = new RaycastHit[16];
+        private void HandleCenterChunkReady()
+        {
+            ResnapAllEntitiesToGround();
+        }
+
+        private void HandleWalkableStaticsSpawned()
+        {
+            ResnapAllEntitiesToGround();
+        }
 
         private float ResolveGroundY(float x, float z, float refY)
         {
-            float terrainY = (_janganLoader != null && _janganLoader.HasHeights)
-                ? _janganLoader.SampleHeight(x, z)
-                : refY;
-
-            // Cast downward against walkable architectural MeshColliders (Jangan stairs, bridges, plazas, gates)
-            // taking the highest valid walkable surface within step-up range of refY so players never sink under steps!
-            float bestY = terrainY;
-            float rayStart = Mathf.Max(terrainY, refY) + 2.2f;
-            float stepLimit = Mathf.Max(terrainY, refY) + 1.8f;
-            int count = Physics.RaycastNonAlloc(new Vector3(x, rayStart, z), Vector3.down, _groundHits, 6.5f);
-            for (int i = 0; i < count; i++)
-            {
-                var col = _groundHits[i].collider;
-                if (col == null) continue;
-                if (col.GetComponent<WalkableSurface>() == null) continue;
-                float hitY = _groundHits[i].point.y;
-                if (hitY <= stepLimit && hitY > bestY)
-                    bestY = hitY;
-            }
-            return bestY;
+            if (_janganLoader != null)
+                return _janganLoader.SnapToGroundSurface(new Vector3(x, refY, z), refY);
+            return refY;
         }
 
-        private void SnapEntitiesToTerrain()
+        public void ResnapAllEntitiesToGround()
         {
-            if (_janganLoader == null || !_janganLoader.HasHeights) return;
+            if (_janganLoader == null) return;
             foreach (var kv in _entities)
             {
                 var e = kv.Value;
                 if (e == null) continue;
-                float groundY = _janganLoader.SampleHeight(e.Position.x, e.Position.z);
+                float groundY = _janganLoader.SnapToGroundSurface(e.Position, e.Position.y);
                 e.Position = new Vector3(e.Position.x, groundY, e.Position.z);
                 if (e.Root != null)
                     e.Root.transform.position = e.Position;
                 if (e.Id == SelfEntityId)
                     SelfPosition = e.Position;
             }
+            if (_lobbyHeroRoot != null)
+            {
+                float gy = _janganLoader.SnapToGroundSurface(LobbyPlazaAnchor, LobbyPlazaAnchor.y);
+                _lobbyHeroRoot.transform.position = new Vector3(LobbyPlazaAnchor.x, gy, LobbyPlazaAnchor.z);
+            }
+            if (_mountVisualRoot != null && InWorld)
+            {
+                float my = _janganLoader.SnapToGroundSurface(SelfPosition, SelfPosition.y);
+                _mountVisualRoot.transform.position = new Vector3(_mountVisualRoot.transform.position.x, my, _mountVisualRoot.transform.position.z);
+            }
+        }
+
+        private void SnapEntitiesToTerrain()
+        {
+            ResnapAllEntitiesToGround();
         }
 
         private void SnapCameraToTarget()
@@ -521,6 +533,12 @@ namespace Elsaidy.Sro.World
 
         private void OnDestroy()
         {
+            if (_janganLoader != null)
+            {
+                _janganLoader.OnFirstTerrainReady -= HandleFirstTerrainReady;
+                _janganLoader.OnCenterChunkReady -= HandleCenterChunkReady;
+                _janganLoader.OnWalkableStaticsSpawned -= HandleWalkableStaticsSpawned;
+            }
             if (_ws != null)
             {
                 _ws.OnZoneInit -= HandleZoneInit;
@@ -1311,6 +1329,41 @@ namespace Elsaidy.Sro.World
             _ws.SendBankWithdrawItem(ActiveBankNpcId, bankSlot, qty);
         }
 
+        public void BankMoveItem(int fromSlot, int toSlot)
+        {
+            if (_ws == null || !_ws.IsConnected || fromSlot == toSlot || fromSlot < 0 || toSlot < 0) return;
+            _ws.SendBankMoveItem(ActiveBankNpcId, fromSlot, toSlot);
+        }
+
+        public bool MoveBagSlot(int fromSlot, int toSlot)
+        {
+            if (!InWorld || _ws == null || !_ws.IsConnected || fromSlot == toSlot || fromSlot < 0 || toSlot < 0) return false;
+            _ws.SendInvMove("bag", fromSlot, "bag", toSlot);
+            return true;
+        }
+
+        public bool TryReverseTeleport(string presetId, string label)
+        {
+            if (!InWorld || _ws == null || !_ws.IsConnected)
+            {
+                OnStatusMessage?.Invoke("Not connected");
+                return false;
+            }
+            int scrolls = GetPotionCount("reverse") + GetPotionCount("return");
+            if (scrolls <= 0)
+            {
+                OnStatusMessage?.Invoke("No Reverse Return Scroll in bag");
+                return false;
+            }
+            _sfx?.PlayReturnCast();
+            if (presetId == "return_town" || string.IsNullOrEmpty(presetId))
+                _ws.SendReturnStart();
+            else
+                _ws.SendTactionTeleport(presetId);
+            OnStatusMessage?.Invoke($"Reverse teleporting to {label}...");
+            return true;
+        }
+
         public void BankDepositGold(long amount)
         {
             if (_ws == null || !_ws.IsConnected || amount <= 0) return;
@@ -1446,6 +1499,11 @@ namespace Elsaidy.Sro.World
         {
             ReturnActive = true;
             ReturnKind = !string.IsNullOrEmpty(dto?.kind) ? dto.kind : "return";
+            if (ReturnKind == "return" && InWorld)
+            {
+                HasLastRecall = true;
+                LastRecallPos = SelfPosition;
+            }
             ReturnDurationSec = Mathf.Max(0.5f, (dto?.durationMs ?? 5000f) / 1000f);
             ReturnEndUnscaledTime = Time.unscaledTime + ReturnDurationSec;
             if (_entities.TryGetValue(SelfEntityId, out var selfEnt))
@@ -2834,6 +2892,8 @@ namespace Elsaidy.Sro.World
             {
                 SelfDead = true;
                 SelfHp = 0;
+                HasLastDeath = true;
+                LastDeathPos = SelfPosition;
                 OnStatusMessage?.Invoke("You have died.");
             }
             else

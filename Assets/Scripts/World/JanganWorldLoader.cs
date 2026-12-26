@@ -240,6 +240,8 @@ namespace Elsaidy.Sro.World
         public event Action<bool, float, string> OnLoadingProgress;
         public event Action OnFirstTerrainReady;
         public event Action OnCenterChunkReady;
+        public event Action OnWalkableStaticsSpawned;
+        private bool _walkableSpawnDirty;
 
         public void SetStaticLoadDistance(float loadRadius)
         {
@@ -268,6 +270,56 @@ namespace Elsaidy.Sro.World
                 }
                 _loadingStaticIndices.Remove(req.Index);
             }
+            if (_walkableSpawnDirty)
+            {
+                _walkableSpawnDirty = false;
+                OnWalkableStaticsSpawned?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// Permanent unified Ground-Snap helper (Run #38B).
+        /// Raycasts downward from (pos.x, pos.y + 40f, pos.z) across WalkableSurface static plaza/bridge/stairs
+        /// and Terrain_* colliders, picking the highest valid upward-facing walkable surface Y so elevated
+        /// Jangan stone plaza floors always win over raw dirt terrain underneath (while skipping tall roofs).
+        /// </summary>
+        public float SnapToGroundSurface(Vector3 pos, float fallbackY)
+        {
+            float terrainY = _hasHeights ? SampleHeight(pos.x, pos.z) : fallbackY;
+            float bestY = terrainY;
+            bool foundWalkable = false;
+            float maxWalkableY = Mathf.Max(terrainY, pos.y) + 12f;
+            float minWalkableY = _hasHeights ? (terrainY - 2f) : (pos.y - 60f);
+
+            var hits = Physics.RaycastAll(new Vector3(pos.x, pos.y + 40f, pos.z), Vector3.down, 120f);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                var col = h.collider;
+                if (col == null) continue;
+                if (h.normal.y < 0.45f) continue;
+
+                bool isStaticFloor = col.GetComponent<WalkableSurface>() != null;
+                bool isTerrainChunk = !isStaticFloor && col.gameObject.name.StartsWith("Terrain_", StringComparison.Ordinal);
+                if (!isStaticFloor && !isTerrainChunk) continue;
+
+                float hy = h.point.y;
+                if (hy < minWalkableY || hy > maxWalkableY) continue;
+
+                if (isStaticFloor)
+                {
+                    if (!foundWalkable || hy > bestY)
+                    {
+                        bestY = hy;
+                        foundWalkable = true;
+                    }
+                }
+                else if (!foundWalkable && hy > bestY)
+                {
+                    bestY = hy;
+                }
+            }
+            return bestY;
         }
 
         private async Task WaitForDecodeSlotAsync()
@@ -1074,6 +1126,7 @@ namespace Elsaidy.Sro.World
             if (!CenterChunkReady && _isLoaded)
             {
                 CenterChunkReady = true;
+                if (_walkableSpawnDirty) { _walkableSpawnDirty = false; OnWalkableStaticsSpawned?.Invoke(); }
                 OnCenterChunkReady?.Invoke();
             }
         }
@@ -1345,6 +1398,7 @@ namespace Elsaidy.Sro.World
                     var mc = mf.gameObject.AddComponent<MeshCollider>();
                     mc.sharedMesh = mf.sharedMesh;
                     mf.gameObject.AddComponent<WalkableSurface>();
+                    _walkableSpawnDirty = true;
                 }
             }
             go.SetActive(true);

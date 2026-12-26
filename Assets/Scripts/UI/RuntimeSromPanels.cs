@@ -8,21 +8,121 @@ using UnityEngine.UI;
 
 namespace Elsaidy.Sro.UI
 {
-    public class MapSurfaceClickHandler : MonoBehaviour, IPointerClickHandler
+    public class MapSurfaceClickHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
     {
         public RectTransform MapRect;
         public Action<Vector2> OnNormalizedClick;
+        public Action<Vector2> OnPanDeltaNorm;
+        public Action<float, Vector2> OnPinchZoom;
+        public Action OnGestureEnd;
 
-        public void OnPointerClick(PointerEventData eventData)
+        private readonly Dictionary<int, Vector2> _pointers = new Dictionary<int, Vector2>();
+        private Vector2 _downPos;
+        private bool _dragged;
+        private float _prevPinchDist;
+        private const float TapThresholdPx = 14f;
+
+        public void OnPointerDown(PointerEventData eventData)
         {
-            if (MapRect == null || OnNormalizedClick == null) return;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(MapRect, eventData.position, eventData.pressEventCamera, out Vector2 lp))
+            _pointers[eventData.pointerId] = eventData.position;
+            if (_pointers.Count == 1)
+            {
+                _downPos = eventData.position;
+                _dragged = false;
+                _prevPinchDist = 0f;
+            }
+            else if (_pointers.Count >= 2)
+            {
+                _dragged = true;
+                _prevPinchDist = MeasureTwoFingerDist();
+            }
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!_pointers.ContainsKey(eventData.pointerId))
+                _pointers[eventData.pointerId] = eventData.position;
+            else
+                _pointers[eventData.pointerId] = eventData.position;
+
+            if (_pointers.Count >= 2)
+            {
+                _dragged = true;
+                float dist = MeasureTwoFingerDist();
+                if (_prevPinchDist > 12f && dist > 12f && OnPinchZoom != null)
+                {
+                    float factor = dist / _prevPinchDist;
+                    Vector2 mid = MeasureTwoFingerMid();
+                    OnPinchZoom.Invoke(factor, ScreenToNorm(mid));
+                }
+                _prevPinchDist = dist;
                 return;
+            }
+
+            if (!_dragged && (eventData.position - _downPos).magnitude >= TapThresholdPx)
+                _dragged = true;
+            if (_dragged && OnPanDeltaNorm != null && MapRect != null)
+            {
+                Rect r = MapRect.rect;
+                if (r.width > 1f && r.height > 1f)
+                    OnPanDeltaNorm.Invoke(new Vector2(-eventData.delta.x / r.width, -eventData.delta.y / r.height));
+            }
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            bool wasSingleTap = _pointers.Count == 1 && !_dragged &&
+                                (eventData.position - _downPos).magnitude < TapThresholdPx;
+            _pointers.Remove(eventData.pointerId);
+            if (_pointers.Count < 2) _prevPinchDist = 0f;
+
+            if (wasSingleTap && MapRect != null && OnNormalizedClick != null)
+                OnNormalizedClick.Invoke(ScreenToNorm(eventData.position, eventData.pressEventCamera));
+            else if (_dragged && _pointers.Count == 0)
+                OnGestureEnd?.Invoke();
+        }
+
+        private void OnDisable()
+        {
+            _pointers.Clear();
+            _prevPinchDist = 0f;
+            _dragged = false;
+        }
+
+        private Vector2 ScreenToNorm(Vector2 screenPos, Camera cam = null)
+        {
+            if (MapRect == null) return new Vector2(0.5f, 0.5f);
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(MapRect, screenPos, cam, out Vector2 lp))
+                return new Vector2(0.5f, 0.5f);
             Rect r = MapRect.rect;
-            if (r.width <= 1f || r.height <= 1f) return;
-            float u = Mathf.Clamp01((lp.x - r.xMin) / r.width);
-            float v = Mathf.Clamp01((lp.y - r.yMin) / r.height);
-            OnNormalizedClick.Invoke(new Vector2(u, v));
+            if (r.width <= 1f || r.height <= 1f) return new Vector2(0.5f, 0.5f);
+            return new Vector2(Mathf.Clamp01((lp.x - r.xMin) / r.width), Mathf.Clamp01((lp.y - r.yMin) / r.height));
+        }
+
+        private float MeasureTwoFingerDist()
+        {
+            Vector2 a = Vector2.zero, b = Vector2.zero;
+            int idx = 0;
+            foreach (var kv in _pointers)
+            {
+                if (idx == 0) a = kv.Value;
+                else if (idx == 1) { b = kv.Value; break; }
+                idx++;
+            }
+            return Vector2.Distance(a, b);
+        }
+
+        private Vector2 MeasureTwoFingerMid()
+        {
+            Vector2 a = Vector2.zero, b = Vector2.zero;
+            int idx = 0;
+            foreach (var kv in _pointers)
+            {
+                if (idx == 0) a = kv.Value;
+                else if (idx == 1) { b = kv.Value; break; }
+                idx++;
+            }
+            return (a + b) * 0.5f;
         }
     }
 
@@ -94,10 +194,19 @@ namespace Elsaidy.Sro.UI
         private RectTransform _mapSidebarArea;
         private RectTransform _mapSquareFrame;
         private AspectRatioFitter _mapAspectFitter;
+        private RawImage _mapBgRaw;
         private Image _mapBgImage;
         private Image _mapPlayerMarker;
         private Sprite _janganTownMapSprite;
         private Sprite _worldParchmentSprite;
+        private float _mapZoom = 1f;
+        private Vector2 _mapCenterUv = new Vector2(0.5f, 0.5f);
+        private float _mapRebuildNextTime;
+        private GameObject _mapRevConfirmBar;
+        private Text _mapRevConfirmText;
+        private GameObject _mapRevDrawer;
+        private string _pendingRevPresetId;
+        private string _pendingRevLabel;
         private readonly List<GameObject> _mapDynamic = new List<GameObject>();
 
         // 5. Settings modal
@@ -736,16 +845,43 @@ namespace Elsaidy.Sro.UI
             _mapAspectFitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             _mapAspectFitter.aspectRatio = 1024f / 768f;
 
-            _mapBgImage = CreateNormBox("MapTex", sqGo.transform, 0f, 0f, 1f, 1f, new Color(0.22f, 0.20f, 0.16f, 1f)).GetComponent<Image>();
-            _mapBgImage.raycastTarget = true;
-            _mapBgImage.preserveAspect = false;
-            var click = _mapBgImage.gameObject.AddComponent<MapSurfaceClickHandler>();
+            var mapTexGo = new GameObject("MapTex", typeof(RectTransform), typeof(RawImage));
+            mapTexGo.transform.SetParent(sqGo.transform, false);
+            var mtRt = mapTexGo.GetComponent<RectTransform>();
+            mtRt.anchorMin = Vector2.zero; mtRt.anchorMax = Vector2.one;
+            mtRt.offsetMin = Vector2.zero; mtRt.offsetMax = Vector2.zero;
+            _mapBgRaw = mapTexGo.GetComponent<RawImage>();
+            _mapBgRaw.color = new Color(0.22f, 0.20f, 0.16f, 1f);
+            _mapBgRaw.raycastTarget = true;
+            _mapBgImage = null;
+
+            var click = mapTexGo.AddComponent<MapSurfaceClickHandler>();
             click.MapRect = _mapSquareFrame;
-            click.OnNormalizedClick = uv =>
+            click.OnPanDeltaNorm = delta =>
+            {
+                if (_mapZoom <= 1.01f) return;
+                float span = 1f / _mapZoom;
+                _mapCenterUv.x = Mathf.Clamp(_mapCenterUv.x + delta.x * span, span * 0.5f, 1f - span * 0.5f);
+                _mapCenterUv.y = Mathf.Clamp(_mapCenterUv.y + delta.y * span, span * 0.5f, 1f - span * 0.5f);
+                if (_mapBgRaw != null) _mapBgRaw.uvRect = GetMapUvRect();
+                UpdateZoneMapPlayerMarker();
+                if (Time.unscaledTime >= _mapRebuildNextTime)
+                {
+                    _mapRebuildNextTime = Time.unscaledTime + 0.06f;
+                    RefreshZoneMapModal();
+                }
+            };
+            click.OnGestureEnd = () => RefreshZoneMapModal();
+            click.OnPinchZoom = (factor, anchorScreenUv) =>
+            {
+                SetMapZoom(_mapZoom * factor, anchorScreenUv);
+            };
+            click.OnNormalizedClick = localUv =>
             {
                 if (_mapTab == "world") return;
-                float wx = Mathf.Lerp(TownMapMinX, TownMapMaxX, uv.x);
-                float wz = Mathf.Lerp(TownMapMinZ, TownMapMaxZ, uv.y);
+                Vector2 worldUv = LocalToFullMapUv(localUv);
+                float wx = Mathf.Lerp(TownMapMinX, TownMapMaxX, worldUv.x);
+                float wz = Mathf.Lerp(TownMapMinZ, TownMapMaxZ, worldUv.y);
                 _zoneMapModal.SetActive(false);
                 _world.StartAutoWalk(wx, wz, $"({wx:F0}, {wz:F0})");
             };
@@ -767,25 +903,76 @@ namespace Elsaidy.Sro.UI
             // Keep _mapSidebarArea null (edge-to-edge map mode)
             _mapSidebarArea = null;
 
-            // 4 slim bottom buttons: [Mini] [Town map] [World] [Center]
-            var bMini = CreateThemedButton(_zoneMapModal.transform, "Mini", 0.12f, 0.018f, 0.29f, 0.078f,
+            // Quick [-] [+] Zoom pills tucked neatly top-right of map viewport
+            CreateThemedButton(_zoneMapModal.transform, "−", 0.878f, 0.842f, 0.926f, 0.902f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 13)
+                .onClick.AddListener(() => SetMapZoom(_mapZoom - 0.5f, new Vector2(0.5f, 0.5f)));
+            CreateThemedButton(_zoneMapModal.transform, "+", 0.932f, 0.842f, 0.980f, 0.902f,
+                SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 13)
+                .onClick.AddListener(() => SetMapZoom(_mapZoom + 0.5f, new Vector2(0.5f, 0.5f)));
+
+            // Bottom slim strip: [Mini] [Town map] [World] [Reverse] [Center]
+            var bMini = CreateThemedButton(_zoneMapModal.transform, "Mini", 0.03f, 0.018f, 0.19f, 0.078f,
                 SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 10);
             _mapTabMobImg = bMini.GetComponent<Image>();
-            bMini.onClick.AddListener(() => { _mapTab = "monsters"; RefreshZoneMapModal(); });
+            bMini.onClick.AddListener(() => { _mapTab = "monsters"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
 
-            var bTown = CreateThemedButton(_zoneMapModal.transform, "Town map", 0.31f, 0.018f, 0.49f, 0.078f,
+            var bTown = CreateThemedButton(_zoneMapModal.transform, "Town map", 0.21f, 0.018f, 0.39f, 0.078f,
                 SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite, SilkroadTheme.GoldBright, out _, 10);
             _mapTabNpcImg = bTown.GetComponent<Image>();
-            bTown.onClick.AddListener(() => { _mapTab = "npcs"; RefreshZoneMapModal(); });
+            bTown.onClick.AddListener(() => { _mapTab = "npcs"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
 
-            var bWorld = CreateThemedButton(_zoneMapModal.transform, "World", 0.51f, 0.018f, 0.69f, 0.078f,
+            var bWorld = CreateThemedButton(_zoneMapModal.transform, "World", 0.41f, 0.018f, 0.57f, 0.078f,
                 SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, Color.white, out _, 10);
             _mapTabWorldImg = bWorld.GetComponent<Image>();
-            bWorld.onClick.AddListener(() => { _mapTab = "world"; RefreshZoneMapModal(); });
+            bWorld.onClick.AddListener(() => { _mapTab = "world"; _mapZoom = 1f; _mapCenterUv = new Vector2(0.5f, 0.5f); RefreshZoneMapModal(); });
 
-            CreateThemedButton(_zoneMapModal.transform, "Center", 0.71f, 0.018f, 0.88f, 0.078f,
+            CreateThemedButton(_zoneMapModal.transform, "Reverse", 0.59f, 0.018f, 0.78f, 0.078f,
+                SilkroadTheme.DarkButtonSprite, new Color(0.55f, 0.90f, 1.0f), out _, 10)
+                .onClick.AddListener(ToggleReverseDrawer);
+
+            CreateThemedButton(_zoneMapModal.transform, "Center", 0.80f, 0.018f, 0.97f, 0.078f,
                 SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
-                .onClick.AddListener(() => { UpdateZoneMapPlayerMarker(); ShowToast($"Centered on {_world?.SelfPosition.x:0}, {_world?.SelfPosition.z:0}"); });
+                .onClick.AddListener(() =>
+                {
+                    if (_world != null)
+                    {
+                        float pu = _mapTab == "world"
+                            ? Mathf.InverseLerp(ParchMinGx, ParchMaxGx, (_world.SelfPosition.x + 38880f) / 288f)
+                            : Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.SelfPosition.x);
+                        float pv = _mapTab == "world"
+                            ? Mathf.InverseLerp(ParchMinGz, ParchMaxGz, (_world.SelfPosition.z + 26496f) / 288f)
+                            : Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.SelfPosition.z);
+                        _mapCenterUv = new Vector2(pu, pv);
+                        ClampMapCenter();
+                        RefreshZoneMapModal();
+                        ShowToast($"Centered on {_world.SelfPosition.x:0}, {_world.SelfPosition.z:0}");
+                    }
+                });
+
+            // Reverse Return Scroll Quick-Picker Drawer (hidden by default)
+            _mapRevDrawer = CreateOrnatePanel("MapRevDrawer", _zoneMapModal.transform, 0.60f, 0.10f, 0.975f, 0.82f, false);
+            CreateNormText(_mapRevDrawer.transform, "REVERSE RETURN POINTS", 0.04f, 0.91f, 0.86f, 0.985f, 9, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
+            CreateThemedButton(_mapRevDrawer.transform, "X", 0.86f, 0.918f, 0.97f, 0.980f, SilkroadTheme.RedButtonSprite, Color.white, out _, 8)
+                .onClick.AddListener(() => _mapRevDrawer.SetActive(false));
+            _mapRevDrawer.SetActive(false);
+
+            // Compact Reverse Teleport Confirmation Bar (slides over bottom inside map modal)
+            _mapRevConfirmBar = CreateOrnatePanel("MapRevConfirm", _zoneMapModal.transform, 0.06f, 0.095f, 0.94f, 0.195f, false);
+            _mapRevConfirmText = CreateNormText(_mapRevConfirmBar.transform, "Reverse Teleport?", 0.03f, 0.10f, 0.66f, 0.90f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 12);
+            CreateThemedButton(_mapRevConfirmBar.transform, "REVERSE", 0.68f, 0.16f, 0.825f, 0.84f,
+                SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 9)
+                .onClick.AddListener(() =>
+                {
+                    _mapRevConfirmBar.SetActive(false);
+                    if (_mapRevDrawer != null) _mapRevDrawer.SetActive(false);
+                    if (_world != null && _world.TryReverseTeleport(_pendingRevPresetId, _pendingRevLabel))
+                        _zoneMapModal.SetActive(false);
+                });
+            CreateThemedButton(_mapRevConfirmBar.transform, "CANCEL", 0.838f, 0.16f, 0.975f, 0.84f,
+                SilkroadTheme.RedButtonSprite, Color.white, out _, 9)
+                .onClick.AddListener(() => _mapRevConfirmBar.SetActive(false));
+            _mapRevConfirmBar.SetActive(false);
 
             _zoneMapModal.SetActive(false);
         }
@@ -815,19 +1002,139 @@ namespace Elsaidy.Sro.UI
                 ApplyZoneMapTexture();
         }
 
+        private void SetMapZoom(float nextZoom, Vector2 anchorLocalUv)
+        {
+            float prevZoom = _mapZoom;
+            _mapZoom = Mathf.Clamp(nextZoom, 1.0f, 3.5f);
+            if (Mathf.Abs(_mapZoom - prevZoom) < 0.001f) return;
+            Vector2 worldAtAnchor = LocalToFullMapUv(anchorLocalUv, prevZoom, _mapCenterUv);
+            float newSpan = 1f / _mapZoom;
+            _mapCenterUv.x = worldAtAnchor.x - (anchorLocalUv.x - 0.5f) * newSpan;
+            _mapCenterUv.y = worldAtAnchor.y - (anchorLocalUv.y - 0.5f) * newSpan;
+            ClampMapCenter();
+            if (_mapBgRaw != null) _mapBgRaw.uvRect = GetMapUvRect();
+            UpdateZoneMapPlayerMarker();
+            if (Time.unscaledTime >= _mapRebuildNextTime)
+            {
+                _mapRebuildNextTime = Time.unscaledTime + 0.06f;
+                RefreshZoneMapModal();
+            }
+        }
+
+        private void ClampMapCenter()
+        {
+            float half = 0.5f / Mathf.Max(1f, _mapZoom);
+            _mapCenterUv.x = Mathf.Clamp(_mapCenterUv.x, half, 1f - half);
+            _mapCenterUv.y = Mathf.Clamp(_mapCenterUv.y, half, 1f - half);
+        }
+
+        private Rect GetMapUvRect()
+        {
+            float span = 1f / Mathf.Max(1f, _mapZoom);
+            return new Rect(_mapCenterUv.x - span * 0.5f, _mapCenterUv.y - span * 0.5f, span, span);
+        }
+
+        private Vector2 LocalToFullMapUv(Vector2 localUv) => LocalToFullMapUv(localUv, _mapZoom, _mapCenterUv);
+
+        private static Vector2 LocalToFullMapUv(Vector2 localUv, float zoom, Vector2 center)
+        {
+            float span = 1f / Mathf.Max(1f, zoom);
+            return new Vector2(
+                Mathf.Clamp01(center.x + (localUv.x - 0.5f) * span),
+                Mathf.Clamp01(center.y + (localUv.y - 0.5f) * span));
+        }
+
+        private bool ProjectFullUvToView(float fullU, float fullV, out float viewU, out float viewV)
+        {
+            Rect uv = GetMapUvRect();
+            viewU = (fullU - uv.xMin) / uv.width;
+            viewV = (fullV - uv.yMin) / uv.height;
+            return viewU >= 0.01f && viewU <= 0.99f && viewV >= 0.01f && viewV <= 0.99f;
+        }
+
+        private void OpenReverseConfirm(string presetId, string label, float x, float z)
+        {
+            _pendingRevPresetId = presetId;
+            _pendingRevLabel = label;
+            if (_mapRevConfirmText != null)
+                _mapRevConfirmText.text = $"Reverse Teleport to {label} ({x:0}, {z:0})";
+            if (_mapRevConfirmBar != null)
+            {
+                _mapRevConfirmBar.SetActive(true);
+                _mapRevConfirmBar.transform.SetAsLastSibling();
+            }
+        }
+
+        private void ToggleReverseDrawer()
+        {
+            if (_mapRevDrawer == null) return;
+            bool next = !_mapRevDrawer.activeSelf;
+            _mapRevDrawer.SetActive(next);
+            if (!next) return;
+            _mapRevDrawer.transform.SetAsLastSibling();
+
+            // Rebuild dynamic reverse landmark entries
+            for (int i = _mapRevDrawer.transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = _mapRevDrawer.transform.GetChild(i);
+                if (ch.name.StartsWith("RevItem_", StringComparison.Ordinal))
+                    Destroy(ch.gameObject);
+            }
+
+            var pts = new List<(string lbl, string preset, float x, float z, Color col)>();
+            if (_world != null && _world.HasLastRecall)
+                pts.Add(("Last Recall Point", "return_town", _world.LastRecallPos.x, _world.LastRecallPos.z, new Color(0.52f, 0.92f, 1f)));
+            if (_world != null && _world.HasLastDeath)
+                pts.Add(("Last Death Point", "return_town", _world.LastDeathPos.x, _world.LastDeathPos.z, new Color(1f, 0.45f, 0.45f)));
+            pts.Add(("Jangan Town Center", "jangan", 9653f, 1610f, SilkroadTheme.GoldBright));
+            pts.Add(("Southern Plains", "southern_plains", 10157f, 878f, SilkroadTheme.IvoryText));
+            pts.Add(("Bandit Stronghold", "bandit_stronghold", 7316f, 145f, SilkroadTheme.IvoryText));
+            pts.Add(("South Gate", "jangan", 9650f, 1295f, SilkroadTheme.IvoryText));
+            pts.Add(("North Gate", "jangan", 9650f, 1875f, SilkroadTheme.IvoryText));
+            pts.Add(("West Gate", "jangan", 9360f, 1600f, SilkroadTheme.IvoryText));
+            pts.Add(("East Gate", "jangan", 9940f, 1600f, SilkroadTheme.IvoryText));
+            pts.Add(("Tiger Mtn / Uniques", "bandit_stronghold", 8420f, 1590f, new Color(0.88f, 0.62f, 1f)));
+
+            float rowH = 0.86f / Mathf.Max(1, pts.Count);
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var pt = pts[i];
+                float y1 = 0.89f - i * rowH;
+                var b = CreateThemedButton(_mapRevDrawer.transform, pt.lbl, 0.04f, y1 - rowH + 0.010f, 0.96f, y1,
+                    SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.DarkButtonSprite, pt.col, out _, 9);
+                b.gameObject.name = $"RevItem_{i}";
+                var pCopy = pt;
+                b.onClick.AddListener(() => OpenReverseConfirm(pCopy.preset, pCopy.lbl, pCopy.x, pCopy.z));
+            }
+        }
+
         private void ApplyZoneMapTexture()
         {
-            if (_mapBgImage == null || _mapAspectFitter == null) return;
+            if (_mapAspectFitter == null) return;
+            Sprite useMap;
             if (_mapTab == "world")
             {
                 _mapAspectFitter.aspectRatio = 3f; // 1024x341 parchment
-                if (_worldParchmentSprite != null) { _mapBgImage.sprite = _worldParchmentSprite; _mapBgImage.color = Color.white; }
+                useMap = _worldParchmentSprite;
             }
             else
             {
                 _mapAspectFitter.aspectRatio = SilkroadTheme.JanganWorldMapSprite != null ? (1024f / 768f) : 1f;
-                Sprite useMap = SilkroadTheme.JanganWorldMapSprite != null ? SilkroadTheme.JanganWorldMapSprite : _janganTownMapSprite;
-                if (useMap != null) { _mapBgImage.sprite = useMap; _mapBgImage.color = Color.white; }
+                useMap = SilkroadTheme.JanganWorldMapSprite != null ? SilkroadTheme.JanganWorldMapSprite : _janganTownMapSprite;
+            }
+            if (_mapBgRaw != null)
+            {
+                if (useMap != null && useMap.texture != null)
+                {
+                    _mapBgRaw.texture = useMap.texture;
+                    _mapBgRaw.color = Color.white;
+                    _mapBgRaw.uvRect = GetMapUvRect();
+                }
+            }
+            else if (_mapBgImage != null && useMap != null)
+            {
+                _mapBgImage.sprite = useMap;
+                _mapBgImage.color = Color.white;
             }
         }
 
@@ -921,13 +1228,30 @@ namespace Elsaidy.Sro.UI
                     var lm = landmarks[i];
                     float lu = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, lm.x), 0.08f, 0.92f);
                     float lv = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, lm.z), 0.05f, 0.95f);
-                    var lbl = CreateNormText(_mapSquareFrame, lm.label, lu - 0.12f, lv - 0.028f, lu + 0.12f, lv + 0.028f,
+                    if (!ProjectFullUvToView(lu, lv, out float vu, out float vv)) continue;
+                    var lbl = CreateNormText(_mapSquareFrame, lm.label, vu - 0.12f, vv - 0.028f, vu + 0.12f, vv + 0.028f,
                         9, lm.col, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 11);
                     SilkroadTheme.ApplyHudTextStyle(lbl, true);
                     _mapDynamic.Add(lbl.gameObject);
                 }
 
                 // Purple Unique spawn pins + live countdown labels directly on the World Map!
+                if (_world != null && _world.HasLastRecall)
+                {
+                    float ru = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.LastRecallPos.x), 0.04f, 0.96f);
+                    float rv = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.LastRecallPos.z), 0.04f, 0.96f);
+                    float rx = _world.LastRecallPos.x, rz = _world.LastRecallPos.z;
+                    AddSquareMapPin("LastRecall", ru, rv, new Color(0.32f, 0.88f, 1f, 0.98f), 0.024f,
+                        () => OpenReverseConfirm("return_town", "Last Recall Point", rx, rz));
+                }
+                if (_world != null && _world.HasLastDeath)
+                {
+                    float du = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.LastDeathPos.x), 0.04f, 0.96f);
+                    float dv = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.LastDeathPos.z), 0.04f, 0.96f);
+                    float dx = _world.LastDeathPos.x, dz = _world.LastDeathPos.z;
+                    AddSquareMapPin("LastDeath", du, dv, new Color(1f, 0.30f, 0.30f, 0.98f), 0.024f,
+                        () => OpenReverseConfirm("return_town", "Last Death Point", dx, dz));
+                }
                 if (_world != null && _world.UniqueTimers != null && _world.UniqueTimers.Count > 0)
                 {
                     double nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -938,6 +1262,7 @@ namespace Elsaidy.Sro.UI
                         if (!string.IsNullOrEmpty(uq.zoneId) && !uq.zoneId.ToLowerInvariant().Contains("jangan")) continue;
                         float uu = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, uq.x), 0.06f, 0.94f);
                         float uv = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, uq.z), 0.06f, 0.94f);
+                        if (!ProjectFullUvToView(uu, uv, out float vu, out float vv)) continue;
                         string uName = GameCatalogs.FormatItemName(uq.monsterId ?? "Unique");
                         string cdStr;
                         if (uq.live) cdStr = "<color=#ff6666>ALIVE!</color>";
@@ -946,7 +1271,7 @@ namespace Elsaidy.Sro.UI
                             long remSec = (long)Math.Max(0, (uq.spawnAtMs - nowMs) / 1000.0);
                             cdStr = remSec >= 60 ? $"{remSec / 60}m {remSec % 60:00}s" : $"{remSec}s";
                         }
-                        var pinGo = CreateNormBox($"UqPin_{i}", _mapSquareFrame, uu - 0.025f, uv - 0.025f, uu + 0.025f, uv + 0.025f, Color.white);
+                        var pinGo = CreateNormBox($"UqPin_{i}", _mapSquareFrame, vu - 0.025f, vv - 0.025f, vu + 0.025f, vv + 0.025f, Color.white);
                         var pImg = pinGo.GetComponent<Image>();
                         pImg.sprite = SilkroadTheme.UniquePinSprite ?? SilkroadTheme.CrispCircleSprite;
                         if (SilkroadTheme.UniquePinSprite == null) pImg.color = new Color(0.75f, 0.30f, 1f, 1f);
@@ -955,7 +1280,7 @@ namespace Elsaidy.Sro.UI
                         float wx = uq.x, wz = uq.z; string lblTxt = uName;
                         pinGo.AddComponent<Button>().onClick.AddListener(() => { _zoneMapModal.SetActive(false); _world.StartAutoWalk(wx, wz, lblTxt); });
                         var uLbl = CreateNormText(_mapSquareFrame, $"<color=#e09eff>{uName}</color>\n{cdStr}",
-                            uu - 0.11f, uv - 0.075f, uu + 0.11f, uv - 0.022f, 7, Color.white, TextAnchor.UpperCenter, FontStyle.Bold, 5, 9);
+                            vu - 0.11f, vv - 0.075f, vu + 0.11f, vv - 0.022f, 7, Color.white, TextAnchor.UpperCenter, FontStyle.Bold, 5, 9);
                         uLbl.supportRichText = true;
                         SilkroadTheme.ApplyHudTextStyle(uLbl, true);
                         _mapDynamic.Add(pinGo);
@@ -985,8 +1310,9 @@ namespace Elsaidy.Sro.UI
 
         private void AddSquareMapPin(string id, float u, float v, Color col, float halfSize, Action onTap)
         {
+            if (!ProjectFullUvToView(u, v, out float vu, out float vv)) return;
             // Parent zone + AspectRatioFitter guarantees circular pin NEVER stretches into an oval
-            var holder = CreateNormBox("PinZone_" + id, _mapSquareFrame, u - halfSize, v - halfSize, u + halfSize, v + halfSize, Color.clear);
+            var holder = CreateNormBox("PinZone_" + id, _mapSquareFrame, vu - halfSize, vv - halfSize, vu + halfSize, vv + halfSize, Color.clear);
             var dotGo = CreateNormBox("Pin_" + id, holder.transform, 0f, 0f, 1f, 1f, col);
             var img = dotGo.GetComponent<Image>();
             img.sprite = SilkroadTheme.CrispCircleSprite;
@@ -1018,9 +1344,12 @@ namespace Elsaidy.Sro.UI
                 u = Mathf.Clamp(Mathf.InverseLerp(TownMapMinX, TownMapMaxX, _world.SelfPosition.x), 0.03f, 0.97f);
                 v = Mathf.Clamp(Mathf.InverseLerp(TownMapMinZ, TownMapMaxZ, _world.SelfPosition.z), 0.03f, 0.97f);
             }
+            bool inView = ProjectFullUvToView(u, v, out float vu, out float vv);
+            _mapPlayerMarker.gameObject.SetActive(inView);
+            if (!inView) return;
             var mrt = _mapPlayerMarker.rectTransform;
-            mrt.anchorMin = new Vector2(u, v);
-            mrt.anchorMax = new Vector2(u, v);
+            mrt.anchorMin = new Vector2(vu, vv);
+            mrt.anchorMax = new Vector2(vu, vv);
             mrt.pivot = new Vector2(0.5f, 0.5f);
             mrt.sizeDelta = new Vector2(24f, 24f);
             mrt.anchoredPosition = Vector2.zero;

@@ -1,6 +1,8 @@
 # Elsaidy Silkroad Mobile — Developer Handoff Guide
 
-> Last updated: **Run #38** (`2026-12-26`)
+> Last updated: **Run #38B** (`2026-12-26`)
+>
+> **Run #38B Summary (Pure C# — `packs.json` v15 unchanged):** Permanent `SnapToGroundSurface` + `OnWalkableStaticsSpawned` re-snap across NPCs/Stalls/Mobs/Pets/Player; new LOCKED `TouchDragController.cs` (ghost icon + green drop highlight wired across SKILLS↔HUD, HUD swap, Inventory reorder, Inventory↔Equip/3D Hero, rebuilt 2-side `4×8` Storage/Warehouse grid w/ `+1M`/`-1M`/`ALL IN`, and Alchemy `8×5` Bag→Wheel/Sockets); new LOCKED `WeaponGlowController.cs` (`Mobile/Particles/Additive` `+3..+12` & `SOS/SOM/SUN` tiered glow + sparks + trail) + `ProceduralAttachMotion` wing-flutter/cape-sway; interactive `1.0x–3.5x` pinch-zoom/pan World Map (`RawImage.uvRect`, zero `Mask`) + Reverse Return Scroll confirmation bar (`taction.teleport` / `return.start`); cached `SilkroadTheme.MakeCircularSprite()` mask; real `sro_item_pill_universal_01.png` icon, ~15% compacted skill cluster, borderless collapsible Quick-Buff bar, removed floating top-left Gold box, `alpha 0.40` status pill / `alpha 0.58` chat, bright cyan/gold Inventory Page tab, unclipped stats line, deduplicated `avatar_pirate_hat2`, and `v36b_elsaidy_title.png` + opaque copyright mask on Loading Screen. All v38B modules marked **LOCKED** in `MODULE_MAP.md`.
 > Target audience: Any engineer picking up the Android Unity 3D client, CI/CD pipeline, asset pack pipeline, or backend integration.
 
 ---

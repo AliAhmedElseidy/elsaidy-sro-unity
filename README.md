@@ -1,5 +1,12 @@
 # Elsaidy Silkroad Mobile — Unity 3D Client
 
+- [x] **Run #38B — Ground-Snap, Universal Touch Drag & Drop, 2-Side Storage, Weapon +Glow, Pinch-Zoom Reverse Map & UI Lock**
+  - **Permanent Ground-Snap** (`JanganWorldLoader.cs`, `WorldManager.cs`): unified `SnapToGroundSurface(pos, fallbackY)` raycasting downward across `WalkableSurface` & `Terrain_*` colliders + debounced `OnWalkableStaticsSpawned` & `OnCenterChunkReady` automatic entity re-snap
+  - **Universal Touch Drag & Drop** (`TouchDragController.cs`, **LOCKED**): floating ghost icon + green drop highlight wired across `SKILLS`→HUD, HUD slot swap, Inventory reorder (`inv.move`), Inventory↔Equipment/3D Hero, rebuilt **2-side `4×8` Storage/Warehouse icon grid** (`+1M`/`-1M`/`ALL IN`), and Alchemy `8×5` Bag→sockets
+  - **Authentic Weapon +Glow & Animated Avatars** (`WeaponGlowController.cs`, `CharacterVisualComposer.cs`): `Mobile/Particles/Additive` `+3/+4` icy-blue, `+5/+6` violet, `+7/+8` golden-amber+sparks, `+9/+10` cyan+dense trail, `+11/+12`/SOX crimson-gold aura (world & preview) + fuzzy bone fallback & `ProceduralAttachMotion` wing-flutter/cape-sway
+  - **Interactive Pinch-Zoom World Map & Reverse Return Scroll** (`RuntimeSromPanels.cs`, `SroWsClient.cs`): `1.0x–3.5x` 2-finger pinch + 1-finger pan via `RawImage.uvRect` (zero `Mask`), `[-]`/`[+]`/`[Center]`/`[Reverse]`, Last Recall & Last Death pins, and confirmation bar calling `taction.teleport` / `return.start`
+  - **Circular Icons & 8 UI Polish Closures** (`SilkroadTheme.cs`, `RuntimeUI.cs`, `RuntimeModals.cs`, `GameCatalogs.cs`): cached `MakeCircularSprite()`, real `sro_item_pill_universal_01.png`, compacted skill cluster, borderless collapsible Quick-Buff bar, removed floating top-left Gold box, `alpha 0.40`/`0.58` readability contrast, bright active Inventory Page tab, unclipped stats line, deduplicated `avatar_pirate_hat2`, and `v36b_elsaidy_title.png` + opaque Joymax copyright mask on Loading Screen
+
 Android Unity 3D client targeting **Unity 2022.3.62f3 LTS** (`IL2CPP`, `ARM64`, API 24+) connecting to the live server at `https://hag.elsaidy.org` (`wss://hag.elsaidy.org/ws`, `proto: 10`).
 
 > **New developers:** start with **[HANDOFF.md](HANDOFF.md)** for the complete architecture map, VPS/backend details, critical do-not-break guardrails, keystore setup, and operational runbooks.

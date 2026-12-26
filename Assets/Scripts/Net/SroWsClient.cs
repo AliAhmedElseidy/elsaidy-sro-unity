@@ -1319,6 +1319,9 @@ namespace Elsaidy.Sro.Net
         public int SendTeleportUse(string teleporterId, string destId) =>
             SendFrame("teleport.use", new TeleportUsePayload { teleporterId = teleporterId, destId = destId });
 
+        public int SendTactionTeleport(string presetId) =>
+            SendEnvelope("taction.teleport", $"{{\"presetId\":\"{EscapeJsonString(presetId ?? string.Empty)}\"}}");
+
         public int SendBuffCancel(string groupId) =>
             SendFrame("buff.cancel", new GroupIdPayload { groupId = groupId });
 

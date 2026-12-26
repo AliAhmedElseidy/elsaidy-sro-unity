@@ -271,8 +271,25 @@ namespace Elsaidy.Sro.UI
                 var ti = _alcmTargetSlot >= 0 ? _world?.GetItemInContainer(_alcmTargetContainer, _alcmTargetSlot) : null;
                 if (ti != null && !string.IsNullOrEmpty(ti.itemId))
                     ShowItemTooltip(ti, ti.itemId, "Alchemy Target", "REMOVE", () => { _alcmTargetSlot = -1; RefreshAlchemyModal(); });
-                else ShowToast("Tap a gear item in BAG");
+                else ShowToast("Tap or drag a gear item from BAG");
             });
+            var wheelDrop = wheelGo.AddComponent<TouchDropTarget>();
+            wheelDrop.HighlightCircle = true;
+            wheelDrop.AcceptKinds = new[] { "alcm_bag", "bag_item" };
+            wheelDrop.OnDropPayload = payload =>
+            {
+                if (payload == null) return;
+                if (payload.Container == "equip" && payload.IntIndex >= 0)
+                {
+                    _alcmTargetContainer = "equip"; _alcmTargetSlot = payload.IntIndex;
+                    ShowToast($"Target: {GameCatalogs.GetItemDisplayName(payload.StringId)}");
+                    RefreshAlchemyModal();
+                }
+                else if (payload.Item != null && payload.IntIndex >= 0)
+                {
+                    TryAssignBagItemToAlchemy(payload.IntIndex, payload.Item);
+                }
+            };
             _alcmTargetIcon = CreateNormBox("Ico", wheelGo.transform, 0.14f, 0.14f, 0.86f, 0.86f, Color.clear).GetComponent<Image>();
             _alcmTargetIcon.preserveAspect = true;
             var wRim = CreateNormBox("Rim", wheelGo.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
@@ -330,6 +347,20 @@ namespace Elsaidy.Sro.UI
             bg.type = Image.Type.Sliced;
             bg.raycastTarget = true;
             sock.AddComponent<Button>().onClick.AddListener(() => onTap?.Invoke());
+            var sDrop = sock.AddComponent<TouchDropTarget>();
+            sDrop.AcceptKinds = new[] { "alcm_bag", "bag_item" };
+            string sockTitle = title;
+            sDrop.OnDropPayload = payload =>
+            {
+                if (payload == null || payload.Item == null || payload.IntIndex < 0) return;
+                if (payload.Container == "equip") return;
+                string disp = GameCatalogs.GetItemDisplayName(payload.Item.itemId);
+                if (sockTitle == "ELIXIR") { _alcmMode = GameCatalogs.IsStoneItem(payload.Item.itemId) ? "attribute" : "reinforce"; _alcmElixirSlot = payload.IntIndex; ShowToast($"Placed {disp} in Elixir slot"); RefreshAlchemyModal(); }
+                else if (sockTitle == "POWDER") { _alcmPowderSlot = payload.IntIndex; ShowToast($"Placed {disp} in Lucky Powder slot"); RefreshAlchemyModal(); }
+                else if (sockTitle == "STEADY") { _alcmSteadySlot = payload.IntIndex; ShowToast($"Placed {disp} in Steady slot"); RefreshAlchemyModal(); }
+                else if (sockTitle == "IMMORT.") { _alcmImmortalSlot = payload.IntIndex; ShowToast($"Placed {disp} in Immortal slot"); RefreshAlchemyModal(); }
+                else TryAssignBagItemToAlchemy(payload.IntIndex, payload.Item);
+            };
 
             var ico = CreateNormBox("Ico", sock.transform, 0.12f, 0.18f, 0.88f, 0.90f, Color.clear).GetComponent<Image>();
             ico.preserveAspect = true; ico.raycastTarget = false;
@@ -528,7 +559,22 @@ namespace Elsaidy.Sro.UI
                 if (has)
                 {
                     var entry = items[idx];
-                    cell.AddComponent<Button>().onClick.AddListener(() =>
+                    var ico = CreateNormBox("Ico", cell.transform, 0.10f, 0.12f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
+                    ico.preserveAspect = true; ico.raycastTarget = false;
+                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(entry.it.itemId, _world.SelfGender), null);
+                    var aSrc = cell.AddComponent<TouchDragSource>();
+                    aSrc.ResolveIcon = () => ico != null ? ico.sprite : null;
+                    aSrc.BuildPayload = () => new TouchDragPayload
+                    {
+                        Kind = "alcm_bag",
+                        Container = entry.cont,
+                        IntIndex = entry.slot,
+                        StringId = entry.it.itemId,
+                        DisplayName = GameCatalogs.GetItemDisplayName(entry.it.itemId),
+                        Item = entry.it,
+                        IconSprite = ico != null ? ico.sprite : null
+                    };
+                    aSrc.OnTap = () =>
                     {
                         if (entry.cont == "equip")
                         {
@@ -537,18 +583,17 @@ namespace Elsaidy.Sro.UI
                             RefreshAlchemyModal();
                         }
                         else TryAssignBagItemToAlchemy(entry.slot, entry.it);
-                    });
-                    var ico = CreateNormBox("Ico", cell.transform, 0.10f, 0.12f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
-                    ico.preserveAspect = true; ico.raycastTarget = false;
-                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(entry.it.itemId, _world.SelfGender), null);
+                    };
                     if (entry.it.plus > 0)
                     {
                         var pt = CreateNormText(cell.transform, $"+{entry.it.plus}", 0.36f, 0.60f, 0.96f, 0.96f, 7, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 5, 9);
+                        pt.raycastTarget = false;
                         SilkroadTheme.ApplyHudTextStyle(pt, true);
                     }
                     if (entry.it.qty > 1)
                     {
                         var qt = CreateNormText(cell.transform, entry.it.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 7, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 5, 9);
+                        qt.raycastTarget = false;
                         SilkroadTheme.ApplyHudTextStyle(qt, true);
                     }
                 }
@@ -629,43 +674,43 @@ namespace Elsaidy.Sro.UI
 
         #endregion
 
-        #region 2. Storage / Warehouse Modal
+        #region 2. Storage / Warehouse 2-Side 4x8 Icon Grid Modal (Run #38B)
 
         private void BuildStorageModal()
         {
-            _storageModal = CreateOrnatePanel("StorageModal", _modalCanvasRoot, 0.19f, 0.15f, 0.81f, 0.85f, true);
-            var hdr = CreateOrnateHeader(_storageModal.transform, "STORAGE  /  WAREHOUSE", 0.015f, 0.89f, 0.985f, 0.975f);
+            _storageModal = CreateOrnatePanel("StorageModal", _modalCanvasRoot, 0.19f, 0.10f, 0.81f, 0.90f, true);
+            var hdr = CreateOrnateHeader(_storageModal.transform, "STORAGE  /  WAREHOUSE", 0.015f, 0.91f, 0.985f, 0.982f);
             AttachWindowDrag(hdr, _storageModal);
 
-            CreateThemedButton(_storageModal.transform, "X", 0.915f, 0.90f, 0.975f, 0.968f, SilkroadTheme.RedButtonSprite, SilkroadTheme.IvoryText, out _)
+            CreateThemedButton(_storageModal.transform, "X", 0.922f, 0.918f, 0.978f, 0.974f, SilkroadTheme.RedButtonSprite, Color.white, out _, 10)
                 .onClick.AddListener(CloseStorageModal);
 
-            // Left: Bag
-            var left = CreateOrnateSlot("BagCol", _storageModal.transform, 0.02f, 0.14f, 0.49f, 0.87f, false);
-            CreateNormText(left.transform, "INVENTORY  (1-tap DEPOSIT)", 0.04f, 0.91f, 0.96f, 0.98f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
-            _storageBagArea = CreateNormBox("BagList", left.transform, 0.02f, 0.11f, 0.98f, 0.90f, Color.clear).GetComponent<RectTransform>();
-            CreateThemedButton(left.transform, "▲", 0.10f, 0.018f, 0.46f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+            // Left: 4x8 Inventory Bag Icon Grid (1-tap Deposit or Drag to Storage!)
+            var left = CreateOrnateSlot("BagCol", _storageModal.transform, 0.02f, 0.12f, 0.49f, 0.895f, false);
+            CreateNormText(left.transform, "BAG  (Tap or Drag →)", 0.04f, 0.925f, 0.96f, 0.985f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 12);
+            _storageBagArea = CreateNormBox("BagGrid", left.transform, 0.03f, 0.085f, 0.97f, 0.918f, new Color(0.02f, 0.03f, 0.05f, 0.65f)).GetComponent<RectTransform>();
+            CreateThemedButton(left.transform, "◀", 0.18f, 0.012f, 0.46f, 0.072f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { if (_storageBagPage > 0) { _storageBagPage--; RefreshStorageModal(); } });
-            CreateThemedButton(left.transform, "▼", 0.54f, 0.018f, 0.90f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+            CreateThemedButton(left.transform, "▶", 0.54f, 0.012f, 0.82f, 0.072f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { _storageBagPage++; RefreshStorageModal(); });
 
-            // Right: Storage
-            var right = CreateOrnateSlot("BankCol", _storageModal.transform, 0.51f, 0.14f, 0.98f, 0.87f, false);
-            _storageCapText = CreateNormText(right.transform, "STORAGE  (0/36)", 0.04f, 0.91f, 0.96f, 0.98f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 14);
-            _storageBankArea = CreateNormBox("BankList", right.transform, 0.02f, 0.11f, 0.98f, 0.90f, Color.clear).GetComponent<RectTransform>();
-            CreateThemedButton(right.transform, "▲", 0.10f, 0.018f, 0.46f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+            // Right: 4x8 Storage Icon Grid (1-tap Withdraw, Drag to Bag, or reorder inside Storage!)
+            var right = CreateOrnateSlot("BankCol", _storageModal.transform, 0.51f, 0.12f, 0.98f, 0.895f, false);
+            _storageCapText = CreateNormText(right.transform, "STORAGE  (0/36)", 0.04f, 0.925f, 0.96f, 0.985f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 12);
+            _storageBankArea = CreateNormBox("BankGrid", right.transform, 0.03f, 0.085f, 0.97f, 0.918f, new Color(0.02f, 0.03f, 0.05f, 0.65f)).GetComponent<RectTransform>();
+            CreateThemedButton(right.transform, "◀", 0.18f, 0.012f, 0.46f, 0.072f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { if (_storageBankPage > 0) { _storageBankPage--; RefreshStorageModal(); } });
-            CreateThemedButton(right.transform, "▼", 0.54f, 0.018f, 0.90f, 0.095f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 11)
+            CreateThemedButton(right.transform, "▶", 0.54f, 0.012f, 0.82f, 0.072f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => { _storageBankPage++; RefreshStorageModal(); });
 
-            // Bottom Gold Transfer strip
-            var goldBar = CreateOrnateSlot("GoldBar", _storageModal.transform, 0.02f, 0.03f, 0.98f, 0.12f, false);
-            _storageGoldText = CreateNormText(goldBar.transform, "Bag: 0g   |   Storage: 0g", 0.03f, 0.10f, 0.50f, 0.90f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 9, 15);
-            CreateThemedButton(goldBar.transform, "+1M GOLD", 0.51f, 0.14f, 0.66f, 0.86f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
+            // Compact bottom Gold Transfer strip (+1M / -1M / ALL IN)
+            var goldBar = CreateOrnateSlot("GoldBar", _storageModal.transform, 0.02f, 0.022f, 0.98f, 0.105f, false);
+            _storageGoldText = CreateNormText(goldBar.transform, "Bag: 0g   |   Storage: 0g", 0.03f, 0.10f, 0.55f, 0.90f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
+            CreateThemedButton(goldBar.transform, "+1M", 0.57f, 0.14f, 0.695f, 0.86f, SilkroadTheme.BtnGoldSlimSprite ?? SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 10)
                 .onClick.AddListener(() => _world?.BankDepositGold(1000000L));
-            CreateThemedButton(goldBar.transform, "-1M GOLD", 0.67f, 0.14f, 0.82f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
+            CreateThemedButton(goldBar.transform, "-1M", 0.708f, 0.14f, 0.833f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 10)
                 .onClick.AddListener(() => _world?.BankWithdrawGold(1000000L));
-            CreateThemedButton(goldBar.transform, "ALL IN", 0.83f, 0.14f, 0.97f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 10)
+            CreateThemedButton(goldBar.transform, "ALL IN", 0.846f, 0.14f, 0.975f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.IvoryText, out _, 10)
                 .onClick.AddListener(() => { if (_world != null && _world.GetDisplayGold() > 0) _world.BankDepositGold(System.Math.Min(_world.GetDisplayGold(), 2000000000L)); });
 
             _storageModal.SetActive(false);
@@ -692,84 +737,168 @@ namespace Elsaidy.Sro.UI
 
         private void RefreshStorageModal()
         {
-            if (_world == null) return;
+            if (_world == null || _storageBagArea == null || _storageBankArea == null) return;
             foreach (var g in _storageDynamic) Destroy(g);
             _storageDynamic.Clear();
 
             _storageGoldText.text = $"Bag: {_world.GetDisplayGold():N0}g   |   Storage: {_world.BankGold:N0}g";
             _storageCapText.text = $"STORAGE  ({_world.BankSlots.Count}/{_world.BankCapacity})";
 
-            const int perPage = 6;
+            const int cols = 4, rows = 8;
+            const int perPage = cols * rows; // 32 slots per page!
 
-            // Bag items -> DEPOSIT
-            var bagEntries = new List<(int slot, InvItemDto item)>();
-            if (_world.InventoryBag != null)
-            {
-                for (int i = 0; i < _world.InventoryBag.Length; i++)
-                {
-                    var it = _world.InventoryBag[i];
-                    if (it != null && !string.IsNullOrEmpty(it.itemId))
-                        bagEntries.Add((i, it));
-                }
-            }
-            int bagMaxPage = Mathf.Max(0, (bagEntries.Count - 1) / perPage);
+            var bag = _world.InventoryBag;
+            int bagTotal = bag != null ? Mathf.Max(32, bag.Length) : 32;
+            int bagMaxPage = Mathf.Max(0, (bagTotal - 1) / perPage);
             _storageBagPage = Mathf.Clamp(_storageBagPage, 0, bagMaxPage);
-            for (int i = _storageBagPage * perPage; i < Mathf.Min(bagEntries.Count, (_storageBagPage + 1) * perPage); i++)
+
+            // LEFT 4x8 BAG GRID
+            for (int cellIdx = 0; cellIdx < perPage; cellIdx++)
             {
-                int r = i - _storageBagPage * perPage;
-                var entry = bagEntries[i];
-                float y1 = 0.985f - r * 0.163f;
-                var row = CreateOrnateSlot($"SB_{i}", _storageBagArea, 0.01f, y1 - 0.148f, 0.99f, y1, false);
-                var ico = CreateNormBox("Ico", row.transform, 0.02f, 0.12f, 0.15f, 0.88f, Color.clear).GetComponent<Image>();
-                ico.preserveAspect = true;
-                ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(entry.item.itemId, _world.SelfGender), null);
-                string plusStr = entry.item.plus > 0 ? $" +{entry.item.plus}" : "";
-                int slot = entry.slot;
-                var bItem = entry.item;
-                row.GetComponent<Image>().raycastTarget = true;
-                row.AddComponent<Button>().onClick.AddListener(() =>
-                    ShowItemTooltip(bItem, bItem.itemId, "Inventory", "DEPOSIT", () => _world.BankDepositItem(slot, 999)));
-                CreateNormText(row.transform, $"{GameCatalogs.GetItemDisplayName(entry.item.itemId)}{plusStr} x{Mathf.Max(1, entry.item.qty)}",
-                    0.17f, 0.10f, 0.72f, 0.90f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-                CreateThemedButton(row.transform, "DEPOSIT", 0.74f, 0.14f, 0.97f, 0.86f, SilkroadTheme.GoldButtonSprite, new Color(0.10f, 0.07f, 0.03f), out _, 9)
-                    .onClick.AddListener(() => _world.BankDepositItem(slot, 999));
-                _storageDynamic.Add(row);
+                int slotIdx = _storageBagPage * perPage + cellIdx;
+                int col = cellIdx % cols, row = cellIdx / cols;
+                float x0 = 0.015f + col * 0.246f;
+                float y1 = 0.990f - row * 0.123f;
+                var item = (bag != null && slotIdx < bag.Length) ? bag[slotIdx] : null;
+                bool has = item != null && !string.IsNullOrEmpty(item.itemId);
+
+                var cell = CreateNormBox($"SB_{slotIdx}", _storageBagArea, x0, y1 - 0.114f, x0 + 0.232f, y1, Color.white);
+                var cImg = cell.GetComponent<Image>();
+                cImg.sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+                cImg.type = Image.Type.Sliced;
+                cImg.raycastTarget = true;
+
+                Image icoRef = null;
+                if (has)
+                {
+                    icoRef = CreateNormBox("Ico", cell.transform, 0.10f, 0.10f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
+                    icoRef.preserveAspect = true; icoRef.raycastTarget = false;
+                    ApplyIconAsync(icoRef, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
+                    if (item.plus > 0)
+                    {
+                        var pt = CreateNormText(cell.transform, $"+{item.plus}", 0.36f, 0.62f, 0.96f, 0.96f, 8, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 6, 10);
+                        pt.raycastTarget = false;
+                        SilkroadTheme.ApplyHudTextStyle(pt, true);
+                    }
+                    if (item.qty > 1)
+                    {
+                        var qt = CreateNormText(cell.transform, item.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
+                        qt.raycastTarget = false;
+                        SilkroadTheme.ApplyHudTextStyle(qt, true);
+                    }
+                }
+
+                int capSlot = slotIdx;
+                var capItem = item;
+                var src = cell.AddComponent<TouchDragSource>();
+                src.ResolveIcon = () => icoRef != null ? icoRef.sprite : null;
+                src.BuildPayload = () => has ? new TouchDragPayload
+                {
+                    Kind = "bag_item",
+                    Container = "bag",
+                    IntIndex = capSlot,
+                    StringId = capItem.itemId,
+                    DisplayName = GameCatalogs.GetItemDisplayName(capItem.itemId),
+                    Item = capItem,
+                    IconSprite = icoRef != null ? icoRef.sprite : null
+                } : null;
+                src.OnTap = () =>
+                {
+                    if (!has) return;
+                    ShowItemTooltip(capItem, capItem.itemId, $"Bag Slot {capSlot + 1}", "DEPOSIT", () => _world.BankDepositItem(capSlot, 999));
+                };
+
+                var drop = cell.AddComponent<TouchDropTarget>();
+                drop.AcceptKinds = new[] { "bag_item", "bank_item" };
+                drop.OnDropPayload = payload =>
+                {
+                    if (payload == null) return;
+                    if (payload.Kind == "bank_item" && payload.IntIndex >= 0)
+                        _world.BankWithdrawItem(payload.IntIndex, 999);
+                    else if (payload.Kind == "bag_item" && payload.IntIndex >= 0 && payload.IntIndex != capSlot)
+                        _world.MoveBagSlot(payload.IntIndex, capSlot);
+                };
+                _storageDynamic.Add(cell);
             }
 
-            // Storage items -> WITHDRAW
-            int bankMaxPage = Mathf.Max(0, (_world.BankSlots.Count - 1) / perPage);
-            _storageBankPage = Mathf.Clamp(_storageBankPage, 0, bankMaxPage);
-            if (_world.BankSlots.Count == 0)
+            // Index BankSlots by exact slot number
+            var bankBySlot = new Dictionary<int, InvItemDto>();
+            for (int i = 0; i < _world.BankSlots.Count; i++)
             {
-                var em = CreateNormText(_storageBankArea, "Storage is empty.\nStand near Storage Keeper Wangu\nand tap DEPOSIT on any bag item.",
-                    0.08f, 0.35f, 0.92f, 0.65f, 11, SilkroadTheme.MutedText, TextAnchor.MiddleCenter);
-                em.horizontalOverflow = HorizontalWrapMode.Wrap;
-                _storageDynamic.Add(em.gameObject);
+                var bs = _world.BankSlots[i];
+                if (bs != null && bs.stack != null && !string.IsNullOrEmpty(bs.stack.itemId))
+                    bankBySlot[bs.slot] = bs.stack;
             }
-            else
+            int bankMaxPage = Mathf.Max(0, (Mathf.Max(32, _world.BankCapacity) - 1) / perPage);
+            _storageBankPage = Mathf.Clamp(_storageBankPage, 0, bankMaxPage);
+
+            // RIGHT 4x8 STORAGE GRID
+            for (int cellIdx = 0; cellIdx < perPage; cellIdx++)
             {
-                for (int i = _storageBankPage * perPage; i < Mathf.Min(_world.BankSlots.Count, (_storageBankPage + 1) * perPage); i++)
+                int bSlot = _storageBankPage * perPage + cellIdx;
+                int col = cellIdx % cols, row = cellIdx / cols;
+                float x0 = 0.015f + col * 0.246f;
+                float y1 = 0.990f - row * 0.123f;
+                bankBySlot.TryGetValue(bSlot, out var sItem);
+                bool has = sItem != null && !string.IsNullOrEmpty(sItem.itemId);
+
+                var cell = CreateNormBox($"BK_{bSlot}", _storageBankArea, x0, y1 - 0.114f, x0 + 0.232f, y1, Color.white);
+                var cImg = cell.GetComponent<Image>();
+                cImg.sprite = SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.OrnateSlotSprite;
+                cImg.type = Image.Type.Sliced;
+                cImg.raycastTarget = true;
+
+                Image icoRef = null;
+                if (has)
                 {
-                    int r = i - _storageBankPage * perPage;
-                    var bs = _world.BankSlots[i];
-                    if (bs == null || bs.stack == null) continue;
-                    float y1 = 0.985f - r * 0.163f;
-                    var row = CreateOrnateSlot($"BK_{i}", _storageBankArea, 0.01f, y1 - 0.148f, 0.99f, y1, false);
-                    var ico = CreateNormBox("Ico", row.transform, 0.02f, 0.12f, 0.15f, 0.88f, Color.clear).GetComponent<Image>();
-                    ico.preserveAspect = true;
-                    ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(bs.stack.itemId, _world.SelfGender), null);
-                    string plusStr = bs.stack.plus > 0 ? $" +{bs.stack.plus}" : "";
-                    int bSlot = bs.slot;
-                    var sItem = bs.stack;
-                    row.GetComponent<Image>().raycastTarget = true;
-                    row.AddComponent<Button>().onClick.AddListener(() =>
-                        ShowItemTooltip(sItem, sItem.itemId, "Storage", "WITHDRAW", () => _world.BankWithdrawItem(bSlot, 999)));
-                    CreateNormText(row.transform, $"{GameCatalogs.GetItemDisplayName(bs.stack.itemId)}{plusStr} x{Mathf.Max(1, bs.stack.qty)}",
-                        0.17f, 0.10f, 0.72f, 0.90f, 10, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 8, 13);
-                    CreateThemedButton(row.transform, "WITHDRAW", 0.74f, 0.14f, 0.97f, 0.86f, SilkroadTheme.DarkButtonSprite, SilkroadTheme.GoldBright, out _, 9)
-                        .onClick.AddListener(() => _world.BankWithdrawItem(bSlot, 999));
-                    _storageDynamic.Add(row);
+                    icoRef = CreateNormBox("Ico", cell.transform, 0.10f, 0.10f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
+                    icoRef.preserveAspect = true; icoRef.raycastTarget = false;
+                    ApplyIconAsync(icoRef, GameCatalogs.ResolveItemIconPath(sItem.itemId, _world.SelfGender), null);
+                    if (sItem.plus > 0)
+                    {
+                        var pt = CreateNormText(cell.transform, $"+{sItem.plus}", 0.36f, 0.62f, 0.96f, 0.96f, 8, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 6, 10);
+                        pt.raycastTarget = false;
+                        SilkroadTheme.ApplyHudTextStyle(pt, true);
+                    }
+                    if (sItem.qty > 1)
+                    {
+                        var qt = CreateNormText(cell.transform, sItem.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
+                        qt.raycastTarget = false;
+                        SilkroadTheme.ApplyHudTextStyle(qt, true);
+                    }
                 }
+
+                int capBankSlot = bSlot;
+                var capBankItem = sItem;
+                var src = cell.AddComponent<TouchDragSource>();
+                src.ResolveIcon = () => icoRef != null ? icoRef.sprite : null;
+                src.BuildPayload = () => has ? new TouchDragPayload
+                {
+                    Kind = "bank_item",
+                    Container = "bank",
+                    IntIndex = capBankSlot,
+                    StringId = capBankItem.itemId,
+                    DisplayName = GameCatalogs.GetItemDisplayName(capBankItem.itemId),
+                    Item = capBankItem,
+                    IconSprite = icoRef != null ? icoRef.sprite : null
+                } : null;
+                src.OnTap = () =>
+                {
+                    if (!has) return;
+                    ShowItemTooltip(capBankItem, capBankItem.itemId, $"Storage Slot {capBankSlot + 1}", "WITHDRAW", () => _world.BankWithdrawItem(capBankSlot, 999));
+                };
+
+                var drop = cell.AddComponent<TouchDropTarget>();
+                drop.AcceptKinds = new[] { "bag_item", "bank_item" };
+                drop.OnDropPayload = payload =>
+                {
+                    if (payload == null) return;
+                    if (payload.Kind == "bag_item" && payload.IntIndex >= 0)
+                        _world.BankDepositItem(payload.IntIndex, 999);
+                    else if (payload.Kind == "bank_item" && payload.IntIndex >= 0 && payload.IntIndex != capBankSlot)
+                        _world.BankMoveItem(payload.IntIndex, capBankSlot);
+                };
+                _storageDynamic.Add(cell);
             }
         }
 

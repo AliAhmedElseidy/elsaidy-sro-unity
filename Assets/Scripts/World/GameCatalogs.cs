@@ -412,7 +412,6 @@ namespace Elsaidy.Sro.World
             {
                 new MallItemDef("avatar_pirate_dress", "Pirate Dress", 800),
                 new MallItemDef("avatar_pirate_hat", "Pirate Hat", 350),
-                new MallItemDef("avatar_pirate_hat2", "Pirate Hat II", 350),
                 new MallItemDef("avatar_pirate_attach", "Pirate Accessory", 250),
                 new MallItemDef("avatar_admiral_dress", "Admiral Dress", 800),
                 new MallItemDef("avatar_admiral_hat", "Admiral Hat", 350),

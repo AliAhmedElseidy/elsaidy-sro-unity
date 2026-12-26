@@ -1,6 +1,6 @@
 # Elsaidy Silkroad Online Mobile — Module Map & Lock Registry
 
-> Last updated: **Run #38** (`2026-12-26`)
+> Last updated: **Run #38B** (`2026-12-26`)
 > Purpose: Prevent future runs from breaking working systems by documenting **exact files, PK2 assets, modular extension Hooks, and LOCKED status** for every UI and World module.
 
 ---
@@ -34,12 +34,12 @@
 | Module | Files | PK2 / Pack Assets | Status |
 | --- | --- | --- | --- |
 | **Cache & Delta Patcher** | `Assets/Scripts/World/AssetCacheManager.cs` | `packs.json` v15 (`jangan_full_v5` + deltas `v31..v38`, stamp `vsro_master_ui_v38.done`) | **LOCKED** |
-| **Jangan World Streaming & Preload** | `Assets/Scripts/World/JanganWorldLoader.cs` | `heights.bin`, `splat/jangan_province.bin`, `terrain_tiles/*.jpg` (`Map.pk2`), 120m `PreloadPriorityStaticsAsync` burst (`5.5s` cap / `220` spawns) | **LOCKED** |
-| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `LobbyPlazaAnchor` Dragon Gate, `JanganTownWallRect` BGM switch, `KnownSkills`, `ActivePet`/`ActiveGrowthPet`/`ActiveMount`, `UniqueTimers`, `ModelMap` (`stall_real`, `t_cow1`, `t_camel1`, 10 COS animals) | **ACTIVE** |
-| **3D Equipment & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | 43-joint `Bip01` armor/avatar retargeting, weapon/shield attach, `IsOutfitReady` / `OnOutfitReadyChanged` zero naked flash | **LOCKED** |
-| **Catalogs & English Names** | `Assets/Scripts/World/GameCatalogs.cs` *(zero `UnityEngine`!)* | `data/items_tooltip_catalog.json` (2,860 items), `data/skill_names_en.json` (3,703 skills), `data/quests_catalog_all.json` (81 quests / 16 dailies) | **LOCKED** |
+| **Jangan World Streaming, Preload & Ground-Snap** | `Assets/Scripts/World/JanganWorldLoader.cs` | `heights.bin`, `splat/jangan_province.bin`, `terrain_tiles/*.jpg` (`Map.pk2`), 120m `PreloadPriorityStaticsAsync`, unified `SnapToGroundSurface(pos, fallbackY)` + `OnWalkableStaticsSpawned` | **LOCKED** |
+| **Entity & Lobby World Manager** | `Assets/Scripts/World/WorldManager.cs` | `LobbyPlazaAnchor` Dragon Gate, `ResnapAllEntitiesToGround()`, `HasLastRecall`/`HasLastDeath`, `TryReverseTeleport`, `MoveBagSlot`/`BankMoveItem`, `JanganTownWallRect` BGM switch, `KnownSkills`, `ModelMap` | **LOCKED** |
+| **3D Equipment, Animated Avatars & Preview** | `Assets/Scripts/World/CharacterVisualComposer.cs`, `CharacterPreview3D.cs` | 43-joint `Bip01` fuzzy bone retargeting, `ProceduralAttachMotion` wing-flutter/cape-sway, weapon/shield attach, `IsOutfitReady` zero naked flash | **LOCKED** |
+| **Catalogs & English Names** | `Assets/Scripts/World/GameCatalogs.cs` *(zero `UnityEngine`!)* | `data/items_tooltip_catalog.json` (2,860 items), `data/skill_names_en.json` (3,703 skills), `data/quests_catalog_all.json` (81 quests / 16 dailies), deduplicated Pirate Hat | **LOCKED** |
 | **SFX & BGM Engine** | `Assets/Scripts/World/SfxManager.cs` | 57 combat/skill/UI `.ogg` SFX, `Music.pk2` `maintheme_cut.ogg`, `v36b_jangan_town.ogg`, `v36b_jangan_field.ogg` | **LOCKED** |
-| **Particles & Weapon Glow VFX** | `Assets/Scripts/World/VfxManager.cs` | 61 `Particles.pk2` PNGs (`vfx/sro_particles/`), `option_texture*` `+3..+11+` glow, SOX drop pillar, verified `base.glb` clips | **LOCKED** |
+| **Particles & Authentic Weapon +Glow** | `Assets/Scripts/World/VfxManager.cs`, `Assets/Scripts/World/WeaponGlowController.cs` | 61 `Particles.pk2` PNGs (`vfx/sro_particles/`), `Mobile/Particles/Additive` `+3..+12` & `SOS/SOM/SUN` tiered blade aura + sparks + trail (world & preview), SOX drop pillar | **LOCKED** |
 
 ---
 
@@ -47,18 +47,19 @@
 
 | Module | File(s) | PK2 / v38 Assets Used | Hooks Used | Status |
 | --- | --- | --- | --- | --- |
-| **Theme Engine** | `Assets/Scripts/UI/SilkroadTheme.cs` | `v36` 1:1 tiled frames + `v38` (`circle_ring*`, `circle_disc`, `black_silver_frame`, `slot_silver*`, `navy_tooltip_bg`, `btn_gold_slim`, `parchment_header`, `atk_swords`, `chat_bubble`, `unique_pin`, `alcm_*`, `rot_*`, `ico_*`) | Global sprite registry | **LOCKED** |
+| **Theme Engine + Circular Mask** | `Assets/Scripts/UI/SilkroadTheme.cs` | `v36` 1:1 tiled frames + `v38` sprites + cached `MakeCircularSprite()` alpha mask (zero `Mask` component) | Global sprite registry | **LOCKED** |
+| **Universal Touch Drag & Drop** | `Assets/Scripts/UI/TouchDragController.cs` | Floating semi-transparent ghost icon (`raycastTarget=false`), green drop-target borders, scroll-safe `SKILLS` drag | SKILLS↔HUD, HUD swap, Bag, Equip, 2-side Storage, Alchemy | **LOCKED** |
 | **Arabic RTL Shaping** | `Assets/Scripts/UI/ArabicFixer.cs` | Pure C# Presentation Forms-B + Lam-Alef + mixed RTL reversal | Called by chat renderers | **LOCKED** |
-| **Login, Patcher, CharSelect & Create** | `Assets/Scripts/UI/RuntimeUI.cs` | `v36b_elsaidy_title.png`, `v36_outer_btn*`, `v36_outer_arrow_*`, live 3D Jangan Gate | `SelfHeroReady` + `6.0s` fade gate | **LOCKED** |
-| **Main HUD (JOB SRO Mobile)** | `Assets/Scripts/UI/RuntimeUI.cs` | `pmi_window`, `tw_type1`, `v38_circle_*`, `v38_atk_swords`, `v38_chat_bubble`, `v38_ico_*` | Exposes `RightOverlayAnchor`, `ActionBarHookRoot` | **ACTIVE** |
-| **Split Inventory + 3D Character** | `Assets/Scripts/UI/RuntimeModals.cs`, `RuntimeSromPanels.cs` | `v38_black_silver_frame`, `v38_slot_silver*`, `v38_btn_gold_slim`, `v38_rot_*`, `v38_tab_avatar/equip`, 13 `v36_eq_*` silhouettes | Consumes `RegisterInventoryActionHook` & `IsOutfitReady` | **ACTIVE** |
-| **Navy-Glass Item Tooltip** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v38_navy_tooltip_bg`, `v38_btn_gold_slim`, `v38_slot_silver` | `[Equip/Use]` `[Alchemy]` `[Sell]` + dynamic height | **ACTIVE** |
-| **Parchment Alchemy + 8×5 Bag** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v38_alcm_window`, `v38_parchment_header`, `v38_circle_ring_gold`, `v38_slot_silver`, `v38_btn_gold_slim` | Registers `"alchemy"` via `RegisterInventoryActionHook` | **ACTIVE** |
-| **World Map + Unique Countdown Pins** | `Assets/Scripts/UI/RuntimeSromPanels.cs` | `v38_black_silver_frame`, `v36_jangan_worldmap.jpg`, `v38_unique_pin`, `map_unity/world_parchment.jpg` | Auto-walk + `[Mini] [Town map] [World] [Center]` | **ACTIVE** |
-| **Skills (S) & F10 Item Mall** | `Assets/Scripts/UI/RuntimeModals.cs` | `v36_panel_tiled_inner`, `v31_mall_frame`, `data/skills_ui_catalog.json` | Custom touch drag (zero `ScrollRect`) | **ACTIVE** |
-| **5×4 Menu, Macro, Settings, NPC** | `Assets/Scripts/UI/RuntimeSromPanels.cs`, `RuntimeModals.cs` | `ui/sro_menu/*`, `v32_ico_*`, `v36_*` | Central launcher for all modals | **ACTIVE** |
-| **Storage, Pets, Uniques, Death, Return** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v36_*`, `ui/sro_menu/*` | Live server WS handlers | **ACTIVE** |
-| **Guild, Party HUD, Trade, Stall, Quests** | `Assets/Scripts/UI/RuntimeSocialModals.cs` | `v32_ico_*`, `v35_stall_*`, `data/quests_catalog_all.json` | Left-edge Party HP/MP strip strictly below Hero+Pet | **ACTIVE** |
+| **Login, Patcher, CharSelect, Loading** | `Assets/Scripts/UI/RuntimeUI.cs` | `v36b_elsaidy_title.png` on Loading & Login, opaque Joymax copyright mask, `v36_outer_btn*`, live 3D Jangan Gate | `SelfHeroReady` + `6.0s` fade gate | **LOCKED** |
+| **Main HUD (JOB SRO Mobile)** | `Assets/Scripts/UI/RuntimeUI.cs` | Circular masked icons, `sro_item_pill_universal_01.png`, compacted ~15% skill cluster, borderless collapsible Quick-Buffs, no floating Gold box, `alpha 0.58` chat, `alpha 0.40` status pill | Exposes `RightOverlayAnchor`, `ActionBarHookRoot` | **LOCKED** |
+| **Split Inventory + 3D Character** | `Assets/Scripts/UI/RuntimeModals.cs`, `RuntimeSromPanels.cs` | `v38_black_silver_frame`, bright cyan/gold active Page tab, unclipped bottom stats, drag-to-equip/unequip/reorder | Consumes `RegisterInventoryActionHook` & `TouchDragController` | **LOCKED** |
+| **Navy-Glass Item Tooltip** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v38_navy_tooltip_bg`, `v38_btn_gold_slim`, `v38_slot_silver` | `[Equip/Use]` `[Alchemy]` `[Sell]` + dynamic height | **LOCKED** |
+| **Parchment Alchemy + 8×5 Bag** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | `v38_alcm_window`, `v38_parchment_header`, drag-drop target wheel & 4 material sockets | Registers `"alchemy"` via `RegisterInventoryActionHook` | **LOCKED** |
+| **Pinch-Zoom Map + Reverse Return** | `Assets/Scripts/UI/RuntimeSromPanels.cs` | `RawImage.uvRect` `1.0x–3.5x` pinch/pan (zero `Mask`), `[-]`/`[+]`/`[Center]`/`[Reverse]`, Last Recall/Death + Jangan landmarks, Unique pins | Auto-walk + `taction.teleport` / `return.start` | **LOCKED** |
+| **Skills (S) & F10 Item Mall** | `Assets/Scripts/UI/RuntimeModals.cs` | `v36_panel_tiled_inner`, `v31_mall_frame`, `data/skills_ui_catalog.json` | Vertical touch scroll + drag skill straight to HUD | **LOCKED** |
+| **5×4 Menu, Macro, Settings, NPC** | `Assets/Scripts/UI/RuntimeSromPanels.cs`, `RuntimeModals.cs` | `ui/sro_menu/*`, `v32_ico_*`, `v36_*` | Central launcher for all modals | **LOCKED** |
+| **2-Side 4×8 Storage, Pets, Uniques, Death** | `Assets/Scripts/UI/RuntimeSystemsModals.cs` | Dual `4×8` icon grids (Bag\|Storage), drag deposit/withdraw/reorder, `+1M`/`-1M`/`ALL IN` Gold bar | Live server WS handlers | **LOCKED** |
+| **Guild, Party HUD, Trade, Stall, Quests** | `Assets/Scripts/UI/RuntimeSocialModals.cs` | `v32_ico_*`, `v35_stall_*`, `data/quests_catalog_all.json` | Left-edge Party HP/MP strip strictly below Hero+Pet | **LOCKED** |
 
 ---
 

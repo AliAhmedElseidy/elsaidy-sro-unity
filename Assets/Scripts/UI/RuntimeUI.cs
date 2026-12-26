@@ -278,9 +278,14 @@ namespace Elsaidy.Sro.UI
         private Text _announceText;
         private float _announceTimer;
         private GameObject _quickBuffBarRoot;
+        private GameObject _quickBuffDragHandle;
+        private readonly GameObject[] _quickBuffBtnRoots = new GameObject[5];
         private readonly Image[] _quickBuffIcons = new Image[5];
         private readonly Text[] _quickBuffLabels = new Text[5];
         private readonly string[] _quickBuffGroups = new string[5];
+        private bool _quickBuffCollapsed;
+        private Text _quickBuffToggleText;
+        private Image _enteringEmblemImg;
         private Image _imbueBtnIcon;
         private Text _imbueBtnLabel;
         private string _imbueGroupId;
@@ -1336,14 +1341,9 @@ namespace Elsaidy.Sro.UI
                 _zerkOrbImgs[i] = orb;
             }
 
-            // Subtle Gold balance neatly below HP/MP bars with raw untouched Joymax gold bar backing
-            _goldBadgeImg = CreateNormBox("GoldBadge", _staticHudRoot, 0.075f, 0.766f, 0.292f, 0.812f,
-                SilkroadTheme.GoldBadgeSprite != null ? Color.white : new Color(0.09f, 0.07f, 0.05f, 0.84f)).GetComponent<Image>();
-            _goldBadgeImg.sprite = SilkroadTheme.GoldBadgeSprite != null ? SilkroadTheme.GoldBadgeSprite : SilkroadTheme.TranslucentPillSprite;
-            _goldBadgeImg.type = Image.Type.Sliced;
-            _hudGoldText = CreateNormText(_dynamicHudRoot, "Gold 0", 0.096f, 0.768f, 0.286f, 0.810f,
-                10, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 12);
-            SilkroadTheme.ApplyHudTextStyle(_hudGoldText, true);
+            // Run #38B: Floating top-left Gold box removed (Gold lives cleanly in Inventory & Storage)
+            _goldBadgeImg = null;
+            _hudGoldText = null;
 
             // Multi-row crisp square Buff Icons (2 rows x 6 icons) to the RIGHT of pmi_window
             _buffRowArea = CreateNormBox("BuffRow", _staticHudRoot, 0.308f, 0.785f, 0.506f, 0.960f, Color.clear).GetComponent<RectTransform>();
@@ -1551,37 +1551,47 @@ namespace Elsaidy.Sro.UI
             joyH.Handle = joyThumb.GetComponent<RectTransform>();
             joyH.OnInputChanged = (vec, active) => _controls.SetJoystickInput(vec, active);
 
-            // Boxless bottom-left status line: "EXP 0.0%   FPS 30   ▂▄▆ 42ms"
+            // Bottom-left status line with subtle dark translucent pill (alpha 0.40) + crisp Outline/Shadow
+            var blPill = CreateNormBox("BottomLeftStatusBg", _staticHudRoot, 0.008f, 0.008f, 0.246f, 0.044f, new Color(0.02f, 0.03f, 0.05f, 0.40f));
+            var blImg = blPill.GetComponent<Image>();
+            blImg.sprite = SilkroadTheme.TranslucentPillSprite;
+            blImg.type = Image.Type.Sliced;
+            blImg.raycastTarget = false;
             _hudExpLabel = CreateNormText(_dynamicHudRoot, "EXP 0.0%   FPS 30   <color=#55f078>▂▄▆</color> --ms",
-                0.012f, 0.008f, 0.265f, 0.044f, 9, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
+                0.015f, 0.009f, 0.242f, 0.043f, 9, SilkroadTheme.IvoryText, TextAnchor.MiddleLeft, FontStyle.Bold, 7, 11);
             _hudExpLabel.supportRichText = true;
             SilkroadTheme.ApplyHudTextStyle(_hudExpLabel, true);
+            var blSh = _hudExpLabel.gameObject.AddComponent<Shadow>();
+            blSh.effectColor = new Color(0f, 0f, 0f, 0.90f);
+            blSh.effectDistance = new Vector2(1f, -1f);
 
-            // 5. BOTTOM-CENTER: Minimal Borderless Translucent Chat Overlay + Single Circular Chat Bubble Icon
-            CreateVividCircleButton(_staticHudRoot, "BtnChatBubble", "💬", 0.170f, 0.020f, 0.206f, 0.084f,
-                "ui/sro_ui/v38_chat_bubble.png", ToggleChatDrawer, false, 10, out _chatBubbleIcon, out _);
+            // 5. BOTTOM-CENTER: Compacted Translucent Chat Overlay (alpha 0.58) + Circular Chat Bubble Icon
+            CreateVividCircleButton(_staticHudRoot, "BtnChatBubble", "💬", 0.248f, 0.016f, 0.282f, 0.076f,
+                "ui/sro_ui/v38_chat_bubble.png", ToggleChatDrawer, false, 10, out _chatBubbleIcon, out _, true);
 
-            var chatBg = CreateNormBox("ChatFadeBg", _staticHudRoot, 0.212f, 0.014f, 0.562f, 0.172f, new Color(0.04f, 0.06f, 0.10f, 0.48f));
+            var chatBg = CreateNormBox("ChatFadeBg", _staticHudRoot, 0.288f, 0.014f, 0.638f, 0.148f, new Color(0.03f, 0.05f, 0.08f, 0.58f));
             _chatBgImg = chatBg.GetComponent<Image>();
             _chatBgImg.raycastTarget = true;
             chatBg.AddComponent<Button>().onClick.AddListener(ToggleChatDrawer);
 
             _chatMiniLog = CreateNormText(_dynamicHudRoot, "<color=#FFD770>[Notice]</color> <color=#F5F7FA>Welcome to Elsaidy.</color>",
-                0.220f, 0.020f, 0.554f, 0.166f, 9, SilkroadTheme.IvoryText, TextAnchor.LowerLeft, FontStyle.Normal, 7, 11);
+                0.296f, 0.020f, 0.630f, 0.142f, 9, SilkroadTheme.IvoryText, TextAnchor.LowerLeft, FontStyle.Normal, 7, 11);
             _chatMiniLog.supportRichText = true;
             _chatMiniLog.horizontalOverflow = HorizontalWrapMode.Wrap;
             _chatMiniLog.verticalOverflow = VerticalWrapMode.Truncate;
             SilkroadTheme.ApplyHudTextStyle(_chatMiniLog, true);
+            var chSh = _chatMiniLog.gameObject.AddComponent<Shadow>();
+            chSh.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            chSh.effectDistance = new Vector2(1f, -1f);
 
-            _toastText = CreateNormText(_dynamicHudRoot, string.Empty, 0.25f, 0.184f, 0.62f, 0.236f,
+            _toastText = CreateNormText(_dynamicHudRoot, string.Empty, 0.25f, 0.162f, 0.62f, 0.214f,
                 14, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 10, 20);
             SilkroadTheme.ApplyHudTextStyle(_toastText, true);
 
-            // 6. BOTTOM-RIGHT: EXACT 1:1 JOB SRO MOBILE CIRCULAR SKILL CLUSTER
-            // Row 1 (bottom) & Row 2 (mid): 2x4 grid of 8 vivid circular skill slots with thin silver rims
-            float[] colX = { 0.642f, 0.700f, 0.758f, 0.816f };
-            float[] rowY = { 0.068f, 0.168f };
-            const float cHw = 0.0255f, cHh = 0.045f;
+            // 6. BOTTOM-RIGHT: COMPACTED (~15% tighter) CIRCULAR SKILL CLUSTER w/ Drag & Drop + Circular Masks
+            float[] colX = { 0.674f, 0.724f, 0.774f, 0.824f };
+            float[] rowY = { 0.062f, 0.148f };
+            const float cHw = 0.022f, cHh = 0.039f;
             for (int s = 0; s < 8; s++)
             {
                 int slotIdx = s;
@@ -1589,55 +1599,95 @@ namespace Elsaidy.Sro.UI
                 float cy = rowY[s / 4];
                 var sb = CreateVividCircleButton(_staticHudRoot, $"SkillSlot_{s}", $"{s + 1}",
                     cx - cHw, cy - cHh, cx + cHw, cy + cHh, null,
-                    () => OnHotbarSlotClicked(slotIdx), false, 9, out Image ico, out _);
+                    () => OnHotbarSlotClicked(slotIdx), false, 9, out Image ico, out _, true);
                 _skillSlotIcons[s] = ico;
                 _skillSlotLabels[s] = sb.GetComponentInChildren<Text>();
                 _skillSlotCds[s] = CreateNormText(_dynamicHudRoot, string.Empty, cx - cHw, cy - cHh, cx + cHw, cy + cHh,
-                    11, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 15);
+                    11, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 14);
                 SilkroadTheme.ApplyHudTextStyle(_skillSlotCds[s], true);
+
+                // Wire Touch Drag & Drop onto every HUD circular slot (receive from SKILLS or swap HUD slots)
+                var dragSrc = sb.gameObject.AddComponent<TouchDragSource>();
+                dragSrc.OnTap = () => OnHotbarSlotClicked(slotIdx);
+                dragSrc.ResolveIcon = () => _skillSlotIcons[slotIdx] != null ? _skillSlotIcons[slotIdx].sprite : null;
+                dragSrc.BuildPayload = () =>
+                {
+                    string grp = _hotbarSlots[_activeHotbarPage, slotIdx];
+                    if (string.IsNullOrEmpty(grp)) return null;
+                    return new TouchDragPayload
+                    {
+                        Kind = "hud_slot",
+                        IntIndex = slotIdx,
+                        StringId = grp,
+                        DisplayName = ResolveSkillDisplayName(grp),
+                        IconSprite = _skillSlotIcons[slotIdx] != null ? _skillSlotIcons[slotIdx].sprite : null
+                    };
+                };
+                // Disable duplicate Button onClick so TouchDragSource cleanly owns tap vs drag
+                sb.onClick.RemoveAllListeners();
+                var dropTgt = sb.gameObject.AddComponent<TouchDropTarget>();
+                dropTgt.HighlightCircle = true;
+                dropTgt.AcceptKinds = new[] { "skill", "hud_slot" };
+                dropTgt.OnDropPayload = payload =>
+                {
+                    if (payload == null) return;
+                    if (payload.Kind == "skill" && !string.IsNullOrEmpty(payload.StringId))
+                    {
+                        AssignSkillToActiveSlot(slotIdx, payload.StringId, payload.DisplayName);
+                    }
+                    else if (payload.Kind == "hud_slot" && payload.IntIndex >= 0 && payload.IntIndex != slotIdx)
+                    {
+                        SwapHotbarSlots(payload.IntIndex, slotIdx);
+                    }
+                };
             }
 
-            // Row 3 above: 4 circular potion/elixir/pick slots with qty counts
-            const float potCy = 0.268f;
+            // Row 3 above: 4 circular potion/elixir/pick slots with REAL Media.pk2 Universal Pill icon
+            const float potCy = 0.234f;
             CreateVividCircleButton(_staticHudRoot, "BtnHpPot", "HP", colX[0] - cHw, potCy - cHh, colX[0] + cHw, potCy + cHh,
-                "icons/sro_item_hp_potion_02.png", () => _world.UseQuickHpPotion(), false, 8, out _, out _);
-            _hpPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[0] - 0.004f, potCy - cHh, colX[0] + cHw, potCy - 0.012f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
+                "icons/sro_item_hp_potion_02.png", () => _world.UseQuickHpPotion(), false, 8, out _, out _, true);
+            _hpPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[0] - 0.004f, potCy - cHh, colX[0] + cHw, potCy - 0.010f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
             SilkroadTheme.ApplyHudTextStyle(_hpPotQtyText, true);
 
             CreateVividCircleButton(_staticHudRoot, "BtnMpPot", "MP", colX[1] - cHw, potCy - cHh, colX[1] + cHw, potCy + cHh,
-                "icons/sro_item_mp_potion_02.png", () => _world.UseQuickMpPotion(), false, 8, out _, out _);
-            _mpPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[1] - 0.004f, potCy - cHh, colX[1] + cHw, potCy - 0.012f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
+                "icons/sro_item_mp_potion_02.png", () => _world.UseQuickMpPotion(), false, 8, out _, out _, true);
+            _mpPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[1] - 0.004f, potCy - cHh, colX[1] + cHw, potCy - 0.010f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
             SilkroadTheme.ApplyHudTextStyle(_mpPotQtyText, true);
 
             CreateVividCircleButton(_staticHudRoot, "BtnPillPot", "PILL", colX[2] - cHw, potCy - cHh, colX[2] + cHw, potCy + cHh,
-                "icons/sro_item_universal_pill.png", () => _world.UseQuickUniversalPill(), false, 7, out _, out _);
-            _pillPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[2] - 0.004f, potCy - cHh, colX[2] + cHw, potCy - 0.012f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
+                "icons/sro_item_pill_universal_01.png", () => _world.UseQuickUniversalPill(), false, 7, out _, out _, true);
+            _pillPotQtyText = CreateNormText(_dynamicHudRoot, "0", colX[2] - 0.004f, potCy - cHh, colX[2] + cHw, potCy - 0.010f, 8, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 6, 10);
             SilkroadTheme.ApplyHudTextStyle(_pillPotQtyText, true);
 
             CreateVividCircleButton(_staticHudRoot, "BtnLOOT", "PICK", colX[3] - cHw, potCy - cHh, colX[3] + cHw, potCy + cHh,
-                "ui/cursors/pick.png", () => _world.LootNearest(), false, 7, out _, out _);
+                "ui/cursors/pick.png", () => _world.LootNearest(), false, 7, out _, out _, true);
 
-            // Top row above potions: 4 circular F1, F2, F3, F4 page circles
-            const float pageCy = 0.354f;
-            const float pHw = 0.020f, pHh = 0.035f;
+            // Top row above potions: smaller semi-transparent F1–F4 circles (alpha ~0.55) with labels cleanly above
+            const float pageCy = 0.298f;
+            const float pHw = 0.0155f, pHh = 0.027f;
             for (int p = 0; p < 4; p++)
             {
                 int pageIdx = p;
-                var pb = CreateVividCircleButton(_staticHudRoot, $"Page_{p}", $"F{p + 1}",
+                var pb = CreateVividCircleButton(_staticHudRoot, $"Page_{p}", string.Empty,
                     colX[p] - pHw, pageCy - pHh, colX[p] + pHw, pageCy + pHh, null,
                     () => { _activeHotbarPage = pageIdx; PlayerPrefs.SetInt("elsaidy_hb_page", pageIdx); RefreshHotbarVisuals(); },
-                    p == _activeHotbarPage, 8, out _, out Image pRim);
-                _pageTabBgs[p] = pb.GetComponent<Image>();
+                    p == _activeHotbarPage, 7, out _, out Image pRim, true);
+                var pBg = pb.GetComponent<Image>();
+                pBg.color = new Color(1f, 1f, 1f, p == _activeHotbarPage ? 0.85f : 0.55f);
+                _pageTabBgs[p] = pBg;
                 _pageRimImgs[p] = pRim;
                 _pageTabRings[p] = pRim;
+                var fLbl = CreateNormText(_staticHudRoot, $"F{p + 1}", colX[p] - pHw, pageCy + pHh - 0.002f, colX[p] + pHw, pageCy + pHh + 0.022f,
+                    7, p == _activeHotbarPage ? SilkroadTheme.GoldBright : SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 5, 9);
+                SilkroadTheme.ApplyHudTextStyle(fLbl, true);
             }
 
             // 2 glowing circular buttons stacked above Basic Attack: Imbue (lower) + Berserk (upper)
-            var imbBtn = CreateVividCircleButton(_staticHudRoot, "BtnImbue", "IMB", 0.876f, 0.224f, 0.938f, 0.334f,
-                null, OnImbueQuickClicked, true, 8, out _imbueBtnIcon, out _);
+            var imbBtn = CreateVividCircleButton(_staticHudRoot, "BtnImbue", string.Empty, 0.880f, 0.204f, 0.934f, 0.298f,
+                "icons/sro_mastery_fire.png", OnImbueQuickClicked, true, 8, out _imbueBtnIcon, out _, true);
             _imbueBtnLabel = imbBtn.GetComponentInChildren<Text>();
 
-            var zerkZone = CreateNormBox("BtnZERK_Zone", _staticHudRoot, 0.876f, 0.344f, 0.938f, 0.454f, Color.clear);
+            var zerkZone = CreateNormBox("BtnZERK_Zone", _staticHudRoot, 0.880f, 0.308f, 0.934f, 0.402f, Color.clear);
             var zerkGo = CreateNormBox("BtnZERK", zerkZone.transform, 0f, 0f, 1f, 1f, Color.white);
             _zerkBtnBg = zerkGo.GetComponent<Image>();
             _zerkBtnBg.sprite = SilkroadTheme.ZerkOrbEmptySprite;
@@ -1652,30 +1702,40 @@ namespace Elsaidy.Sro.UI
             SilkroadTheme.ApplyHudTextStyle(_zerkBtnText, true);
 
             // Big circular crossed-swords Basic Attack button in bottom-right corner
-            var atkBtn = CreateVividCircleButton(_staticHudRoot, "AttackButton", "ATK", 0.862f, 0.024f, 0.986f, 0.214f,
-                "ui/sro_ui/v38_atk_swords.png", () => _world.AttackCurrentOrNearest(), true, 12, out _atkSwordIcon, out _);
+            var atkBtn = CreateVividCircleButton(_staticHudRoot, "AttackButton", "ATK", 0.868f, 0.024f, 0.980f, 0.194f,
+                "ui/sro_ui/v38_atk_swords.png", () => _world.AttackCurrentOrNearest(), true, 12, out _atkSwordIcon, out _, true);
             atkBtn.GetComponent<RectTransform>().pivot = new Vector2(1f, 0f);
 
-            // Draggable floating 5-slot circular Quick-Buff / Combo bar (toggleable & repositionable!)
-            _quickBuffBarRoot = CreateNormBox("QuickBuffBar", _staticHudRoot, 0.545f, 0.415f, 0.855f, 0.495f, new Color(0.05f, 0.07f, 0.10f, 0.42f));
-            var qbHandle = CreateNormBox("DragHandle", _quickBuffBarRoot.transform, 0f, 0.08f, 0.085f, 0.92f, new Color(0.18f, 0.22f, 0.28f, 0.82f));
+            // Run #38B Floating borderless Quick-Buff bar (zero grey box, higher Y ~0.64, collapsible «/» toggle!)
+            _quickBuffBarRoot = CreateNormBox("QuickBuffBar", _staticHudRoot, 0.560f, 0.618f, 0.875f, 0.692f, Color.clear);
+            _quickBuffBarRoot.GetComponent<Image>().raycastTarget = false;
+            var qbHandle = CreateNormBox("DragHandle", _quickBuffBarRoot.transform, 0.0f, 0.12f, 0.072f, 0.88f, new Color(0.08f, 0.10f, 0.14f, 0.45f));
+            _quickBuffDragHandle = qbHandle;
+            qbHandle.GetComponent<Image>().sprite = SilkroadTheme.CrispCircleSprite;
             qbHandle.GetComponent<Image>().raycastTarget = true;
             var qbDrag = qbHandle.AddComponent<ModalWindowDragHandler>();
             qbDrag.WindowRt = _quickBuffBarRoot.GetComponent<RectTransform>();
             qbDrag.BoundsRt = _staticHudRoot;
-            CreateNormText(qbHandle.transform, "⋮", 0f, 0f, 1f, 1f, 12, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 8, 14);
+            CreateNormText(qbHandle.transform, "⋮", 0f, 0f, 1f, 1f, 11, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 13);
             for (int q = 0; q < 5; q++)
             {
                 int qIdx = q;
-                float qx0 = 0.095f + q * 0.180f;
+                float qx0 = 0.082f + q * 0.166f;
                 var qb = CreateVividCircleButton(_quickBuffBarRoot.transform, $"QB_{q}", $"{q + 1}",
-                    qx0, 0.06f, qx0 + 0.165f, 0.94f, null, () => OnQuickBuffClicked(qIdx), false, 7, out Image qIco, out _);
+                    qx0, 0.04f, qx0 + 0.154f, 0.96f, null, () => OnQuickBuffClicked(qIdx), false, 7, out Image qIco, out _, true);
+                _quickBuffBtnRoots[q] = qb.transform.parent != null ? qb.transform.parent.gameObject : qb.gameObject;
                 _quickBuffIcons[q] = qIco;
                 _quickBuffLabels[q] = qb.GetComponentInChildren<Text>();
             }
+            var qbToggle = CreateNormBox("QuickBuffToggle", _quickBuffBarRoot.transform, 0.916f, 0.16f, 0.996f, 0.84f, new Color(0.06f, 0.08f, 0.12f, 0.52f));
+            var qbTImg = qbToggle.GetComponent<Image>();
+            qbTImg.sprite = SilkroadTheme.CrispCircleSprite;
+            qbTImg.raycastTarget = true;
+            _quickBuffToggleText = CreateNormText(qbToggle.transform, "»", 0f, 0f, 1f, 1f, 10, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 7, 12);
+            qbToggle.AddComponent<Button>().onClick.AddListener(ToggleQuickBuffCollapsed);
 
-            // Modular Extension Hook: ActionBarHookRoot (plug extra circular action buttons cleanly above cluster!)
-            ActionBarHookRoot = CreateNormBox("ActionBarHookRoot", _staticHudRoot, 0.545f, 0.502f, 0.865f, 0.568f, Color.clear).GetComponent<RectTransform>();
+            // Modular Extension Hook: ActionBarHookRoot (plug extra circular action buttons cleanly above skill cluster!)
+            ActionBarHookRoot = CreateNormBox("ActionBarHookRoot", _staticHudRoot, 0.560f, 0.420f, 0.875f, 0.486f, Color.clear).GetComponent<RectTransform>();
             ActionBarHookRoot.GetComponent<Image>().raycastTarget = false;
 
             // Subtle pulsing purple-crimson Berserk screen edge-glow vignette (active only when ZerkActive)
@@ -1748,14 +1808,24 @@ namespace Elsaidy.Sro.UI
             _enteringTopBar.raycastTarget = false;
             if (SilkroadTheme.OuterBlackbarUpSprite != null) { _enteringTopBar.sprite = SilkroadTheme.OuterBlackbarUpSprite; _enteringTopBar.color = Color.white; }
 
-            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.19f, new Color(0.04f, 0.03f, 0.02f, 0.92f));
+            // Opaque lower mask hides old Joymax/VDCNet2E copyright strip 100% cleanly on loading_jangan.jpg
+            var maskBarGo = CreateNormBox("CopyrightMaskBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.165f, new Color(0.03f, 0.025f, 0.02f, 1.0f));
+            maskBarGo.GetComponent<Image>().raycastTarget = false;
+
+            var botBarGo = CreateNormBox("BotBrushBar", _enteringFadeOverlay.transform, 0f, 0f, 1f, 0.21f, new Color(0.04f, 0.03f, 0.02f, 1.0f));
             _enteringBotBar = botBarGo.GetComponent<Image>();
             _enteringBotBar.raycastTarget = false;
             if (SilkroadTheme.OuterBlackbarDownSprite != null) { _enteringBotBar.sprite = SilkroadTheme.OuterBlackbarDownSprite; _enteringBotBar.color = Color.white; }
 
-            var emblem = CreateNormText(_enteringFadeOverlay.transform, "ELSAIDY",
-                0.22f, 0.855f, 0.78f, 0.985f, 34, SilkroadTheme.GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, 20, 44);
-            SilkroadTheme.ApplyHudTextStyle(emblem, true);
+            var emblemGo = CreateNormBox("ElsaidyTitleEmblem", _enteringFadeOverlay.transform, 0.24f, 0.855f, 0.76f, 0.985f, Color.clear);
+            _enteringEmblemImg = emblemGo.GetComponent<Image>();
+            _enteringEmblemImg.preserveAspect = true;
+            _enteringEmblemImg.raycastTarget = false;
+            if (SilkroadTheme.ElsaidyTitleSprite != null)
+            {
+                _enteringEmblemImg.sprite = SilkroadTheme.ElsaidyTitleSprite;
+                _enteringEmblemImg.color = Color.white;
+            }
 
             var sub = CreateNormText(_enteringFadeOverlay.transform, "Now Loading...  Jangan",
                 0.15f, 0.092f, 0.85f, 0.155f, 13, SilkroadTheme.GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, 10, 17);
@@ -2004,17 +2074,41 @@ namespace Elsaidy.Sro.UI
                 ToggleSkillModal();
         }
 
+        private void SwapHotbarSlots(int fromSlot, int toSlot)
+        {
+            if (fromSlot < 0 || fromSlot >= 8 || toSlot < 0 || toSlot >= 8 || fromSlot == toSlot) return;
+            string tmp = _hotbarSlots[_activeHotbarPage, toSlot];
+            _hotbarSlots[_activeHotbarPage, toSlot] = _hotbarSlots[_activeHotbarPage, fromSlot];
+            _hotbarSlots[_activeHotbarPage, fromSlot] = tmp;
+            PlayerPrefs.SetString($"elsaidy_hb_{_activeHotbarPage}_{fromSlot}", _hotbarSlots[_activeHotbarPage, fromSlot]);
+            PlayerPrefs.SetString($"elsaidy_hb_{_activeHotbarPage}_{toSlot}", _hotbarSlots[_activeHotbarPage, toSlot]);
+            PlayerPrefs.Save();
+            RefreshHotbarVisuals();
+            ShowToast($"Swapped Slot {fromSlot + 1} ↔ Slot {toSlot + 1}");
+        }
+
+        private void ToggleQuickBuffCollapsed()
+        {
+            _quickBuffCollapsed = !_quickBuffCollapsed;
+            if (_quickBuffDragHandle != null) _quickBuffDragHandle.SetActive(!_quickBuffCollapsed);
+            for (int q = 0; q < 5; q++)
+                if (_quickBuffBtnRoots[q] != null) _quickBuffBtnRoots[q].SetActive(!_quickBuffCollapsed);
+            if (_quickBuffToggleText != null) _quickBuffToggleText.text = _quickBuffCollapsed ? "«" : "»";
+        }
+
         private void RefreshHotbarVisuals()
         {
             for (int p = 0; p < 4; p++)
             {
                 bool active = p == _activeHotbarPage;
+                if (_pageTabBgs[p] != null)
+                    _pageTabBgs[p].color = new Color(1f, 1f, 1f, active ? 0.86f : 0.55f);
                 if (_pageRimImgs[p] != null)
                 {
                     _pageRimImgs[p].sprite = active
                         ? (SilkroadTheme.CircleRingGoldSprite ?? SilkroadTheme.ThinRingSprite)
                         : (SilkroadTheme.CircleRingSprite ?? SilkroadTheme.ThinRingSprite);
-                    _pageRimImgs[p].color = active ? Color.white : new Color(0.86f, 0.90f, 0.96f, 0.85f);
+                    _pageRimImgs[p].color = active ? Color.white : new Color(0.86f, 0.90f, 0.96f, 0.58f);
                 }
             }
             for (int s = 0; s < 8; s++)
@@ -2035,7 +2129,7 @@ namespace Elsaidy.Sro.UI
                     }
                     else
                     {
-                        ApplyIconAsync(_skillSlotIcons[s], iconPath, _skillSlotLabels[s]);
+                        ApplyIconAsync(_skillSlotIcons[s], iconPath, _skillSlotLabels[s], true);
                     }
                 }
             }
@@ -2066,10 +2160,10 @@ namespace Elsaidy.Sro.UI
                     }
                 }
             }
-            if (_imbueBtnIcon != null && !string.IsNullOrEmpty(_imbueGroupId))
+            if (_imbueBtnIcon != null)
             {
-                string ip = ResolveSkillIconPath(_imbueGroupId);
-                if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(_imbueBtnIcon, ip, _imbueBtnLabel);
+                string ip = !string.IsNullOrEmpty(_imbueGroupId) ? ResolveSkillIconPath(_imbueGroupId) : "icons/sro_mastery_fire.png";
+                if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(_imbueBtnIcon, ip, _imbueBtnLabel, true);
             }
 
             // Fill 5-slot draggable Quick-Buff bar with top learned buff skills (fallback: F1 slots 4..7)
@@ -2095,7 +2189,7 @@ namespace Elsaidy.Sro.UI
                 _quickBuffGroups[q] = g;
                 if (_quickBuffIcons[q] == null) continue;
                 string ip = ResolveSkillIconPath(g);
-                if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(_quickBuffIcons[q], ip, _quickBuffLabels[q]);
+                if (!string.IsNullOrEmpty(ip)) ApplyIconAsync(_quickBuffIcons[q], ip, _quickBuffLabels[q], true);
                 else { _quickBuffIcons[q].sprite = null; _quickBuffIcons[q].color = Color.clear; }
             }
         }
@@ -2281,7 +2375,7 @@ namespace Elsaidy.Sro.UI
 
         private Button CreateVividCircleButton(Transform parent, string name, string label,
             float minX, float minY, float maxX, float maxY, string iconRelPath, Action onClick, bool goldRim, int fontSize,
-            out Image iconImg, out Image rimImg)
+            out Image iconImg, out Image rimImg, bool circularMask = true)
         {
             var zone = CreateNormBox(name + "_Zone", parent, minX, minY, maxX, maxY, Color.clear);
             var go = CreateNormBox(name, zone.transform, 0f, 0f, 1f, 1f, Color.white);
@@ -2297,10 +2391,10 @@ namespace Elsaidy.Sro.UI
                 goldRim ? SilkroadTheme.GoldBright : Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, 6, fontSize + 4);
             SilkroadTheme.ApplyHudTextStyle(lbl, true);
 
-            iconImg = CreateNormBox("Icon", go.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear).GetComponent<Image>();
+            iconImg = CreateNormBox("Icon", go.transform, 0.06f, 0.06f, 0.94f, 0.94f, Color.clear).GetComponent<Image>();
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
-            if (!string.IsNullOrEmpty(iconRelPath)) ApplyIconAsync(iconImg, iconRelPath, lbl);
+            if (!string.IsNullOrEmpty(iconRelPath)) ApplyIconAsync(iconImg, iconRelPath, lbl, circularMask);
 
             // Crisp thin silver or gold rim ON TOP (raycastTarget = false)
             rimImg = CreateNormBox("Rim", go.transform, 0f, 0f, 1f, 1f, Color.white).GetComponent<Image>();
@@ -2450,9 +2544,14 @@ namespace Elsaidy.Sro.UI
             }
             if (_chatBgImg != null)
             {
-                // Keep bottom-center chat minimal & borderless translucent dark (Run #38)
+                // Run #38B: deeper dark translucent chat backing (alpha 0.58)
                 _chatBgImg.sprite = null;
-                _chatBgImg.color = new Color(0.04f, 0.06f, 0.10f, 0.48f);
+                _chatBgImg.color = new Color(0.03f, 0.05f, 0.08f, 0.58f);
+            }
+            if (_enteringEmblemImg != null && SilkroadTheme.ElsaidyTitleSprite != null)
+            {
+                _enteringEmblemImg.sprite = SilkroadTheme.ElsaidyTitleSprite;
+                _enteringEmblemImg.color = Color.white;
             }
             if (_goldBadgeImg != null && SilkroadTheme.GoldBadgeSprite != null)
             {
@@ -2859,6 +2958,11 @@ namespace Elsaidy.Sro.UI
             if (_cache == null || _enteringArtImg == null) return;
             var sp = await _cache.LoadSpriteAsync("ui/sro_art/loading_jangan.jpg");
             if (sp != null && _enteringArtImg != null) { _enteringArtImg.sprite = sp; _enteringArtImg.color = Color.white; }
+            if (_enteringEmblemImg != null && _enteringEmblemImg.sprite == null)
+            {
+                var tSp = SilkroadTheme.ElsaidyTitleSprite ?? await _cache.LoadSpriteAsync("ui/sro_ui/v36b_elsaidy_title.png");
+                if (tSp != null && _enteringEmblemImg != null) { _enteringEmblemImg.sprite = tSp; _enteringEmblemImg.color = Color.white; }
+            }
         }
 
         private void HandleLoadingProgress(bool visible, float progress, string label)
@@ -3037,7 +3141,7 @@ namespace Elsaidy.Sro.UI
                 {
                     string petId = hasGrow ? _world.ActiveGrowthPet.petId : _world.ActivePet.petId;
                     if (_petHudIcon != null && !string.IsNullOrEmpty(petId))
-                        ApplyIconAsync(_petHudIcon, GameCatalogs.ResolveItemIconPath(petId, _world.SelfGender), null);
+                        ApplyIconAsync(_petHudIcon, GameCatalogs.ResolveItemIconPath(petId, _world.SelfGender), null, true);
                     float pHp = hasGrow ? Mathf.Clamp01((float)_world.ActiveGrowthPet.hp / Mathf.Max(1, _world.ActiveGrowthPet.maxHp)) : 1f;
                     SetBarFill(_petHudHpFill, pHp);
                 }
@@ -3751,12 +3855,13 @@ namespace Elsaidy.Sro.UI
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
         }
 
-        private async void ApplyIconAsync(Image img, string relAssetPath, Text fallbackLabel)
+        private async void ApplyIconAsync(Image img, string relAssetPath, Text fallbackLabel, bool circular = false)
         {
             if (_cache == null || img == null || string.IsNullOrEmpty(relAssetPath)) return;
             var sprite = await _cache.LoadSpriteAsync(relAssetPath);
             if (sprite == null || img == null) return;
-            img.sprite = sprite; img.color = Color.white;
+            img.sprite = circular ? SilkroadTheme.MakeCircularSprite(sprite) : sprite;
+            img.color = Color.white;
             if (fallbackLabel != null) fallbackLabel.gameObject.SetActive(false);
         }
 

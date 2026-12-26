@@ -108,6 +108,7 @@ namespace Elsaidy.Sro.UI
             BuildNpcModal();
             BuildSromPanels();
             BuildSystemsModals();
+            TouchDragController.EnsureOverlay(_modalCanvasRoot);
         }
 
         private void CloseOtherModals(GameObject keep)
@@ -200,6 +201,16 @@ namespace Elsaidy.Sro.UI
             _invLeftEquipArea = leftEq.GetComponent<RectTransform>();
 
             var pBox = CreateNormBox("InvPreview3DBox", _invModal.transform, 0.624f, 0.195f, 0.866f, 0.895f, new Color(0.03f, 0.04f, 0.06f, 0.70f));
+            var pBoxDrop = pBox.AddComponent<TouchDropTarget>();
+            pBoxDrop.AcceptKinds = new[] { "bag_item" };
+            pBoxDrop.OnDropPayload = payload =>
+            {
+                if (payload != null && payload.Kind == "bag_item" && payload.IntIndex >= 0 && _world != null)
+                {
+                    if (_world.EquipBagSlot(payload.IntIndex))
+                        ShowToast($"Equipped {GameCatalogs.GetItemDisplayName(payload.StringId)}");
+                }
+            };
             _char3dSpotImg = CreateNormBox("Spotlight", pBox.transform, 0.02f, 0.02f, 0.98f, 0.98f, Color.white).GetComponent<Image>();
             _char3dSpotImg.sprite = SilkroadTheme.EquipBgSprite ?? SilkroadTheme.SpotlightBgSprite;
             var rawGo = new GameObject("InvChar3dRaw");
@@ -245,9 +256,9 @@ namespace Elsaidy.Sro.UI
             rotR.GetComponent<Image>().raycastTarget = true;
             rotR.AddComponent<Button>().onClick.AddListener(() => _preview3D?.AddYaw(25f));
 
-            // Compact bottom stats line under rotate arrows
-            _char3dStatsText = CreateNormText(_invModal.transform, "Lv.1  HP 0/0  MP 0/0", 0.628f, 0.018f, 0.978f, 0.060f,
-                8, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 10);
+            // Compact bottom stats line under rotate arrows (clean bottom padding — zero clipping!)
+            _char3dStatsText = CreateNormText(_invModal.transform, "Lv.1  STR 0  INT 0", 0.626f, 0.028f, 0.980f, 0.068f,
+                7, SilkroadTheme.IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, 6, 9);
             SilkroadTheme.ApplyHudTextStyle(_char3dStatsText, true);
 
             // Slim +PTS button tucked cleanly bottom-right
@@ -312,9 +323,12 @@ namespace Elsaidy.Sro.UI
             {
                 bool active = p == _invPage;
                 if (_invPageTabBgs[p] != null)
+                {
                     _invPageTabBgs[p].sprite = active ? (SilkroadTheme.SlotSilverSelSprite ?? SilkroadTheme.TabActiveSprite) : (SilkroadTheme.SlotSilverSprite ?? SilkroadTheme.TabIdleSprite);
+                    _invPageTabBgs[p].color = active ? new Color(0.32f, 0.92f, 1.00f, 1.00f) : new Color(0.72f, 0.74f, 0.80f, 0.82f);
+                }
                 if (_invPageTabTexts[p] != null)
-                    _invPageTabTexts[p].color = active ? SilkroadTheme.BlueMagicOpt : SilkroadTheme.MutedText;
+                    _invPageTabTexts[p].color = active ? new Color(1.00f, 0.92f, 0.45f, 1f) : SilkroadTheme.MutedText;
             }
 
             foreach (var g in _invDynamic) Destroy(g);
@@ -399,7 +413,8 @@ namespace Elsaidy.Sro.UI
                 cImg.raycastTarget = true;
                 var bItem = item;
                 int capturedSlot = slotIdx;
-                cell.AddComponent<Button>().onClick.AddListener(() =>
+                Image cellIcoRef = null;
+                Action onBagTap = () =>
                 {
                     if (_invPage > 0) { ShowToast("Bag Page 2–3 unlocks with expansion"); return; }
                     if (!has) return;
@@ -421,22 +436,61 @@ namespace Elsaidy.Sro.UI
                             ShowToast($"Used {GameCatalogs.GetItemDisplayName(bItem.itemId)}");
                         }
                     }, bagSlotForAlchemy: capturedSlot);
-                });
+                };
                 if (has)
                 {
                     var ico = CreateNormBox("Icon", cell.transform, 0.10f, 0.10f, 0.90f, 0.90f, Color.clear).GetComponent<Image>();
                     ico.preserveAspect = true; ico.raycastTarget = false;
+                    cellIcoRef = ico;
                     ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(item.itemId, _world.SelfGender), null);
                     if (item.plus > 0)
                     {
                         var pTxt = CreateNormText(cell.transform, $"+{item.plus}", 0.40f, 0.64f, 0.96f, 0.96f, 9, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 7, 11);
+                        pTxt.raycastTarget = false;
                         SilkroadTheme.ApplyHudTextStyle(pTxt, true);
                     }
                     if (item.qty > 1)
                     {
                         var qty = CreateNormText(cell.transform, item.qty.ToString(), 0.04f, 0.02f, 0.94f, 0.34f, 9, Color.white, TextAnchor.LowerRight, FontStyle.Bold, 7, 11);
+                        qty.raycastTarget = false;
                         SilkroadTheme.ApplyHudTextStyle(qty, true);
                     }
+                }
+                if (_invPage == 0 && capturedSlot >= 0)
+                {
+                    var src = cell.AddComponent<TouchDragSource>();
+                    src.OnTap = onBagTap;
+                    src.ResolveIcon = () => cellIcoRef != null ? cellIcoRef.sprite : null;
+                    src.BuildPayload = () => has ? new TouchDragPayload
+                    {
+                        Kind = "bag_item",
+                        IntIndex = capturedSlot,
+                        Container = "bag",
+                        StringId = bItem.itemId,
+                        DisplayName = GameCatalogs.GetItemDisplayName(bItem.itemId),
+                        Item = bItem,
+                        IconSprite = cellIcoRef != null ? cellIcoRef.sprite : null
+                    } : null;
+
+                    var drop = cell.AddComponent<TouchDropTarget>();
+                    drop.AcceptKinds = new[] { "bag_item", "equip_slot" };
+                    drop.OnDropPayload = payload =>
+                    {
+                        if (payload == null) return;
+                        if (payload.Kind == "bag_item" && payload.IntIndex >= 0 && payload.IntIndex != capturedSlot)
+                        {
+                            _world.MoveBagSlot(payload.IntIndex, capturedSlot);
+                        }
+                        else if (payload.Kind == "equip_slot" && payload.IntIndex >= 0)
+                        {
+                            if (_world.UnequipSlot(payload.IntIndex))
+                                ShowToast($"Unequipped {GameCatalogs.GetItemDisplayName(payload.StringId)}");
+                        }
+                    };
+                }
+                else
+                {
+                    cell.AddComponent<Button>().onClick.AddListener(() => onBagTap());
                 }
                 _invDynamic.Add(cell);
             }
@@ -453,22 +507,45 @@ namespace Elsaidy.Sro.UI
             var slotLbl = CreateNormText(cell.transform, label, 0.04f, 0.04f, 0.96f, 0.30f, 7, has ? SilkroadTheme.GoldBright : SilkroadTheme.MutedText, TextAnchor.MiddleCenter, FontStyle.Bold, 5, 9);
             var ico = CreateNormBox("Ico", cell.transform, 0.08f, 0.08f, 0.92f, 0.92f, Color.clear).GetComponent<Image>();
             ico.preserveAspect = true; ico.raycastTarget = false;
+            bg.raycastTarget = true;
+            var eqDrop = cell.AddComponent<TouchDropTarget>();
+            eqDrop.AcceptKinds = new[] { "bag_item" };
+            eqDrop.OnDropPayload = payload =>
+            {
+                if (payload != null && payload.Kind == "bag_item" && payload.IntIndex >= 0 && _world != null)
+                {
+                    if (_world.EquipBagSlot(payload.IntIndex))
+                        ShowToast($"Equipped {GameCatalogs.GetItemDisplayName(payload.StringId)}");
+                }
+            };
             if (has)
             {
                 slotLbl.gameObject.SetActive(false);
                 var eqItem = item;
                 int eqIdx = equipIdx;
                 string eqLbl = label;
-                bg.raycastTarget = true;
-                cell.AddComponent<Button>().onClick.AddListener(() => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "UNEQUIP", () =>
+                var eqSrc = cell.AddComponent<TouchDragSource>();
+                eqSrc.ResolveIcon = () => ico != null ? ico.sprite : null;
+                eqSrc.BuildPayload = () => new TouchDragPayload
+                {
+                    Kind = "equip_slot",
+                    IntIndex = eqIdx,
+                    Container = "equip",
+                    StringId = eqItem.itemId,
+                    DisplayName = GameCatalogs.GetItemDisplayName(eqItem.itemId),
+                    Item = eqItem,
+                    IconSprite = ico != null ? ico.sprite : null
+                };
+                eqSrc.OnTap = () => ShowItemTooltip(eqItem, eqItem.itemId, $"Equipped ({eqLbl})", "UNEQUIP", () =>
                 {
                     if (_world.UnequipSlot(eqIdx))
                         ShowToast($"Unequipped {GameCatalogs.GetItemDisplayName(eqItem.itemId)}");
-                }, equipSlotForAlchemy: eqIdx));
+                }, equipSlotForAlchemy: eqIdx);
                 ApplyIconAsync(ico, GameCatalogs.ResolveItemIconPath(eqItem.itemId, _world.SelfGender), null);
                 if (eqItem.plus > 0)
                 {
                     var pTxt = CreateNormText(cell.transform, $"+{eqItem.plus}", 0.42f, 0.62f, 0.96f, 0.96f, 8, SilkroadTheme.GoldBright, TextAnchor.UpperRight, FontStyle.Bold, 6, 10);
+                    pTxt.raycastTarget = false;
                     SilkroadTheme.ApplyHudTextStyle(pTxt, true);
                 }
             }
@@ -871,10 +948,23 @@ namespace Elsaidy.Sro.UI
                         selRim.transform.SetAsFirstSibling();
                     }
                     var skCopy = sk;
-                    var tileDrag = tile.AddComponent<SkillScrollDragHandler>();
-                    tileDrag.ViewportRt = _sklListArea;
-                    tileDrag.OnPress = () => _sklScrollVel = 0f;
+                    var ico = CreateNormBox("Icon", tile.transform, 0.06f, 0.14f, 0.56f, 0.90f, Color.clear).GetComponent<Image>();
+                    ico.preserveAspect = true;
+                    ico.raycastTarget = false;
+                    ApplyIconAsync(ico, $"icons/{sk.ic}.png", null);
+
+                    var tileDrag = tile.AddComponent<TouchDragSource>();
+                    tileDrag.ScrollViewportRt = _sklListArea;
+                    tileDrag.OnScrollPress = () => _sklScrollVel = 0f;
                     tileDrag.OnScrollDelta = HandleSkillScrollDelta;
+                    tileDrag.ResolveIcon = () => ico != null ? ico.sprite : null;
+                    tileDrag.BuildPayload = () => new TouchDragPayload
+                    {
+                        Kind = "skill",
+                        StringId = skCopy.g,
+                        DisplayName = ResolveSkillDisplayName(skCopy.g),
+                        IconSprite = ico != null ? ico.sprite : null
+                    };
                     tileDrag.OnTap = () =>
                     {
                         _selectedSkillEntry = skCopy;
@@ -882,10 +972,6 @@ namespace Elsaidy.Sro.UI
                         RefreshSkillInspectBar();
                         RefreshSkillModal();
                     };
-                    var ico = CreateNormBox("Icon", tile.transform, 0.06f, 0.14f, 0.56f, 0.90f, Color.clear).GetComponent<Image>();
-                    ico.preserveAspect = true;
-                    ico.raycastTarget = false;
-                    ApplyIconAsync(ico, $"icons/{sk.ic}.png", null);
 
                     // Learned level badge ("Lv.9") or "0" — non-blocking raycast
                     var lvBadge = CreateNormText(tile.transform, learned ? $"Lv.{curLv}" : "0",

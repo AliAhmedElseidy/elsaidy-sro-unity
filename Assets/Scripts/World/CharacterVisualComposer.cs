@@ -161,7 +161,8 @@ namespace Elsaidy.Sro.World
                     boneCands, wPos, wRot, newParts);
                 if (weaponHost != null)
                 {
-                    VfxManager.AttachWeaponEnhancementFx(weaponHost, equip.weapon.plus, _cache, out newTrail);
+                    GameCatalogs.TryGetItemTooltip(equip.weapon.itemId, out var wtt);
+                    WeaponGlowController.Attach(weaponHost, equip.weapon.plus, wtt?.rar, _cache, out newTrail);
                 }
             }
 
@@ -244,16 +245,18 @@ namespace Elsaidy.Sro.World
                         var newBones = new Transform[origBones.Length];
                         for (int b = 0; b < origBones.Length; b++)
                         {
-                            if (origBones[b] != null && _boneMap.TryGetValue(origBones[b].name, out var mapped))
+                            if (origBones[b] != null && TryFindBone(origBones[b].name, out var mapped))
                                 newBones[b] = mapped;
                             else
                                 newBones[b] = origBones[b];
                         }
                         smr.bones = newBones;
 
-                        if (smr.rootBone != null && _boneMap.TryGetValue(smr.rootBone.name, out var mappedRoot))
+                        if (smr.rootBone != null && TryFindBone(smr.rootBone.name, out var mappedRoot))
                             smr.rootBone = mappedRoot;
-                        else if (_boneMap.TryGetValue("Bip01", out var bipRoot))
+                        else if (TryFindBone("Bip01 Spine1", out var spineRoot))
+                            smr.rootBone = spineRoot;
+                        else if (TryFindBone("Bip01", out var bipRoot))
                             smr.rootBone = bipRoot;
 
                         smr.updateWhenOffscreen = true;
@@ -270,10 +273,20 @@ namespace Elsaidy.Sro.World
                     return true;
                 }
 
-                // Fallback: non-skinned mesh inside avatar/armor GLB (e.g. wing attached to spine/root)
+                // Fallback: non-skinned mesh inside avatar/armor GLB (e.g. wing/cape/hat attached to bone)
                 tempRoot.name = $"GearStatic_{itemId}";
-                if (itemId.EndsWith("_wing") && _boneMap.TryGetValue("Bip01 Spine1", out var spine))
+                string lowId = (itemId ?? string.Empty).ToLowerInvariant();
+                if ((lowId.Contains("wing") || lowId.Contains("cape") || lowId.Contains("cloak") || lowId.Contains("attach") || lowId.Contains("feather")) &&
+                    TryFindBone("Bip01 Spine1", out var spine))
+                {
                     tempRoot.transform.SetParent(spine, false);
+                    var mot = tempRoot.AddComponent<ProceduralAttachMotion>();
+                    mot.IsWing = lowId.Contains("wing") || lowId.Contains("feather");
+                }
+                else if (lowId.Contains("hat") && TryFindBone("Bip01 Head", out var headBone))
+                {
+                    tempRoot.transform.SetParent(headBone, false);
+                }
                 outParts.Add(tempRoot);
                 return true;
             }
@@ -358,6 +371,29 @@ namespace Elsaidy.Sro.World
             }
         }
 
+        private bool TryFindBone(string rawName, out Transform bone)
+        {
+            bone = null;
+            if (string.IsNullOrEmpty(rawName)) return false;
+            if (_boneMap.TryGetValue(rawName, out bone)) return true;
+            string trimmed = rawName.Trim();
+            if (_boneMap.TryGetValue(trimmed, out bone)) return true;
+            int colon = trimmed.LastIndexOf(':');
+            if (colon >= 0 && colon + 1 < trimmed.Length && _boneMap.TryGetValue(trimmed.Substring(colon + 1), out bone))
+                return true;
+            // Normalized fallback (ignore spaces/underscores)
+            string norm = trimmed.Replace(" ", string.Empty).Replace("_", string.Empty);
+            foreach (var kv in _boneMap)
+            {
+                if (string.Equals(kv.Key.Replace(" ", string.Empty).Replace("_", string.Empty), norm, StringComparison.OrdinalIgnoreCase))
+                {
+                    bone = kv.Value;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static string BuildSignature(string gender, EquipSlotsDto e)
         {
             return $"{gender}|{e.avatarDress?.itemId}|{e.avatarHat?.itemId}|{e.avatarAttach?.itemId}|" +
@@ -370,6 +406,40 @@ namespace Elsaidy.Sro.World
             for (int i = 0; i < list.Count; i++)
                 if (list[i] != null) UnityEngine.Object.Destroy(list[i]);
             list.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Lightweight continuous procedural flutter/sway for attached avatar wings, feathers, capes, and back accessories.
+    /// Zero allocations in LateUpdate.
+    /// </summary>
+    public class ProceduralAttachMotion : MonoBehaviour
+    {
+        public bool IsWing;
+        private Quaternion _baseRot;
+        private float _phase;
+
+        private void Awake()
+        {
+            _baseRot = transform.localRotation;
+            _phase = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+        }
+
+        private void LateUpdate()
+        {
+            float t = Time.time;
+            if (IsWing)
+            {
+                float flap = Mathf.Sin(t * 2.8f + _phase) * 5.2f;
+                float breathe = Mathf.Cos(t * 1.4f + _phase) * 2.0f;
+                transform.localRotation = _baseRot * Quaternion.Euler(breathe, 0f, flap);
+            }
+            else
+            {
+                float sway = Mathf.Sin(t * 2.0f + _phase) * 3.8f;
+                float twist = Mathf.Cos(t * 1.25f + _phase) * 1.8f;
+                transform.localRotation = _baseRot * Quaternion.Euler(sway, twist, 0f);
+            }
         }
     }
 }

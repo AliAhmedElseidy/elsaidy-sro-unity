@@ -653,6 +653,87 @@ namespace Elsaidy.Sro.UI
             return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
         }
 
+        private static readonly System.Collections.Generic.Dictionary<int, Sprite> _circularSpriteCache =
+            new System.Collections.Generic.Dictionary<int, Sprite>();
+
+        /// <summary>
+        /// Run #38B: Cached in-memory anti-aliased circular alpha mask (ZERO Unity Mask component, ZERO new shaders).
+        /// Safely handles non-readable GPU textures via temporary RenderTexture + Graphics.Blit fallback.
+        /// </summary>
+        public static Sprite MakeCircularSprite(Sprite src)
+        {
+            if (src == null || src.texture == null) return src;
+            int id = src.GetInstanceID();
+            if (_circularSpriteCache.TryGetValue(id, out var cached) && cached != null)
+                return cached;
+
+            try
+            {
+                Texture2D srcTex = src.texture;
+                Rect r = src.rect;
+                int x0 = Mathf.Clamp(Mathf.RoundToInt(r.x), 0, Mathf.Max(0, srcTex.width - 1));
+                int y0 = Mathf.Clamp(Mathf.RoundToInt(r.y), 0, Mathf.Max(0, srcTex.height - 1));
+                int w = Mathf.Clamp(Mathf.RoundToInt(r.width), 1, srcTex.width - x0);
+                int h = Mathf.Clamp(Mathf.RoundToInt(r.height), 1, srcTex.height - y0);
+                int size = Mathf.Clamp(Mathf.Min(w, h), 16, 128);
+
+                Color32[] pixels = null;
+                Texture2D readable = null;
+                bool createdTemp = false;
+                if (srcTex.isReadable && w == srcTex.width && h == srcTex.height && w == h)
+                {
+                    pixels = srcTex.GetPixels32();
+                    size = w;
+                }
+                else
+                {
+                    var rt = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32);
+                    var prev = RenderTexture.active;
+                    Graphics.Blit(srcTex, rt);
+                    RenderTexture.active = rt;
+                    readable = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                    readable.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+                    readable.Apply(false, false);
+                    RenderTexture.active = prev;
+                    RenderTexture.ReleaseTemporary(rt);
+                    pixels = readable.GetPixels32();
+                    createdTemp = true;
+                }
+
+                var outTex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                float half = (size - 1) * 0.5f;
+                float radius = half - 0.5f;
+                var outPx = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float dy = y - half;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = x - half;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        float maskA = Mathf.Clamp01((radius - dist) + 0.75f);
+                        Color32 c = pixels[y * size + x];
+                        c.a = (byte)Mathf.RoundToInt(c.a * maskA);
+                        outPx[y * size + x] = c;
+                    }
+                }
+                if (createdTemp && readable != null) UnityEngine.Object.Destroy(readable);
+                outTex.SetPixels32(outPx);
+                outTex.Apply(false, true);
+                var sp = Sprite.Create(outTex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+                _circularSpriteCache[id] = sp;
+                return sp;
+            }
+            catch (System.Exception)
+            {
+                return src;
+            }
+        }
+
         private static Sprite BuildOrnatePanel(int w, int h)
         {
             var tex = NewTex(w, h);
